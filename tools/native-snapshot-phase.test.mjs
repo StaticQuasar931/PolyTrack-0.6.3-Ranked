@@ -1,3 +1,4 @@
+import {exactScopeDigest} from './exact-private-verifier-scope.mjs';
 import {pinRetainedNativeBoards,retainedNativeBoardMatches} from './retained-native-board-cache.mjs';
 import {loadPublishedTargetRetention,assertPublishedTargetRetention} from './published-target-retention.mjs';
 import test from 'node:test';
@@ -435,6 +436,29 @@ test('source-bound retention admits only target new fingerprint proofs and prese
  try{
   assert.equal(fullInventory,5);assert.equal(f.calls.flat().length,2);assert.equal(f.calls[0][0].trackId,other);
   assert.deepEqual(verified.receipt.targetTrackIds,[...ids].sort());assert.equal(verified.receipt.counts.known,2);
+  const keys=[ledgerKey(ledgerBinding(pendingNormal,'normal'))];
+  const scope={keys,sourceSha256:pins.indexSha256,ledgerHash:previous.manifestHash,
+    captureSha256:verified.receipt.sourceBinding.captureSha256,engineDigest:engine};
+  scope.digest=exactScopeDigest(scope);
+  const pointerBefore=await read(f.root,'verification-ledger-current.json');
+  f.calls.length=0;
+  const only=await verifyNativeSnapshotPhase({...f.options,targetScope:'all',targetTrackIds:ids,
+    publishedEventTotalsBaseline,publishedRetention,exactPrivateScope:scope,
+    verify:async(...args)=>(await f.options.verify(...args)).map(result=>{
+      result.binding.verifierFingerprint=extended.verifierFingerprint;
+      result.boundInputFingerprint=sha(JSON.stringify(result.binding));return result;
+    }),buildPolicy:async()=>extended,reviewFactory:async input=>{fullInventory=input.jobs.length;return f.options.reviewFactory(input);}});
+  try {
+    assert.equal(fullInventory,5);
+    assert.equal(f.calls.flat().length,1);
+    assert.equal(only.receipt.counts.nativeDispatched,1);
+    assert.deepEqual(only.receipt.decisions.map(d=>d.key),keys);
+    assert.equal(only.receipt.verificationComplete,false);
+    assert.equal(only.receipt.privateExactDispatch.complete,true);
+    assert.equal(only.receipt.privateExactDispatch.scheduled,1);
+    assert.throws(()=>only.compile(),/cannot compile or publish/);
+    assert.deepEqual(await read(f.root,'verification-ledger-current.json'),pointerBefore);
+  } finally {await only.dispose();}
   const compiled=await verified.compile();assert.equal(compiled.counts.sourceJobs,5);assert.equal(compiled.counts.targets,2);
   const next=readLedger({root:path.join(f.root,'verification-ledger'),expectedManifestHash:compiled.ledgerManifestHash});
   for(const entry of previous.entries)assert.deepEqual(next.entries.find(row=>row.key===entry.key),entry);
