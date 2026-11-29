@@ -1,0 +1,43 @@
+name: Review top replay controls offline
+on:
+  push:
+    branches: [codex/gen98-top-controls-review]
+permissions:
+  contents: read
+concurrency:
+  group: gen98-top-controls-review
+  cancel-in-progress: false
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/
+            /workers/ranked/src/
+            /tracks/catalog.json
+            /extra-tracks/catalog.json
+            /public-snapshots98/
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check reviewed source and replay controls fixtures
+        run: |
+          test "$(git cat-file -p HEAD | sed -n '2s/^parent //p')" = c7b9b6fad6aef62b6d270d755b3e8add55bd7360
+          node --test tools/verifier/similarity.test.mjs tools/verifier/segment-similarity.test.mjs
+      - name: Compare pinned leaderboard replays without Firebase
+        run: node tools/verifier/review-top-controls.mjs "$GITHUB_WORKSPACE" "$RUNNER_TEMP/top-controls"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: gen98-top-replay-controls
+          retention-days: 7
+          if-no-files-found: warn
+          path: ${{ runner.temp }}/top-controls/*.json
+
+
