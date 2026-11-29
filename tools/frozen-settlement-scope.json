@@ -1,0 +1,20 @@
+{
+  "readTime": "2026-11-29T08:21:22.620848Z",
+  "sourceArchive": 46243970793,
+  "usage": {
+    "reads": 1103,
+    "writes": 500,
+    "source": "project-console",
+    "checkedAt": 1795941493000,
+    "counts": "operator upper bounds 1000/500 plus 102 preflight reservations and 1 archive root"
+  },
+  "targets": [
+    {
+      "id": "d_20261127",
+      "trackId": "76269faf38e8726671c05b2b9044f7aa3e66c4313cb4fa5d0fbb23fc8524fe9e",
+      "archivedAt": 1795910471403,
+      "scoredRows": 0,
+      "entriesSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    }
+  ]
+}
