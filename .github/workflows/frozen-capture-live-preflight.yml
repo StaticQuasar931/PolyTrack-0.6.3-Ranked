@@ -1,0 +1,36 @@
+name: Frozen snapshot live count and catalog preflight
+on:
+  push:
+    branches: [codex/frozen-capture-live-preflight-20261129]
+permissions:
+  contents: read
+jobs:
+  quote:
+    concurrency:
+      group: public-repository-captures-${{ github.repository }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/public-snapshots*/
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Bound two count requests and one catalog read, never capture or publish
+        env:
+          FIREBASE_VERIFIER_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_VERIFIER_SERVICE_ACCOUNT }}
+        run: |
+          POLYTRACK_QUOTA_OBSERVATION="$(cat tools/frozen-preflight-observed-usage.json)" \
+            node tools/quote-hosted-capture.mjs "${RUNNER_TEMP}/frozen-capture-quote.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: frozen-capture-quote
+          path: ${{ runner.temp }}/frozen-capture-quote.json
+          if-no-files-found: error
