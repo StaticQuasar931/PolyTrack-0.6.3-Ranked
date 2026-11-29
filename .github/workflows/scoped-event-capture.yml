@@ -1,7 +1,7 @@
-name: Scoped snapshot capture - closed event boards
+name: Scoped snapshot capture - ranked closed event boards
 on:
   push:
-    branches: [codex/scoped-event-capture-20261129-v3]
+    branches: [codex/scoped-event-ranked-20261129]
 permissions:
   contents: read
   actions: read

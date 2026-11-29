@@ -9,7 +9,7 @@ import {validateCaptureUsage} from './hosted-frozen-preflight.mjs';
 import {connect} from './verifier/firestore.mjs';
 
 const repo='StaticQuasar931/PolyTrack-0.6.3-Ranked';
-const branch='refs/heads/codex/scoped-event-capture-20261129-v3';
+const branch='refs/heads/codex/scoped-event-ranked-20261129';
 const project='projects/polytrack-052/databases/(default)/documents';
 const prefix=project+'/'+EVENT_COLLECTIONS.history+'/';
 const batchUrl='https://firestore.googleapis.com/v1/'+project+':batchGet';
