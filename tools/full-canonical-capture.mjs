@@ -1,3 +1,4 @@
+import {frozenPageLimit} from './frozen-capture-budget.mjs';
 import {PRIVATE_NORMAL_BOARD_BYTES} from './private-snapshot-board.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -467,7 +468,7 @@ async function transaction(root, checkpoint, memory, normalBoardBytes, reportOut
  * full-canonical-capture.json is the public, transactionally persisted audit/watermark.
  */
 export async function captureFullCanonical({db, directory, documentLimit = 10000, pageSize = 100,
-  readTime, checkpointDirectory} = {}) {
+  readTime, checkpointDirectory, expectedRows} = {}) {
   const report = {version: 1, complete: false, fullScan: false, fullScanReadPoint: null, watermark: null,
     rows: 0, newRows: 0, newAccounts: 0, newTracks: 0, changed: 0, reused: 0, repaired: 0,
     missingPrior: [], missingPriorCount: 0, missingBoards: [], unprovisionedTracks: [], unregisteredTrackCount: 0,
@@ -481,6 +482,8 @@ export async function captureFullCanonical({db, directory, documentLimit = 10000
     demand(db && typeof db.call === 'function', 'transport_required');
     demand(positive(documentLimit) && documentLimit <= FULL_CANONICAL_LIMITS.documents && positive(pageSize) && pageSize <= 100, 'invalid_limits');
     if (readTime !== undefined) timestamp(readTime);
+    if (expectedRows !== undefined) demand(readTime !== undefined && Number.isSafeInteger(expectedRows) &&
+      expectedRows >= 0 && expectedRows < documentLimit, 'invalid_frozen_row_count');
     root = await checkedRoot(directory);
     demand(!active.has(root), 'capture_already_active'); active.add(root); locked = true;
     let checkpoint;
@@ -537,7 +540,9 @@ export async function captureFullCanonical({db, directory, documentLimit = 10000
     report.priorRows = prior.size;
     let cursor, sourcePrefix, point = readTime;
     for (;;) {
-      const limit = Math.min(pageSize, documentLimit - report.reservedDocumentReads);
+      const remaining = documentLimit - report.reservedDocumentReads;
+      const limit = expectedRows === undefined || !remaining ? Math.min(pageSize, remaining) :
+        frozenPageLimit({expectedRows, consumed: report.rows, pageSize, remaining});
       if (!limit) fail('document_cap_without_terminal_page', true);
       const structuredQuery = {from: [{collectionId: COLLECTION}],
         select: {fields: [...FULL_CANONICAL_FIELDS, '__name__'].map(fieldPath => ({fieldPath}))},
@@ -567,6 +572,8 @@ export async function captureFullCanonical({db, directory, documentLimit = 10000
           else { demand(item.readTime !== undefined, 'partial_or_invalid_page'); ended = true; }
         }
         demand(docs.length <= limit, 'overfull_page');
+        if (expectedRows !== undefined) demand(report.rows + docs.length <= expectedRows &&
+          (docs.length === limit || report.rows + docs.length === expectedRows), 'frozen_row_count_changed');
         for (const doc of docs) {
           demand(plain(doc) && typeof doc.name === 'string' && plain(doc.fields), 'invalid_document');
           const match = /^(projects\/[A-Za-z0-9_-]+\/databases\/(?:\(default\)|[A-Za-z0-9_-]+)\/documents\/0\.6\.2_race_results\/)([a-f0-9]{64}_[a-f0-9]{64})$/.exec(doc.name);
