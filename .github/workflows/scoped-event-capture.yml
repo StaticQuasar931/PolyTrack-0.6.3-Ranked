@@ -1,0 +1,49 @@
+name: Scoped snapshot capture - closed event boards
+on:
+  push:
+    branches: [codex/scoped-event-capture-20261129]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  collect:
+    concurrency:
+      group: public-repository-captures-${{ github.repository }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/public-snapshots*/
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Run read-only archive and budget contracts
+        run: node --test tools/capture-frozen-archive-roots.test.mjs tools/frozen-capture-budget.test.mjs
+      - name: Validate and download exact locked preflight evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/46242179547" > "$RUNNER_TEMP/quote-run.json"
+          node --input-type=module -e 'import fs from "node:fs"; const r=JSON.parse(fs.readFileSync(process.argv[1]));if(r.head_sha!=="2a71a4201f3d9cb8a02d81d20732498e9e7c19b1"||r.repository.full_name!==process.env.GITHUB_REPOSITORY||r.conclusion!=="success"||r.run_attempt!==1)process.exit(1)' "$RUNNER_TEMP/quote-run.json"
+          gh run download 46242179547 -R "$GITHUB_REPOSITORY" -n frozen-capture-quote -D "$RUNNER_TEMP/live-quote"
+          node --input-type=module -e 'import fs from "node:fs";import{createHash}from"node:crypto";const c=JSON.parse(fs.readFileSync(process.argv[1]));if(createHash("sha256").update(fs.readFileSync(process.argv[2])).digest("hex")!==c.quoteFileSha256)process.exit(1)' tools/frozen-archive-source-config.json "$RUNNER_TEMP/live-quote/frozen-capture-quote.json"
+      - name: Capture only the admitted history documents
+        id: archive
+        env:
+          FIREBASE_VERIFIER_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_VERIFIER_SERVICE_ACCOUNT }}
+        run: node tools/run-frozen-archive-source.mjs tools/frozen-archive-source-config.json "$RUNNER_TEMP/live-quote/frozen-capture-quote.json" "$RUNNER_TEMP"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && steps.archive.outcome != 'skipped'
+        with:
+          name: encrypted-frozen-archive-roots
+          path: |
+            ${{ runner.temp }}/archive-roots.ptenc
+            ${{ runner.temp }}/archive-root-receipt.json
+          if-no-files-found: error
