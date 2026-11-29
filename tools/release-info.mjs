@@ -1,11 +1,11 @@
 const releaseInfo = {
-  "number": 503,
+  "number": 506,
   "version": "0.6.3",
-  "revision": 420,
+  "revision": 421,
   "notes": [
-    "Ranked replay verification uses its reviewed engine, independently of the game renderer. The live standings are unchanged."
+    "Verified 5,453 saved replays. Overall rankings, track standings, and event scores are unchanged."
   ],
-  "preparedAt": "2026-11-28T09:17:54.337Z"
+  "preparedAt": "2026-11-29T01:52:35.880Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
