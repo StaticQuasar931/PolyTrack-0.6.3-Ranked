@@ -1,11 +1,11 @@
 const releaseInfo = {
-  "number": 506,
+  "number": 507,
   "version": "0.6.3",
-  "revision": 421,
+  "revision": 422,
   "notes": [
-    "Verified 5,453 saved replays. Overall rankings, track standings, and event scores are unchanged."
+    "Generation 95 pairs the new replay proofs with the correct rank history. Rankings and event scores are unchanged."
   ],
-  "preparedAt": "2026-11-29T01:52:35.880Z"
+  "preparedAt": "2026-11-29T02:01:24.634Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

@@ -1,14 +1,23 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 506,
+    "number": 507,
     "version": "0.6.3",
-    "revision": 421,
+    "revision": 422,
     "notes": [
-      "Verified 5,453 saved replays. Overall rankings, track standings, and event scores are unchanged."
+      "Generation 95 pairs the new replay proofs with the correct rank history. Rankings and event scores are unchanged."
     ]
   },
   "entries": [
+    {
+      "number": 506,
+      "title": "Publish verified replay proofs",
+      "commit": "b99d5eb5dc7f728f4936056e2cdb0f21f075a2bd",
+      "committedAt": "2026-11-29T01:53:07.000Z",
+      "notes": [
+        "Verified 5,453 saved replays. Overall rankings, track standings, and event scores are unchanged."
+      ]
+    },
     {
       "number": null,
       "title": "Publish stored replay proofs without changing ranked standings",
@@ -179,15 +188,6 @@
       "committedAt": "2026-11-23T01:57:56.000Z",
       "notes": [
         "Your saved Workshop changes show up on your car previews right away, even before the next rankings update."
-      ]
-    },
-    {
-      "number": 480,
-      "title": "Show saved Workshop styles on ranked car previews",
-      "commit": "8cdc65135a71f217e01d0bae5b612ae544f83e40",
-      "committedAt": "2026-11-23T01:40:56.000Z",
-      "notes": [
-        "Save your Workshop setup to show it on your car in Ranked Racers and racer profiles after the next snapshot."
       ]
     }
   ],
