@@ -2,14 +2,30 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 507,
+    "number": 509,
     "version": "0.6.3",
-    "revision": 422,
+    "revision": 423,
     "notes": [
-      "Generation 95 pairs the new replay proofs with the correct rank history. Rankings and event scores are unchanged."
+      "Ranked snapshot 96 updates Summer 1 with four new results and two improved times. Overall rankings were recalculated. Event scores are unchanged."
     ]
   },
   "entries": [
+    {
+      "number": null,
+      "title": "Publish scoped Summer 1 snapshot on the pinned Overall baseline",
+      "commit": "f34d7f0d42db18af2a66a5b3830b3c226aa385c7",
+      "committedAt": "2026-11-29T09:44:18.000Z",
+      "notes": []
+    },
+    {
+      "number": 507,
+      "title": "Pair ranked snapshot with its public history",
+      "commit": "28388363a7fec99b6327f2a52b896619a0ee6c73",
+      "committedAt": "2026-11-29T02:01:49.000Z",
+      "notes": [
+        "Generation 95 pairs the new replay proofs with the correct rank history. Rankings and event scores are unchanged."
+      ]
+    },
     {
       "number": 506,
       "title": "Publish verified replay proofs",
@@ -171,24 +187,6 @@ const historyData = {
       "notes": [
         "Rankings show more rows in landscape. The More button on compact rankings now explains what it opens to screen readers.",
         "Track previews can warm again after a temporary failure, without hammering the connection."
-      ]
-    },
-    {
-      "number": 483,
-      "title": "Preserve event standings during normal replay verification",
-      "commit": "f417384c5cd3a45512d803a5ce78659ae21a425e",
-      "committedAt": "2026-11-24T05:14:39.000Z",
-      "notes": [
-        "Improved Summer One replay verification so it can update without changing other event standings."
-      ]
-    },
-    {
-      "number": 481,
-      "title": "Show your saved Workshop styles immediately",
-      "commit": "f88a0d1c8cca6157140f92d713490eba5a3ad244",
-      "committedAt": "2026-11-23T01:57:56.000Z",
-      "notes": [
-        "Your saved Workshop changes show up on your car previews right away, even before the next rankings update."
       ]
     }
   ],

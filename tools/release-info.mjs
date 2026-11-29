@@ -1,11 +1,11 @@
 const releaseInfo = {
-  "number": 507,
+  "number": 509,
   "version": "0.6.3",
-  "revision": 422,
+  "revision": 423,
   "notes": [
-    "Generation 95 pairs the new replay proofs with the correct rank history. Rankings and event scores are unchanged."
+    "Ranked snapshot 96 updates Summer 1 with four new results and two improved times. Overall rankings were recalculated. Event scores are unchanged."
   ],
-  "preparedAt": "2026-11-29T02:01:24.634Z"
+  "preparedAt": "2026-11-29T09:53:21.842Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
