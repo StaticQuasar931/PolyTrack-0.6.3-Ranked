@@ -1,0 +1,135 @@
+name: Generation 98 Extra Tracks offline replay verification
+on:
+  push:
+    branches: [codex/generation98-extra-verification]
+permissions:
+  contents: read
+concurrency:
+  group: generation97-exact-proof-wave
+  cancel-in-progress: false
+jobs:
+  canary:
+    if: github.repository == 'StaticQuasar931/PolyTrack-0.6.3-Ranked' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      SHARD: canary
+      PLAN: tools/gen98-extra-offline-scope/canary.json
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/public-snapshots*/
+            /public-snapshots98/
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Test exact scope, event retention and private-only compile guard
+        run: node --test --test-concurrency=2 tools/native-snapshot-phase.test.mjs tools/published-target-retention.test.mjs
+      - name: Materialize the reviewed verifier independently of the client renderer
+        run: |
+          git fetch --no-tags --depth=1 --filter=blob:none origin 8b51f8deb8f6c18235b32ec6986d769083eca7b7
+          node tools/verifier/materialize-reviewed-main.mjs --disposable-worktree "$GITHUB_WORKSPACE"
+          node --input-type=module -e "import {validateEnginePin} from './tools/verifier/run.mjs'; await validateEnginePin();"
+      - name: Install the pinned sandboxed browser
+        run: |
+          npm ci --prefix tools/verifier --ignore-scripts
+          cd tools/verifier
+          npx --no-install playwright install --with-deps chromium
+          BROWSER="$(node -e "process.stdout.write(require('playwright').chromium.executablePath())")"
+          printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile polytrack-verifier "%s" flags=(unconfined) {\n  userns,\n}\n' "$BROWSER" | sudo tee /etc/apparmor.d/polytrack-verifier >/dev/null
+          sudo apparmor_parser -r /etc/apparmor.d/polytrack-verifier
+      - name: Verify only the pinned replay keys without compilation, capture, or publication
+        run: |
+          node --test tools/verifier/validator-cleanup.browser.test.mjs
+          node tools/run-exact-private-verifier.mjs "$GITHUB_WORKSPACE" "$RUNNER_TEMP/exact-replay-pilot" "$PLAN"
+      - name: Independently audit the exact verdicts and checkpoint
+        run: |
+          node tools/audit-exact-hosted-artifact.mjs "$GITHUB_WORKSPACE" "$RUNNER_TEMP/exact-replay-pilot" "$PLAN" "$GITHUB_SHA" "$RUNNER_TEMP/exact-replay-pilot/audit.json"
+          if [ "$SHARD" = canary ]; then
+            node -e 'const a=require(process.argv[1]); if(a.usableProofs!==16||a.attempted!==16||a.backendReads||a.backendWrites)process.exit(1)' "$RUNNER_TEMP/exact-replay-pilot/audit.json"
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: gen98-extra-proof-${{ env.SHARD }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/exact-replay-pilot/audit.json
+            ${{ runner.temp }}/exact-replay-pilot/prepared.json
+            ${{ runner.temp }}/exact-replay-pilot/verified.json
+            ${{ runner.temp }}/exact-replay-pilot/*proof*.json
+            ${{ runner.temp }}/exact-replay-pilot/progress-*.json
+            ${{ runner.temp }}/exact-replay-pilot/exact-pilot-complete.json
+            ${{ runner.temp }}/exact-replay-pilot/local-reports/native-proof-checkpoints/
+
+  wave:
+    needs: canary
+    if: github.repository == 'StaticQuasar931/PolyTrack-0.6.3-Ranked' && github.run_attempt == 1
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        shard: ["extra-01","extra-02","extra-03","extra-04","extra-05","extra-06","extra-07","extra-08","extra-09","extra-10","extra-11"]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      SHARD: ${{ matrix.shard }}
+      PLAN: tools/gen98-extra-offline-scope/${{ matrix.shard }}.json
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/public-snapshots*/
+            /public-snapshots98/
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Test exact scope, event retention and private-only compile guard
+        run: node --test --test-concurrency=2 tools/native-snapshot-phase.test.mjs tools/published-target-retention.test.mjs
+      - name: Materialize the reviewed verifier independently of the client renderer
+        run: |
+          git fetch --no-tags --depth=1 --filter=blob:none origin 8b51f8deb8f6c18235b32ec6986d769083eca7b7
+          node tools/verifier/materialize-reviewed-main.mjs --disposable-worktree "$GITHUB_WORKSPACE"
+          node --input-type=module -e "import {validateEnginePin} from './tools/verifier/run.mjs'; await validateEnginePin();"
+      - name: Install the pinned sandboxed browser
+        run: |
+          npm ci --prefix tools/verifier --ignore-scripts
+          cd tools/verifier
+          npx --no-install playwright install --with-deps chromium
+          BROWSER="$(node -e "process.stdout.write(require('playwright').chromium.executablePath())")"
+          printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile polytrack-verifier "%s" flags=(unconfined) {\n  userns,\n}\n' "$BROWSER" | sudo tee /etc/apparmor.d/polytrack-verifier >/dev/null
+          sudo apparmor_parser -r /etc/apparmor.d/polytrack-verifier
+      - name: Verify only the pinned replay keys without compilation, capture, or publication
+        run: |
+          node --test tools/verifier/validator-cleanup.browser.test.mjs
+          node tools/run-exact-private-verifier.mjs "$GITHUB_WORKSPACE" "$RUNNER_TEMP/exact-replay-pilot" "$PLAN"
+      - name: Independently audit the exact verdicts and checkpoint
+        run: |
+          node tools/audit-exact-hosted-artifact.mjs "$GITHUB_WORKSPACE" "$RUNNER_TEMP/exact-replay-pilot" "$PLAN" "$GITHUB_SHA" "$RUNNER_TEMP/exact-replay-pilot/audit.json"
+          if [ "$SHARD" = canary ]; then
+            node -e 'const a=require(process.argv[1]); if(a.usableProofs!==16||a.attempted!==16||a.backendReads||a.backendWrites)process.exit(1)' "$RUNNER_TEMP/exact-replay-pilot/audit.json"
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: gen98-extra-proof-${{ env.SHARD }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/exact-replay-pilot/audit.json
+            ${{ runner.temp }}/exact-replay-pilot/prepared.json
+            ${{ runner.temp }}/exact-replay-pilot/verified.json
+            ${{ runner.temp }}/exact-replay-pilot/*proof*.json
+            ${{ runner.temp }}/exact-replay-pilot/progress-*.json
+            ${{ runner.temp }}/exact-replay-pilot/exact-pilot-complete.json
+            ${{ runner.temp }}/exact-replay-pilot/local-reports/native-proof-checkpoints/
