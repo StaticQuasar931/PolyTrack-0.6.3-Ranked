@@ -1,14 +1,14 @@
 {
-  "serverTime": "2026-11-29T01:03:41.206Z",
+  "serverTime": "2026-11-29T21:23:04.441Z",
   "current": {
-    "trackId": "01c22a52c55af8b7efc1a72583d8fe6220dc7800d32518be04f11f8ea565a3ca",
-    "name": "Phantom Imperium",
-    "author": "Karpin_, dice🌹, Mask",
-    "lastModified": "2026-11-07T22:46:51.000Z",
+    "trackId": "b001c197c264cec633dc4a88705ab0f6c1eaaba718da43e7adfe12177c7d35b5",
+    "name": "Pickle Virus",
+    "author": "Jurre",
+    "lastModified": "2026-11-27T18:01:49.000Z",
     "environment": 0,
-    "endTime": "2026-11-29T20:00:00.000Z",
-    "trackUrl": "assets/f84a3a7a5ba31a2b98befbab73ea13c86069fcee9dba17c183a2faac3da2756b.track",
-    "thumbnailUrl": "assets/d619dfe2271fbcf3682f96417f67750ec5221765fe9b57449bc8b9a34d38eae4.webp",
-    "coverUrl": "assets/deb22a9b025985efed19f38f98b997322481ababe6ceef08190a3da327b22927.webp"
+    "endTime": "2026-12-06T20:00:00.000Z",
+    "trackUrl": "assets/f167ae2f45818095d3950feac1632ecb9990e20226aa06d35db9fb65d9ec4582.track",
+    "thumbnailUrl": "assets/077648a229188ee08f81a72138a01dea928e6b407a4ca07568bfad79141c14b9.webp",
+    "coverUrl": "assets/ff74910a62fa590912c3dfefabf12a20a3c016c128cea037c3d121d8d726731e.webp"
   }
 }

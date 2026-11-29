@@ -6061,5 +6061,29 @@
     "codeModifiedAt": "2026-11-07T22:46:51.000Z",
     "sizeBytes": 160656,
     "category": "Kodub weekly"
+  },
+  {
+    "id": "kodub-b001c197c264cec633dc4a88705ab0f6c1eaaba718da43e7adfe12177c7d35b5",
+    "trackId": "b001c197c264cec633dc4a88705ab0f6c1eaaba718da43e7adfe12177c7d35b5",
+    "name": "Pickle Virus",
+    "author": "Jurre",
+    "source": "Kodub weekly",
+    "sourceUrl": "https://www.kodub.com/apps/polytrack",
+    "tags": [
+      "kodub-weekly"
+    ],
+    "tier": "Community",
+    "archiveImport": true,
+    "trackPath": "events/kodub/assets/f167ae2f45818095d3950feac1632ecb9990e20226aa06d35db9fb65d9ec4582.track",
+    "thumbnailUrl": "events/kodub/assets/077648a229188ee08f81a72138a01dea928e6b407a4ca07568bfad79141c14b9.webp",
+    "description": "Official Kodub weekly selection. Captured weekly end: 2026-12-06T20:00:00.000Z. Start date not asserted.",
+    "weeklyEndsAt": "2026-12-06T20:00:00.000Z",
+    "dateProvenance": "events/kodub/selections.json",
+    "codeHash": "f167ae2f45818095d3950feac1632ecb9990e20226aa06d35db9fb65d9ec4582",
+    "codeName": "Pickle Virus",
+    "codeAuthor": "Jurre",
+    "codeModifiedAt": "2026-11-27T18:01:49.000Z",
+    "sizeBytes": 86370,
+    "category": "Kodub weekly"
   }
 ]
