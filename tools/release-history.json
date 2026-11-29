@@ -1,14 +1,24 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 510,
+    "number": 511,
     "version": "0.6.3",
-    "revision": 424,
+    "revision": 425,
     "notes": [
-      "Update information now shows the audited release commit time when the publication time is unavailable."
+      "Refreshed normal-track results and recalculated Overall RP from the captured source.",
+      "Added 40 reviewed replay verifications. Timed event standings were carried forward unchanged."
     ]
   },
   "entries": [
+    {
+      "number": 510,
+      "title": "Release Timestamp",
+      "commit": "c0a51b1a5bc93cb9fef5422f16f8da8c08443b9d",
+      "committedAt": "2026-11-29T10:20:57.000Z",
+      "notes": [
+        "Update information now shows the audited release commit time when the publication time is unavailable."
+      ]
+    },
     {
       "number": 509,
       "title": "Summer 1 Snapshot",
@@ -176,15 +186,6 @@
       "notes": [
         "Find Community Tracks by typing a name or RHR, then press Enter. Use 1-9 to open a track, ? to pick from this list, or ! to pick from all loaded tracks.",
         "Switch Community versions with Shift+Left or Shift+Right. Discovery has a quick keyboard tutorial."
-      ]
-    },
-    {
-      "number": 485,
-      "title": "Sort track results by Top %",
-      "commit": "118a8ad2f8384d6264f8bce8af12c3a74feb29c0",
-      "committedAt": "2026-11-24T06:04:46.000Z",
-      "notes": [
-        "Sort Track Breakdown by Top % to compare your best finishes across fields of different sizes."
       ]
     }
   ],

@@ -1,12 +1,13 @@
 const releaseInfo = {
-  "number": 510,
+  "number": 511,
   "version": "0.6.3",
-  "revision": 424,
+  "revision": 425,
   "notes": [
-    "Update information now shows the audited release commit time when the publication time is unavailable."
+    "Refreshed normal-track results and recalculated Overall RP from the captured source.",
+    "Added 40 reviewed replay verifications. Timed event standings were carried forward unchanged."
   ],
-  "preparedAt": "2026-11-29T10:20:57.000Z",
-  "committedAt": "2026-11-29T10:20:57.000Z"
+  "preparedAt": "2026-11-29T11:06:47.000Z",
+  "committedAt": "2026-11-29T11:06:47.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
