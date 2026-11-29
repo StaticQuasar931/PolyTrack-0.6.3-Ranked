@@ -1,11 +1,12 @@
 const releaseInfo = {
-  "number": 509,
+  "number": 510,
   "version": "0.6.3",
-  "revision": 423,
+  "revision": 424,
   "notes": [
-    "Ranked snapshot 96 updates Summer 1 with four new results and two improved times. Overall rankings were recalculated. Event scores are unchanged."
+    "Update information now shows the audited release commit time when the publication time is unavailable."
   ],
-  "preparedAt": "2026-11-29T09:53:21.842Z"
+  "preparedAt": "2026-11-29T10:20:57.000Z",
+  "committedAt": "2026-11-29T10:20:57.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

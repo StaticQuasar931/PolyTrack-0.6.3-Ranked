@@ -2,14 +2,23 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 509,
+    "number": 510,
     "version": "0.6.3",
-    "revision": 423,
+    "revision": 424,
     "notes": [
-      "Ranked snapshot 96 updates Summer 1 with four new results and two improved times. Overall rankings were recalculated. Event scores are unchanged."
+      "Update information now shows the audited release commit time when the publication time is unavailable."
     ]
   },
   "entries": [
+    {
+      "number": 509,
+      "title": "Summer 1 Snapshot",
+      "commit": "ea5b8e3dd29dedd309b75447c974b2d5781bf425",
+      "committedAt": "2026-11-29T09:53:32.000Z",
+      "notes": [
+        "Ranked snapshot 96 updates Summer 1 with four new results and two improved times. Overall rankings were recalculated. Event scores are unchanged."
+      ]
+    },
     {
       "number": null,
       "title": "Publish scoped Summer 1 snapshot on the pinned Overall baseline",
@@ -177,16 +186,6 @@ const historyData = {
       "committedAt": "2026-11-24T06:04:46.000Z",
       "notes": [
         "Sort Track Breakdown by Top % to compare your best finishes across fields of different sizes."
-      ]
-    },
-    {
-      "number": 484,
-      "title": "Improve landscape rankings and track previews",
-      "commit": "9ece953e8a3d77456f736919499bac491e9abcbb",
-      "committedAt": "2026-11-24T05:25:21.000Z",
-      "notes": [
-        "Rankings show more rows in landscape. The More button on compact rankings now explains what it opens to screen readers.",
-        "Track previews can warm again after a temporary failure, without hammering the connection."
       ]
     }
   ],

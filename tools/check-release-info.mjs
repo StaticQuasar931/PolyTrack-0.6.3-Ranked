@@ -28,6 +28,7 @@ export function validateReleaseInfo(info, {manual, previousInfo, expectedNext, c
   const prepared = parseReleasePreparedAt(info?.preparedAt);
   if ((info?.number >= 225 || info?.preparedAt !== undefined) && prepared === null) errors.push('Record the actual release preparation timestamp in canonical UTC with prepare-release-info.mjs.');
   if (prepared !== null && prepared > now) errors.push('Release preparation timestamp cannot be in the future.');
+  if (info?.number >= 510 && info.committedAt === undefined) errors.push('Record the audited release commit time before shipping.');
   if (info?.committedAt !== undefined) {
     const committed = parseReleasePreparedAt(info.committedAt);
     if (committed === null || committed > now || prepared !== null && committed < prepared)
