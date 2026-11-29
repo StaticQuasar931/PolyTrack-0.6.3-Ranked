@@ -1,0 +1,17 @@
+{
+  "baselineIndex": "803bb25fa6182159d561d5664378b50307fde4101c68c8b3c61ddc4c45886d7b",
+  "quoteSource": "2a71a4201f3d9cb8a02d81d20732498e9e7c19b1",
+  "catalogPin": "68ab3c50dc036ac3faf748355e138507dc3db9fec893bec07ae8df331dcac590",
+  "ids": [
+    "d_20261127"
+  ],
+  "usage": {
+    "reads": 1102,
+    "writes": 500,
+    "source": "project-console",
+    "checkedAt": 1795941493000,
+    "counts": "operator upper bounds 1000/500 in current request, plus 102 read reservation for previous preflight"
+  },
+  "recipient": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAo6NeFdvV5jeJXBQUXzz1\nZw/0uSlNs6i3BCfDdM71dlrlOfePLnfSkL7x7GLB1I/pXcRMQ5uNX2L3katgUB7G\n/4QN6CURa4KSvFGzfYRFG6S7L8Bj7t9x7l5qQlGv7nUERsQru232SVG7WB/SxjST\nQjCnJOM4UY/4NaQlJaWGfAKN8tKT4RdHYOj4ny9gRk9G9JIjIrA0DSDmn81+ykYf\ncOt8f2aHxDsJ2YDoYZbzM/+j0p/aZn5n3K/Y9szNheCfclL3shIpSuqOrXHC3UMc\n92RB0Z6UG5jAEtTGW0kL2yheobxopU/J2bufQsDHA28Vn7lxnNc489H/EFIEjTrQ\njQIDAQAB\n-----END PUBLIC KEY-----\n",
+  "quoteFileSha256": "a7653f5a346fa189663b82f9d8200ad722f677bb612685645062c2f95d8bf427"
+}

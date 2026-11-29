@@ -50,6 +50,8 @@ function projectedBoard(board) {
   return result;
 }
 
+export function projectFrozenEventArchive(value,id,now){return projectedBoard(frozenBoard(value,id,now));}
+
 // Explicit operator capture only. This adapter exposes no transaction/write API
 // to Firestore and memoizes exact document reads within one bounded request.
 export async function exportEventArchive(incoming, env, {request, origins, now = Date.now}) {
