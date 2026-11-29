@@ -17,8 +17,8 @@ export function decodeOverallProjectionBundle(bundle,{overall,generation}={}){
       Object.hasOwn(bundle,'_snapshotCapturedAt')&&!positive(bundle._snapshotCapturedAt))throw Error('Invalid projection transport metadata');
     bundle=Object.fromEntries(Object.entries(bundle).filter(([key])=>!transport.includes(key)));
   }
-  const compact=bundle?.version===2;
-  if(!only(bundle,['version',...BINDINGS,'boards',...(compact?['accounts']:[])])||![1,2].includes(bundle.version)||
+  const compact=bundle?.version===2||bundle?.version===3;
+  if(!only(bundle,['version',...BINDINGS,'boards',...(compact?['accounts']:[])])||![1,2,3].includes(bundle.version)||
       !BINDINGS.every(key=>bundle[key]===overall?.[key])||!positive(bundle.sourceRevision)||
       bundle.algorithmVersion!=='participation-v8-s1'||bundle.schemaVersion!==6||
       !Array.isArray(bundle.boards)||bundle.boards.length>MAX_OVERALL_BOARDS||!Array.isArray(overall.trackCatalog)||
@@ -34,7 +34,13 @@ export function decodeOverallProjectionBundle(bundle,{overall,generation}={}){
         !count(board[3])||!Array.isArray(board[4])||board[4].length!==board[3]||
         board[3]>10000||(total+=board[3])>100000)throw Error('Invalid Overall projection board');
     seen.add(board[0]);const accounts=new Set();
-    const entries=board[4].map(tuple=>{
+    const entries=board[4].map(wire=>{
+      let tuple=wire;
+      if(bundle.version===3){
+        if(!Array.isArray(wire)||wire.length!==FIELDS.length-1||!Number.isInteger(wire[4])||
+          wire[4]<0||wire[4]>3)throw Error('Invalid compact projection flags');
+        tuple=[...wire.slice(0,4),Boolean(wire[4]&1),Boolean(wire[4]&2),...wire.slice(5)];
+      }
       if(!Array.isArray(tuple)||tuple.length!==FIELDS.length)throw Error('Invalid Overall projection row');
       const accountId=compact?(Number.isSafeInteger(tuple[0])&&tuple[0]>=0?bundle.accounts[tuple[0]]:undefined):tuple[0];
       if(typeof accountId!=='string'||!ID.test(accountId)||accounts.has(accountId)||
@@ -79,6 +85,13 @@ export async function createOverallProjectionBundle({overall,results,tracks}={})
     })]);
     bundle={...bundle,version:2,accounts,boards};
   }
+  if(new TextEncoder().encode(JSON.stringify(bundle)).length>2*1024*1024&&bundle.version===2){
+    const boards=bundle.boards.map(board=>[...board.slice(0,4),board[4].map(tuple=>{
+      if(typeof tuple[4]!=='boolean'||typeof tuple[5]!=='boolean')throw Error('Invalid Overall projection row');
+      return [...tuple.slice(0,4),(tuple[4]?1:0)|(tuple[5]?2:0),...tuple.slice(6)];
+    })]);
+    bundle={...bundle,version:3,boards};
+  }
   if(new TextEncoder().encode(JSON.stringify(bundle)).length>2*1024*1024)throw Error('Overall projection source exceeds snapshot file limit');
   const generation='bound-source-check',boards=decodeOverallProjectionBundle(bundle,{overall,generation});
   const decoded=await decodeProjectionResults(results);
@@ -87,3 +100,4 @@ export async function createOverallProjectionBundle({overall,results,tracks}={})
   if(check.status!=='unchanged'||check.calculationExact!==true)throw Error('Overall projection baseline mismatch: '+(check.reason||check.status));
   return bundle;
 }
+

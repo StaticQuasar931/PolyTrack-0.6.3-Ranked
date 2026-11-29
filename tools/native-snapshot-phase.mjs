@@ -1,3 +1,4 @@
+import {selectExactPrivateTargets,proofOnlyPrivateCompile} from './exact-private-verifier-scope.mjs';
 import {readPrivateSnapshotIndex} from './private-snapshot-index.mjs';
 import {publicDisplayName} from './public-display-name.mjs';
 import {pinRetainedNativeBoards} from './retained-native-board-cache.mjs';
@@ -361,7 +362,7 @@ export async function verifyNativeSnapshotPhase(options={}){
 }
 
 async function runNativeSnapshotPhaseImpl({root,directory,sourceCommit,maxJobs=512,maxRuntimeMs=480000,allowNativeDispatch=true,reuseOnly=false,publicationRoot=root,targetScope='all',
-  targetTrackIds,publishedRetention=null,
+  targetTrackIds,publishedRetention=null,exactPrivateScope=null,
   expectedCaptureSha256=null,expectedScoringSha256=null,
   verify,now=Date.now,captureContext,publishedEventTotalsBaseline=null,buildPolicy=buildNativeVerificationPolicy,reviewFactory=defaultCapturedReviewFactory,
   validateEngine,applyNormal=applyNativeLedgerToCapturedTracks,eventCompiler=compileEvents,
@@ -372,6 +373,7 @@ async function runNativeSnapshotPhaseImpl({root,directory,sourceCommit,maxJobs=5
   demand(typeof reuseOnly==='boolean','explicit stored-proof mode required');
   demand(typeof allowNativeDispatch==='boolean','explicit native-dispatch policy required');
   demand(['all','events','normal'].includes(targetScope),'invalid native target scope');
+  if(exactPrivateScope) demand(verificationOnly && publishedRetention && !reuseOnly,'exact replay scope is private-only');
   const trackTargets=nativeTargetTrackIds(targetScope,targetTrackIds);
   demand(targetScope!=='normal'||trackTargets&&publishedRetention?.targetScope==='normal','normal scope requires explicit published retention');
   demand(proofCheckpoint===null||typeof proofCheckpoint==='function','invalid proof checkpoint capability');
@@ -425,8 +427,12 @@ async function runNativeSnapshotPhaseImpl({root,directory,sourceCommit,maxJobs=5
       return targetScope==='events'?job.lane==='event':trackTargets?true:!accepted.has(key)||entries.has(key);}),
       eventBoards:inputs.eventBoards,normalBoards:inputs.normalBoards,preferredTrackIds:trackTargets?.includes(PERMANENT_ROLLING_HILLS.trackId)?[PERMANENT_ROLLING_HILLS.trackId]:[],canonicalRows,policy:context.policy,entries:context.ledger.entries,now:now(),eventFirst:targetScope==='events'||!!trackTargets});
     const orderedTargets=publishedRetention?priority.jobs.sort((a,b)=>Number(b.lane==='event')-Number(a.lane==='event')):priority.jobs;
-    const targets=prioritizeFirstProofWarmup({jobs:orderedTargets,policy:context.policy,firstProofCheckpoint});
-    if(publishedRetention)assertPublishedTargetJobs(publishedRetention,targets);
+    if(publishedRetention)assertPublishedTargetJobs(publishedRetention,orderedTargets);
+    const scopedTargets=exactPrivateScope?selectExactPrivateTargets({scope:exactPrivateScope,inventory:orderedTargets,
+      keyOf:job=>ledgerKey(ledgerBinding(job)),completed:new Set(entries.keys()),maxJobs,
+      pins:{sourceSha256:publishedRetention.publishedBaseline.indexSha256,ledgerHash:context.ledger.manifestHash,
+        engineDigest:context.policy.engineDigest,captureSha256:inputs.captureSha256}}):orderedTargets;
+    const targets=prioritizeFirstProofWarmup({jobs:scopedTargets,policy:context.policy,firstProofCheckpoint});
     const binding={sourceCommit,captureSha256:inputs.captureSha256};let reviewer;
     // Comparisons never cross track boundaries. Keep each full track under
     // its own existing comparison limits during hosted saved-data passes.
@@ -492,7 +498,7 @@ async function runNativeSnapshotPhaseImpl({root,directory,sourceCommit,maxJobs=5
       previousLedgerManifestHash:context.rootManifestHash,counts:verification.counts,
       decisions:verification.decisions,engineDigest:verification.engineDigest,verifierFingerprint:verification.verifierFingerprint,
       policySha256:verification.policySha256,
-      verificationComplete:verification.complete,priority:priority.counts,sourceCoverage:inputs.coverage,scoringPreflight,privateProofCheckpoint};
+      verificationComplete:exactPrivateScope?false:verification.complete,privateExactDispatch:exactPrivateScope?{digest:exactPrivateScope.digest,complete:verification.complete,scheduled:targets.length}:null,priority:priority.counts,sourceCoverage:inputs.coverage,scoringPreflight,privateProofCheckpoint};
     if(nativeCompleted)await nativeCompleted(structuredClone(receipt));
     if(privateProofCheckpoint&&proofCheckpoint)await proofCheckpoint(privateProofCheckpoint);
     let compiling=false,compiled=false,disposed=false;
@@ -549,7 +555,7 @@ async function runNativeSnapshotPhaseImpl({root,directory,sourceCommit,maxJobs=5
     };
     if(verificationOnly){
       retained=true;
-      return Object.freeze({receipt:structuredClone(receipt),compile:()=>withOfflineVerification(compile),
+      return Object.freeze({receipt:structuredClone(receipt),compile:exactPrivateScope?proofOnlyPrivateCompile:()=>withOfflineVerification(compile),
         dispose:async()=>{
           demand(!compiling,'verification capability is busy');
           if(disposed)return;disposed=true;
