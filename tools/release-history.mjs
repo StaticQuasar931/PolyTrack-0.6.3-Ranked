@@ -2,14 +2,39 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 503,
+    "number": 507,
     "version": "0.6.3",
-    "revision": 420,
+    "revision": 422,
     "notes": [
-      "Ranked replay verification uses its reviewed engine, independently of the game renderer. The live standings are unchanged."
+      "Generation 95 pairs the new replay proofs with the correct rank history. Rankings and event scores are unchanged."
     ]
   },
   "entries": [
+    {
+      "number": 506,
+      "title": "Publish verified replay proofs",
+      "commit": "b99d5eb5dc7f728f4936056e2cdb0f21f075a2bd",
+      "committedAt": "2026-11-29T01:53:07.000Z",
+      "notes": [
+        "Verified 5,453 saved replays. Overall rankings, track standings, and event scores are unchanged."
+      ]
+    },
+    {
+      "number": null,
+      "title": "Publish stored replay proofs without changing ranked standings",
+      "commit": "a730bb97fa86cf66d349c95d0b07f95d389e0f58",
+      "committedAt": "2026-11-29T01:44:54.000Z",
+      "notes": []
+    },
+    {
+      "number": 503,
+      "title": "Finalize snapshot workflow release metadata",
+      "commit": "6b0d544ed830e4e4539cdff50883eaefeb79f00d",
+      "committedAt": "2026-11-28T09:19:37.000Z",
+      "notes": [
+        "Ranked replay verification uses its reviewed engine, independently of the game renderer. The live standings are unchanged."
+      ]
+    },
     {
       "number": 502,
       "title": "Ranked snapshot workflow repairs",
@@ -164,34 +189,6 @@ const historyData = {
       "committedAt": "2026-11-23T01:57:56.000Z",
       "notes": [
         "Your saved Workshop changes show up on your car previews right away, even before the next rankings update."
-      ]
-    },
-    {
-      "number": 480,
-      "title": "Show saved Workshop styles on ranked car previews",
-      "commit": "8cdc65135a71f217e01d0bae5b612ae544f83e40",
-      "committedAt": "2026-11-23T01:40:56.000Z",
-      "notes": [
-        "Save your Workshop setup to show it on your car in Ranked Racers and racer profiles after the next snapshot."
-      ]
-    },
-    {
-      "number": 479,
-      "title": "Fix Achievements and Style Shop loading",
-      "commit": "b28723eb581f74f07378e41e21e6b2cb6f1d7eab",
-      "committedAt": "2026-11-23T01:09:50.000Z",
-      "notes": [
-        "Fixed Achievements and the Style Shop not opening after an update.",
-        "Paid styles in Racer Studio now open their exact Shop listing. The live preview leaves more room for your racer details."
-      ]
-    },
-    {
-      "number": 478,
-      "title": "Expand achievements and the Style Shop",
-      "commit": "03ef3fa07b6fc022caf8652743fc33b733604677",
-      "committedAt": "2026-11-23T00:53:15.000Z",
-      "notes": [
-        "Achievements now show 44 tiers, including new rewards for Ranked Extra finishes, personal bests, and verified wins. The Style Shop has eight new items, and live previews have more room."
       ]
     }
   ],
