@@ -1,3 +1,4 @@
+import {canonicalOnlyNameRange} from './frozen-capture-budget.mjs';
 export async function boundedFirestoreResponse(response,{maxBytes=16*1024*1024}={}){
  if(!Number.isSafeInteger(maxBytes)||maxBytes<1||maxBytes>16*1024*1024)throw Error('Invalid bounded Firestore response limit');
  if(Number(response.headers?.get('content-length')||0)>maxBytes){await response.body?.cancel();throw Error('Full snapshot source response exceeds bound');}
@@ -27,7 +28,8 @@ export function workerCaptureReadCharge(input){
 }
 
 export function createFullSnapshotReadFence({fetchImpl=fetch,maxDirectReservations=40000,maxWorkerRequests=1024,initialDirectReservations=0,initialWorkerRequests=0,
- combinedReadLimit=null,initialCombinedReservations=0,expandedFullCapture=false}={}){
+ combinedReadLimit=null,initialCombinedReservations=0,expandedFullCapture=false,optimizedFrozen=false}={}){
+ if(typeof optimizedFrozen!=='boolean'||optimizedFrozen&&combinedReadLimit===null)throw Error('Optimized capture requires combined budget accounting');
  if(maxDirectReservations!==40000||maxWorkerRequests!==1024)throw Error('Fixed full snapshot transport bounds required');
  if(!Number.isSafeInteger(initialDirectReservations)||initialDirectReservations<0||initialDirectReservations>maxDirectReservations||!Number.isSafeInteger(initialWorkerRequests)||initialWorkerRequests<0||initialWorkerRequests>maxWorkerRequests)throw Error('Invalid prior capture accounting');
  if(combinedReadLimit!==null&&(!Number.isSafeInteger(combinedReadLimit)||combinedReadLimit<1||combinedReadLimit>(expandedFullCapture===true?40000:33000)||initialDirectReservations!==0||initialWorkerRequests!==0||
@@ -46,7 +48,7 @@ export function createFullSnapshotReadFence({fetchImpl=fetch,maxDirectReservatio
    let body;try{body=JSON.parse(options.body);}catch{return fail('Invalid capture body');}
    const count=url.pathname.endsWith(':batchGet')?body.documents?.length:body.structuredQuery?.limit;
    if(!Number.isSafeInteger(count)||count<1||count>100||directReservations+count>maxDirectReservations)return fail('Full snapshot direct read budget exceeded');
-   const overhead=combinedReadLimit!==null&&url.pathname.endsWith(':runQuery')?1:0;
+   const overhead=combinedReadLimit!==null&&url.pathname.endsWith(':runQuery')&&(!optimizedFrozen||!canonicalOnlyNameRange(body.structuredQuery))?1:0;
    reserve(count+overhead);directReservations+=count;queryIndexReservations+=overhead;
   }else if(url.origin==='https://polytrack-ranked-worker.staticquasar931.workers.dev'){
    if((options.method||'GET')!=='GET'||workerRequests+1>maxWorkerRequests)return fail('Full snapshot Worker budget exceeded');

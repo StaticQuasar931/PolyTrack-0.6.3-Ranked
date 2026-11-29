@@ -1,4 +1,4 @@
-export const EXPANDED_FULL_CANONICAL_LIMIT=35000;
+export const EXPANDED_FULL_CANONICAL_LIMIT=36000;
 export const EXPANDED_FULL_READ_CAP=40000;
 
 export function fullSnapshotPolicy(receipt){

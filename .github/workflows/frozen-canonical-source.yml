@@ -1,0 +1,40 @@
+name: Frozen snapshot complete canonical source
+on:
+  push:
+    branches: [codex/canonical-refresh-20261129]
+permissions:
+  contents: read
+jobs:
+  source:
+    concurrency:
+      group: public-repository-captures-${{ github.repository }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/public-snapshots*/
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check frozen source, interruption, accounting and encryption contracts
+        run: node --test tools/frozen-query-journal.test.mjs tools/frozen-capture-budget.test.mjs tools/full-snapshot-read-fence.test.mjs
+      - name: Acquire the full frozen run and profile sources, without publishing
+        id: census
+        env:
+          FIREBASE_VERIFIER_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_VERIFIER_SERVICE_ACCOUNT }}
+        run: node tools/run-frozen-canonical-source.mjs tools/frozen-canonical-source-scope.json "$RUNNER_TEMP"
+      - if: always() && steps.census.outcome != 'skipped'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sealed-canonical-source
+          path: ${{ runner.temp }}/frozen-source-parts/
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
