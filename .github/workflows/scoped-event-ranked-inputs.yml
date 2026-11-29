@@ -1,0 +1,38 @@
+name: Scoped snapshot capture - exact ranked event inputs
+on:
+  push:
+    branches: [codex/scoped-event-ranked-inputs-20261129]
+permissions:
+  contents: read
+jobs:
+  audit:
+    concurrency:
+      group: public-repository-captures-${{ github.repository }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/public-snapshots*/
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Read only the pinned archive and replay keys
+        id: settlement
+        env:
+          FIREBASE_VERIFIER_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_VERIFIER_SERVICE_ACCOUNT }}
+        run: node tools/collect-ranked-event-inputs.mjs tools/ranked-event-input-scope.json "$RUNNER_TEMP"
+      - if: always() && steps.settlement.outcome != 'skipped'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: encrypted-ranked-event-inputs
+          path: |
+            ${{ runner.temp }}/ranked-event-inputs.ptenc
+            ${{ runner.temp }}/ranked-input-receipt.json
+          if-no-files-found: error
