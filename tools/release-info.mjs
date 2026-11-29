@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 513,
+  "number": 514,
   "version": "0.6.3",
-  "revision": 426,
+  "revision": 427,
   "notes": [
-    "Published 1975 reviewed normal replay verifications. Overall ranks and event scoring are unchanged."
+    "Made ranking movement arrows easier to read on desktop and mobile. Scoring and standings are unchanged."
   ],
-  "preparedAt": "2026-11-29T21:45:18.000Z",
-  "committedAt": "2026-11-29T21:45:18.000Z"
+  "preparedAt": "2026-11-29T23:08:22.000Z",
+  "committedAt": "2026-11-29T23:08:22.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

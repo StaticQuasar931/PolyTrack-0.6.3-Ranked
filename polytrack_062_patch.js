@@ -79,7 +79,7 @@
   const nativePartialReplayReady=import(new URL('../tools/partial-replay-selection.mjs?v=418',eventsModuleUrl).href)
     .then(installNativePartialReplayFallback).catch(error=>{console.warn('Native partial replay controls unavailable',error);return null;});
   let helpControlsModule=null,releaseInfoModule=null,installedRevisionNotice=null,siteUpdateHandle=null,siteUpdateMenuState=null;
-  const helpControlsPromise=Promise.all([import(new URL('../tools/help-controls.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=426',eventsModuleUrl).href),import(new URL('../tools/site-update-menu-state.mjs?v=418',eventsModuleUrl).href)]).then(([module,release,menuState])=>{
+  const helpControlsPromise=Promise.all([import(new URL('../tools/help-controls.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=427',eventsModuleUrl).href),import(new URL('../tools/site-update-menu-state.mjs?v=418',eventsModuleUrl).href)]).then(([module,release,menuState])=>{
       siteUpdateMenuState=menuState;releaseInfoModule=release;return helpControlsModule=module;}).catch(()=>null);
   const rankedFiltersModuleUrl=new URL('../tools/ranked-filters.mjs',eventsModuleUrl).href;
   const extraTracksBaseUrl=new URL('../extra-tracks/',eventsModuleUrl);
@@ -2451,7 +2451,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
       if(!localInsights){
         const module=await importPracticeStartupModule('./tools/local-insights.mjs?v=418');
         localInsights=module.createLocalInsights({storage,revision:418});
-        if(window.__polytrackAnalyticsAllowed===true)void import('./tools/usage-analytics.mjs?v=426').then(module=>{workerUsageCounters=module.createWorkerUsageCounters({window});module.installUsageAnalytics({document,window,revision:426,readUsage:()=>localInsights?.usageSnapshot(),readWorkerUsage:()=>workerUsageCounters?.snapshot()});}).catch(()=>{});
+        if(window.__polytrackAnalyticsAllowed===true)void import('./tools/usage-analytics.mjs?v=427').then(module=>{workerUsageCounters=module.createWorkerUsageCounters({window});module.installUsageAnalytics({document,window,revision:427,readUsage:()=>localInsights?.usageSnapshot(),readWorkerUsage:()=>workerUsageCounters?.snapshot()});}).catch(()=>{});
         void import('./tools/control-usage.mjs?v=418').then(module=>module.installControlUsage({document,record:(menu,control)=>localInsights?.control(menu,control)})).catch(()=>{});
       }
       const profileModule=await importPracticeStartupModule('./tools/practice-profile.mjs?v=418');renderPracticeProfile=profileModule.renderPracticeProfile;installPracticeProfileControls=profileModule.installPracticeProfileControls;capturePracticeProfileView=profileModule.capturePracticeProfileView;restorePracticeProfileView=profileModule.restorePracticeProfileView;
@@ -6586,12 +6586,18 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     }
     return parts.join(' · ');
   }
+  function rankMovementBadge(movement){
+    const up=movement>0,direction=up?'Up':'Down';
+    const path=up?'M7 11V3m-4 4 4-4 4 4':'M7 3v8m-4-4 4 4 4-4';
+    return '<strong class="overall-movement-badge" style="display:inline-flex;align-items:center;gap:4px;white-space:nowrap;vertical-align:middle;font-size:.95em;line-height:1.2;color:'+
+      (up?'#87f1b1':'#ff9e98')+'"><svg aria-hidden="true" focusable="false" viewBox="0 0 14 14" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>'+
+      direction+' '+Math.abs(movement)+'</strong>';
+  }
   function rankTenureContent(entry,state,includeMovement=false,now=Date.now()){
     const duration=escapeHtml(rankTenureText(entry,state,false,now));
     const movement=includeMovement?recentRankMovement(entry,state,now):0;
     if(!movement)return duration;
-    return '<strong style="font-size:19px;line-height:1.2;color:'+(movement>0?'#77f3aa':'#ff8b86')+'">'+
-      (movement>0?'\u25b2 ':'\u25bc ')+Math.abs(movement)+'</strong>'+(duration?' &middot; '+duration:'');
+    return rankMovementBadge(movement)+(duration?' &middot; '+duration:'');
   }
   function rankTenureTitle(state){
     return state?'At this rank since '+new Date(state.since).toLocaleString()+'. Based on consecutive saved rankings; last confirmed '+new Date(state.until).toLocaleString()+'. Changes between snapshots are not tracked live.':'No matching saved rank date is available. A local estimated rank does not inherit the published rank date.';
@@ -6635,8 +6641,8 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     const held=movementAt?durationLabel(Date.now()-Number(movementAt)):'';
     const shared=held?`Rank held for ${held}. This timestamp is saved with the shared Ranked snapshot.`:'A shared rank duration is not available yet.';
     const duration=movementAt?`<span data-rank-duration="${Math.max(0,Number(movementAt)||0)}">${held} at rank</span>`:'';
-    if (movement > 0) return `<span class="overall-move up" title="${shared}">&#9650; Up ${movement}${duration?` · ${duration}`:''}</span>`;
-    if (movement < 0) return `<span class="overall-move down" title="${shared}">&#9660; Down ${Math.abs(movement)}${duration?` · ${duration}`:''}</span>`;
+    if (movement > 0) return `<span class="overall-move up" title="${shared}">${rankMovementBadge(movement)}${duration?` · ${duration}`:''}</span>`;
+    if (movement < 0) return `<span class="overall-move down" title="${shared}">${rankMovementBadge(movement)}${duration?` · ${duration}`:''}</span>`;
     return `<span class="overall-move flat" title="${shared}">${duration||'No recent movement'}</span>`;
   }
   function updateRankDurationLabels(root=document){
@@ -12997,8 +13003,8 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
     install();
     void Promise.all([import('./tools/native-track-search.mjs?v=418'),fetch(new URL('../tracks/search-metadata.json?v=176',eventsModuleUrl)).then(response=>{if(!response.ok)throw Error('Search metadata unavailable');return response.json();})])
       .then(([module,metadata])=>module.enhanceNativeTrackSearch({document,metadata})).catch(()=>{});
-    setTimeout(()=>void Promise.all([import(new URL('../tools/site-updates.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=426',eventsModuleUrl).href)]).then(([module,release])=>{
-      siteUpdateHandle=module.installSiteUpdates({revision:426,document,
+    setTimeout(()=>void Promise.all([import(new URL('../tools/site-updates.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=427',eventsModuleUrl).href)]).then(([module,release])=>{
+      siteUpdateHandle=module.installSiteUpdates({revision:427,document,
         onCompatibilityChange:state=>{compatibilityOnlineAllowed=state.onlineAllowed!==false&&onlineServicePageAllowed();},
         isIdle:canOfferSiteUpdate,
         canReload:canOfferSiteUpdate,endpoint:module.CANONICAL_SITE_VERSION_URL});

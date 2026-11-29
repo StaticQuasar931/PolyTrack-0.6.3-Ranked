@@ -1,14 +1,23 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 513,
+    "number": 514,
     "version": "0.6.3",
-    "revision": 426,
+    "revision": 427,
     "notes": [
-      "Published 1975 reviewed normal replay verifications. Overall ranks and event scoring are unchanged."
+      "Made ranking movement arrows easier to read on desktop and mobile. Scoring and standings are unchanged."
     ]
   },
   "entries": [
+    {
+      "number": 513,
+      "title": "Ranked Replay Verification",
+      "commit": "c7b9b6fad6aef62b6d270d755b3e8add55bd7360",
+      "committedAt": "2026-11-29T21:45:18.000Z",
+      "notes": [
+        "Published 1975 reviewed normal replay verifications. Overall ranks and event scoring are unchanged."
+      ]
+    },
     {
       "number": 511,
       "title": "Ranked Snapshot and Replay Verification",
@@ -179,13 +188,6 @@
         "Ranked leaderboards now include newly saved race times.",
         "Corrected Rolling Hills Racer event standings so verified Event RP matches the replay."
       ]
-    },
-    {
-      "number": null,
-      "title": "Sync public ranked snapshots",
-      "commit": "4b70447e285d20ab7b2651b172dba981eeed2e52",
-      "committedAt": "2026-11-24T10:29:00.000Z",
-      "notes": []
     }
   ],
   "coverage": {
