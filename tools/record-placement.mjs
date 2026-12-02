@@ -515,7 +515,7 @@ function renderDom(document, tracks, placements, options, state) {
       ? options.readDisplayedTime(record, trackId)
       : parseDisplayedRecordTime(displayedRecordText(record));
     if (state?.settings?.enabled && state.accountId && trackId && Number(displayedTime) > 0) {
-      options.requestSnapshot?.(trackId, title);
+      options.requestSnapshot?.(trackId, title, { displayedTime, policy: state.settings.policy });
     }
     if (state?.settings?.enabled && state.accountId && Number.isSafeInteger(Number(displayedTime)) && Number(displayedTime) > 0 && (!placement || Number(displayedTime) !== placement.timeMs) && state?.settings?.policy !== 'verified') {
       placement = options.estimatePlacement?.(trackId, Number(displayedTime), state.accountId) || null;
@@ -690,4 +690,11 @@ export function installRecordPlacement(options = {}) {
   const api = Object.freeze({ update, invalidate, destroy });
   if (options.autoUpdate !== false) update();
   return api;
+}
+
+// A native PB time can stay the same while its rank or field changes.
+export function pickerPlacementProofMatches(proven, current, pin, activePin){
+  if(!proven||!current||!pin||!activePin||pin.epoch!==activePin.epoch||pin.baseUrl!==activePin.baseUrl)return false;
+  return proven.authoritative===true&&current.authoritative===true&&proven.policy==='all'&&
+    ['accountId','trackId','timeMs','rank','fieldSize','policy'].every(key=>proven[key]===current[key]);
 }
