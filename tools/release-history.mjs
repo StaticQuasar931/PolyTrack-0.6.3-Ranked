@@ -2,14 +2,23 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 523,
+    "number": 524,
     "version": "0.6.3",
-    "revision": 434,
+    "revision": 435,
     "notes": [
-      "Press R to Race Rival when the button is available. The button returns to its original navy style with a clear focus outline."
+      "Overall standings load more racers as you browse. Exact rank searches on supported snapshots no longer have to load every page. The standings themselves have not changed."
     ]
   },
   "entries": [
+    {
+      "number": 523,
+      "title": "Add the Race Rival Shortcut",
+      "commit": "a05e074b282de8ef46fffaa2b0fd0ca287e0bb0e",
+      "committedAt": "2026-12-02T08:26:57.000Z",
+      "notes": [
+        "Press R to Race Rival when the button is available. The button returns to its original navy style with a clear focus outline."
+      ]
+    },
     {
       "number": 522,
       "title": "Make Race Rival Easier to Spot",
@@ -172,13 +181,6 @@ const historyData = {
       "title": "Keep exact canonical pending results without granting proof",
       "commit": "189896b88aef8f7899e7a04b8cef3883f5e4ce8c",
       "committedAt": "2026-11-28T09:06:08.000Z",
-      "notes": []
-    },
-    {
-      "number": null,
-      "title": "Pin the offline engine independently of the released renderer",
-      "commit": "e5810811112fbfceee412f620bf7354f5f052087",
-      "committedAt": "2026-11-28T08:49:42.000Z",
       "notes": []
     }
   ],
