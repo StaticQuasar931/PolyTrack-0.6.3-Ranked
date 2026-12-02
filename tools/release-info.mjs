@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 519,
+  "number": 520,
   "version": "0.6.3",
-  "revision": 430,
+  "revision": 431,
   "notes": [
-    "Stopped partial saved track results from appearing as the track player total."
+    "Restored 184 missing Rolling Hills Racer awards. Eligible verified best runs receive at least 1 Event RP. Other event results and Overall ranks are unchanged."
   ],
-  "preparedAt": "2026-12-02T00:42:06.000Z",
-  "committedAt": "2026-12-02T00:42:06.000Z"
+  "preparedAt": "2026-12-02T01:06:07.000Z",
+  "committedAt": "2026-12-02T01:06:07.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
