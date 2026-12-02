@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+const source=readFileSync(new URL('../polytrack_062_patch.js',import.meta.url),'utf8');
+const a=source.indexOf('  function trackVisiblePopulation('),b=source.indexOf('  function trackFreshnessPresentation(',a);
+assert.ok(a>=0&&b>a);
+const count=runInNewContext('('+source.slice(a,b).trim()+')');
+const small={entries:Array(22),complete:false,revision:8,totalEntries:22};
+const exact={complete:true,players:4403,totalEntries:4403,revision:9};
+test('22 partial cached rows do not become 22 players while the network is down',()=>{
+ assert.equal(count(small,null,'stale').countLabel,'22 saved results (total unknown)');
+ assert.equal(count({...small,complete:undefined},null,'cache').fieldSize,0);
+ assert.equal(count({...small,complete:true,totalEntries:4403},null,'cache').fieldSize,0);
+});
+test('authoritative stats can provide a total during a cache fill',()=>{
+ assert.equal(count(small,exact,'loading').countLabel,'4403 Players');
+ assert.equal(count({...small,complete:true},exact,'cache').countLabel,'4403 Players');
+});
+test('complete stale counts are visibly labeled',()=>{
+ assert.equal(count({...small,complete:true},null,'stale').countLabel,'Saved count: 22 Players');
+});
+test('matching fresh counts have no offline warning and generation fence stays in place',()=>{
+ assert.equal(count({entries:Array(4403),complete:true,revision:9,totalEntries:4403},exact,'snapshot').countLabel,'4403 Players');
+ assert.ok(source.includes('const stale=cached.complete!==true||'));
+ assert.ok(source.includes('Number(prior.snapshotGeneration||0)>Number(meta.snapshotGeneration||0)'));
+});
