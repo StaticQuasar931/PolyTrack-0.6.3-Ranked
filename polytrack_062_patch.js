@@ -73,15 +73,15 @@
     moderators: '0.6.2_moderators'
   });
 
-  const eventsModuleUrl=new URL('./events/client.mjs?v=441',document.currentScript?.src||location.href).href;
+  const eventsModuleUrl=new URL('./events/client.mjs?v=442',document.currentScript?.src||location.href).href;
   let nativePartialReplaySelection=null,nativePartialReplayRevision=0;
   const exactSelfBoards=new WeakMap(),exactSelfIds=new Map();
   document.addEventListener('click',selectExactSelf,true);
   document.addEventListener('click',nativePartialReplayStartupClick,true);
-  const nativePartialReplayReady=import(new URL('../tools/partial-replay-selection.mjs?v=441',eventsModuleUrl).href)
+  const nativePartialReplayReady=import(new URL('../tools/partial-replay-selection.mjs?v=442',eventsModuleUrl).href)
     .then(installNativePartialReplayFallback).catch(error=>{console.warn('Native partial replay controls unavailable',error);return null;});
   let helpControlsModule=null,releaseInfoModule=null,installedRevisionNotice=null,siteUpdateHandle=null,siteUpdateMenuState=null;
-  const helpControlsPromise=Promise.all([import(new URL('../tools/help-controls.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=441',eventsModuleUrl).href),import(new URL('../tools/site-update-menu-state.mjs?v=418',eventsModuleUrl).href)]).then(([module,release,menuState])=>{
+  const helpControlsPromise=Promise.all([import(new URL('../tools/help-controls.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=442',eventsModuleUrl).href),import(new URL('../tools/site-update-menu-state.mjs?v=418',eventsModuleUrl).href)]).then(([module,release,menuState])=>{
       siteUpdateMenuState=menuState;releaseInfoModule=release;return helpControlsModule=module;}).catch(()=>null);
   const rankedFiltersModuleUrl=new URL('../tools/ranked-filters.mjs',eventsModuleUrl).href;
   const extraTracksBaseUrl=new URL('../extra-tracks/',eventsModuleUrl);
@@ -1199,7 +1199,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
   let localRaceGeneration=0;
   let localRaceTrackIndex=null;
   let localRaceTrackIndexGeneration=-1;
-  function readJsonStorage(key, fallback=null){
+  function readJsonStorage(key, fallback=null, missingFallback=fallback){
     try {
       if(volatileLeaderboardCache.has(key))return volatileLeaderboardCache.get(key) ?? fallback;
       const hit=jsonStorageCache.get(key);
@@ -1207,7 +1207,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
       if(hit&&hotSnapshotStorageKeys.has(key)&&checkedAt>=hit.checkedAt&&checkedAt-hit.checkedAt<50)return hit.value ?? fallback;
       const storage=typeof window==='object'&&window.__ptRankedDataStorage||localStorage;
       const raw=storage.getItem(key);
-      if(raw===null||raw===''){jsonStorageCache.delete(key);return volatileLeaderboardCache.get(key) ?? fallback;}
+      if(raw===null||raw===''){jsonStorageCache.delete(key);return volatileLeaderboardCache.get(key) ?? missingFallback;}
       if(hit&&hit.raw===raw){hit.checkedAt=checkedAt;return hit.value ?? fallback;}
       const value=JSON.parse(raw);
       jsonStorageCache.set(key,{raw,value,checkedAt});
@@ -2453,7 +2453,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
       if(!localInsights){
         const module=await importPracticeStartupModule('./tools/local-insights.mjs?v=418');
         localInsights=module.createLocalInsights({storage,revision:418});
-        if(window.__polytrackAnalyticsAllowed===true)void import('./tools/usage-analytics.mjs?v=441').then(module=>{workerUsageCounters=module.createWorkerUsageCounters({window});module.installUsageAnalytics({document,window,revision:441,readUsage:()=>localInsights?.usageSnapshot(),readWorkerUsage:()=>workerUsageCounters?.snapshot()});}).catch(()=>{});
+        if(window.__polytrackAnalyticsAllowed===true)void import('./tools/usage-analytics.mjs?v=442').then(module=>{workerUsageCounters=module.createWorkerUsageCounters({window});module.installUsageAnalytics({document,window,revision:442,readUsage:()=>localInsights?.usageSnapshot(),readWorkerUsage:()=>workerUsageCounters?.snapshot()});}).catch(()=>{});
         void import('./tools/control-usage.mjs?v=418').then(module=>module.installControlUsage({document,record:(menu,control)=>localInsights?.control(menu,control)})).catch(()=>{});
       }
       const profileModule=await importPracticeStartupModule('./tools/practice-profile.mjs?v=418');renderPracticeProfile=profileModule.renderPracticeProfile;installPracticeProfileControls=profileModule.installPracticeProfileControls;capturePracticeProfileView=profileModule.capturePracticeProfileView;restorePracticeProfileView=profileModule.restorePracticeProfileView;
@@ -3686,6 +3686,33 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
       writeJsonStorage(key,{...map,[accountId]:next});
     } catch {}
   }
+  function createLastKnownNameBatch(){
+    const key='polytrack-0.6.2-profile-last-names-v1',missing=Symbol();
+    const initial=readJsonStorage(key,null,missing);
+    const stored=initial===missing?{}:initial;
+    if(!stored||typeof stored!=='object'||Array.isArray(stored))return null;
+    const pending=new Map();
+    // Keep intermediate names visible to this synchronous pass, then persist once.
+    const current=id=>pending.has(id)?pending.get(id):stored[id];
+    return {
+      read:id=>String(current(id)||'').slice(0,24),
+      remember(id,name){
+        const safe=safeDisplayName(name,id);
+        if(stored[id]===safe)pending.delete(id);
+        else if(current(id)!==safe)pending.set(id,safe);
+      },
+      flush(){
+        if(!pending.size)return;
+        const final=readJsonStorage(key,null,missing);
+        // A failed read or a removed cache is not permission to replace it.
+        if(final===missing&&initial!==missing)return;
+        const latest=final===missing?{}:final;
+        if(!latest||typeof latest!=='object'||Array.isArray(latest))return;
+        const changes=[...pending].filter(([id,name])=>latest[id]===stored[id]&&latest[id]!==name);
+        if(changes.length)writeJsonStorage(key,{...latest,...Object.fromEntries(changes)});
+      }
+    };
+  }
   function migrateUnsafeLocalNames(){
     const migrationKey='polytrack-0.6.2-name-safety-v3';
     try {
@@ -3703,7 +3730,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     } catch {}
   }
 
-  function canonicalDisplayName(accountId, embeddedName='',embeddedIdentityAt=0){
+  function canonicalDisplayName(accountId, embeddedName='',embeddedIdentityAt=0,names=null){
     const id=String(accountId||'').slice(0,128);
     const live=Array.isArray(overallEntriesCache)?overallEntriesCache.find(entry=>String(entry.userId||entry.accountId||'')===id):null;
     const cached=readOverallSnapshotCache()?.entries?.find(entry=>String(entry.userId||entry.accountId||'')===id);
@@ -3716,8 +3743,8 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
       {name:shared?.name||shared?.nickname,at:rowIdentityFreshness(shared),priority:4},
       {name:embeddedName,at:Math.max(0,Number(embeddedIdentityAt)||0),priority:0}
     ].filter(candidate=>candidate.name).sort((a,b)=>b.at-a.at||b.priority-a.priority);
-    const name=safeDisplayName(candidates[0]?.name||getLastKnownName(id)||'Guest',id);
-    if(id)setLastKnownName(id,name);
+    const name=safeDisplayName(candidates[0]?.name||(names?names.read(id):getLastKnownName(id))||'Guest',id);
+    if(id){if(names)names.remember(id,name);else setLastKnownName(id,name);}
     return name;
   }
 
@@ -4504,7 +4531,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     // Events have separate cards; never decorate the ordinary version of a track.
     document.querySelectorAll('.sq-weekly-title').forEach(title=>title.classList.remove('sq-weekly-title'));
   }
-  const recordPlacementModuleUrl=new URL('../tools/record-placement.mjs?v=441',eventsModuleUrl).href;
+  const recordPlacementModuleUrl=new URL('../tools/record-placement.mjs?v=442',eventsModuleUrl).href;
   let recordPlacementUi=null,recordPlacementUiPromise=null,recordPlacementWarningShown=false;
   let recordPlacementOverallKey='',recordPlacementOverallPlacements=null,recordPlacementOverallSnapshot=null;
   let placementSnapshotGeneration=-1;
@@ -6342,6 +6369,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
   async function loadTrackEntries(trackId, limit=10, forceCloud=false,selectionOwner=null){
     if(typeof window==='object')await window.__ptRankedDataStorageReady;
     let entries = [];
+    let acceptedCompletePublicBoard=false;
     const safeTrackId = String(trackId || '').slice(0,80);
     const loadGeneration=selectionOwner||++trackLoadGeneration;
     if(unrankedExtraTrackIds.has(safeTrackId)&&!snapshotOnlyForNewAccount()){
@@ -6415,6 +6443,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
         entries=applyCanonicalTrackWeight(safeTrackId,entries).slice(0,10000);
         if(data.fromCache)throw new Error('Firestore returned saved data, not a cloud check');
         if(writeTrackSnapshotCache(safeTrackId,entries,data.updatedAt||Date.now(),{revision:data.revision,sourceRevision:data.sourceRevision,algorithmVersion:data.algorithmVersion,schemaVersion:data.schemaVersion,source,checkedAt:data._publicBackup?0:Date.now(),snapshotCapturedAt:Number(data._snapshotCapturedAt||0),snapshotGeneration:Number(data._snapshotGeneration||0),complete:data.complete,totalEntries:data.totalEntries})===false)throw new Error('Older track snapshot ignored');
+        acceptedCompletePublicBoard=!cached&&!forceCloud&&source==='public-backup'&&data.complete===true&&data.totalEntries===entries.length;
         if(typeof practiceHistory!=='undefined'&&practiceHistory&&!data._publicBackup&&data.complete===true&&data.totalEntries===entries.length){
           const account=activeRankedAccountId(),observed=practiceHistory?.get(account,safeTrackId),row=entries.find(row=>cleanUserId(row.accountId||row.userId)===account);
           if(observed?.lastObservedFinishAt&&row&&canonicalRaceTimeMs(row)===observed.lastObservedFinishMs&&Number(row.pbAt||row.createdAt)>=observed.lastObservedFinishAt)practiceHistory.observePlacement(account,safeTrackId,{timeMs:observed.lastObservedFinishMs,finishedAt:observed.lastObservedFinishAt,rank:Number(row.rank||row.position),total:entries.length,at:Date.now(),exact:true,complete:true,authoritative:true});
@@ -6423,6 +6452,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
         setTrackLoadStateForGeneration(loadGeneration,{trackId:safeTrackId,status:data._publicBackup?'snapshot':'cloud',fetchedAt:Number(data.updatedAt||0)||Date.now(),checkedAt:data._publicBackup?0:Date.now(),nextRefreshAt:Date.now()+TRACK_REFRESH_MS});
       }
     } catch (error) {
+      acceptedCompletePublicBoard=false;
       noteFirebaseQuota(error);
       if(error?.message!=='Track cloud retry cooldown'){
         trackCloudRetryAt.set(safeTrackId,Date.now()+60000);
@@ -6438,11 +6468,14 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     const ranked = applyCanonicalTrackWeight(safeTrackId,entries).slice(0,10000);
     if((loadGeneration?.selection?.generation??loadGeneration)===trackLoadGeneration)document.documentElement.classList.remove('sq-track-leaderboard-loading');
     setTimeout(updateTrackFreshnessBanner,0);
-    return enrichLegacyLeaderboardEntries(ranked).map((entry)=>{
+    const names=acceptedCompletePublicBoard?createLastKnownNameBatch():null;
+    const enriched=enrichLegacyLeaderboardEntries(ranked).map((entry)=>{
       const userId = String(entry.accountId || entry.userId || '');
-      const name = canonicalDisplayName(userId,entry.nickname || entry.name || 'Guest',rowIdentityFreshness(entry));
+      const name = canonicalDisplayName(userId,entry.nickname || entry.name || 'Guest',rowIdentityFreshness(entry),names);
       return {...entry,name,nickname:name};
-    }).slice(0, limit);
+    });
+    names?.flush();
+    return enriched.slice(0, limit);
   }
 
   function computeOverallFromRaceRows(rows){
@@ -10764,7 +10797,7 @@ function prepareOverallFirstPreview(value,normalize,{model,schema,averageFinish,
     return false;
   }
   async function readPublicSnapshotBackup(kind,id='',accountId='',{refresh=false}={}){
-    if(!publicSnapshotReaderPromise)publicSnapshotReaderPromise=import('./tools/public-snapshot-client.mjs?v=441').then(async module=>{
+    if(!publicSnapshotReaderPromise)publicSnapshotReaderPromise=import('./tools/public-snapshot-client.mjs?v=442').then(async module=>{
       const recoveryModule=await import('./tools/snapshot-metadata-recovery.mjs?v=418');
       const reader=module.createPublicSnapshotReader({baseUrl:new URL(document.querySelector('meta[name="polytrack-snapshot"]')?.content||'./public-snapshots/',document.baseURI),packed:Boolean(document.querySelector('meta[name="polytrack-snapshot"]')),bootstrap:true,optimizedIndex:true,publication:module.readSnapshotPublicationMeta(document),prepareRecording:ptPrepareGatedRecording,beforeGenerationChange:allowSnapshotGenerationChange,onPlaybackFailure:detail=>{noteDeveloperEvent('replay',detail.code);console.warn('[PolyTrack replay] '+detail.code+': Saved replay unavailable. Check for a newer snapshot or try again.');},onRead:metric=>noteDeveloperEvent(metric.source==='memory'?'cache':'snapshot',String(metric.kind).toUpperCase(),metric.durationMs,metric.source==='failed'?0:200),onGenerationChange:()=>{
         nativeRecordingEpoch++;nativeRecordingMemory.clear();nativeRecordingRequests.clear();nativeRecordingRetryAt.clear();
@@ -13809,8 +13842,8 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
     install();
     void Promise.all([import('./tools/native-track-search.mjs?v=418'),fetch(new URL('../tracks/search-metadata.json?v=176',eventsModuleUrl)).then(response=>{if(!response.ok)throw Error('Search metadata unavailable');return response.json();})])
       .then(([module,metadata])=>module.enhanceNativeTrackSearch({document,metadata})).catch(()=>{});
-    setTimeout(()=>void Promise.all([import(new URL('../tools/site-updates.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=441',eventsModuleUrl).href)]).then(([module,release])=>{
-      siteUpdateHandle=module.installSiteUpdates({revision:441,document,
+    setTimeout(()=>void Promise.all([import(new URL('../tools/site-updates.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=442',eventsModuleUrl).href)]).then(([module,release])=>{
+      siteUpdateHandle=module.installSiteUpdates({revision:442,document,
         onCompatibilityChange:state=>{compatibilityOnlineAllowed=state.onlineAllowed!==false&&onlineServicePageAllowed();},
         isIdle:canOfferSiteUpdate,
         canReload:canOfferSiteUpdate,endpoint:module.CANONICAL_SITE_VERSION_URL});
