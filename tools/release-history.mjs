@@ -2,14 +2,39 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 524,
+    "number": 527,
     "version": "0.6.3",
-    "revision": 435,
+    "revision": 437,
     "notes": [
-      "Overall standings load more racers as you browse. Exact rank searches on supported snapshots no longer have to load every page. The standings themselves have not changed."
+      "Official Track leaderboards load the first page without waiting for the full board. Standings and event points are unchanged."
     ]
   },
   "entries": [
+    {
+      "number": null,
+      "title": "Exercise certified replay lookup in the CDN contract tests",
+      "commit": "343c04573c48cebfdd797753c6ab1f76f6242b3b",
+      "committedAt": "2026-12-02T12:32:34.000Z",
+      "notes": []
+    },
+    {
+      "number": 525,
+      "title": "Load official track standings on demand",
+      "commit": "2a929877dfa7e9fb0ca43c8cae1edb49c2d95661",
+      "committedAt": "2026-12-02T12:14:54.000Z",
+      "notes": [
+        "Official Track leaderboards show the first page without waiting for the full board. Browse more pages when you need them, or Watch a saved replay. The snapshot and race results are unchanged."
+      ]
+    },
+    {
+      "number": 524,
+      "title": "Load Overall standings on demand",
+      "commit": "8d5abe1d12ce6eb464628cec61951913bb51814d",
+      "committedAt": "2026-12-02T11:27:54.000Z",
+      "notes": [
+        "Overall standings load more racers as you browse. Exact rank searches on supported snapshots no longer have to load every page. The standings themselves have not changed."
+      ]
+    },
     {
       "number": 523,
       "title": "Add the Race Rival Shortcut",
@@ -159,29 +184,6 @@ const historyData = {
       "notes": [
         "Ranked replay verification uses its reviewed engine, independently of the game renderer. The live standings are unchanged."
       ]
-    },
-    {
-      "number": 502,
-      "title": "Ranked snapshot workflow repairs",
-      "commit": "8ed13f524021274a83e2bf726610e90be0df82ad",
-      "committedAt": "2026-11-28T09:14:30.000Z",
-      "notes": [
-        "Maintenance update for ranked snapshot publishing and replay verification."
-      ]
-    },
-    {
-      "number": null,
-      "title": "Keep regression coverage for pending canonical retention",
-      "commit": "be6cfb6348f15abc727d7cf5bb8fbf9cc58479ee",
-      "committedAt": "2026-11-28T09:09:18.000Z",
-      "notes": []
-    },
-    {
-      "number": null,
-      "title": "Keep exact canonical pending results without granting proof",
-      "commit": "189896b88aef8f7899e7a04b8cef3883f5e4ce8c",
-      "committedAt": "2026-11-28T09:06:08.000Z",
-      "notes": []
     }
   ],
   "coverage": {
