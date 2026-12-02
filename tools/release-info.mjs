@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 514,
+  "number": 517,
   "version": "0.6.3",
-  "revision": 427,
+  "revision": 428,
   "notes": [
-    "Made ranking movement arrows easier to read on desktop and mobile. Scoring and standings are unchanged."
+    "Reduced processing work when opening the first page of a ranked leaderboard. Standings and scoring are unchanged."
   ],
-  "preparedAt": "2026-11-29T23:08:22.000Z",
-  "committedAt": "2026-11-29T23:08:22.000Z"
+  "preparedAt": "2026-12-02T00:17:27.000Z",
+  "committedAt": "2026-12-02T00:17:27.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
