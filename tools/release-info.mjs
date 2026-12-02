@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 532,
+  "number": 533,
   "version": "0.6.3",
-  "revision": 440,
+  "revision": 441,
   "notes": [
-    "The weekly track check no longer publishes a new build when the selection and its assets are unchanged. Track rotations and corrections still publish normally."
+    "Track leaderboards with saved results can open much faster on slower devices. Racer names, placements and replay links still use the same results."
   ],
-  "preparedAt": "2026-12-02T16:31:05.000Z",
-  "committedAt": "2026-12-02T16:31:05.000Z"
+  "preparedAt": "2026-12-02T17:59:26.000Z",
+  "committedAt": "2026-12-02T17:59:26.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
