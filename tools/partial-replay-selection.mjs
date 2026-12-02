@@ -239,7 +239,7 @@ export function createPartialReplaySelection({readRecordings, validateRecording,
       }
       // Native getRecordings still enforces determinism and parses again. Its existing
       // request helper must reuse the preloaded successes and refresh engine guards.
-      invokeNative();
+      invokeNative(ready,context);
       return 'launched';
     } catch (error) {
       if (active === job && !job.abort.signal.aborted && available(isCurrent)) status(error?.message || 'Replay launch could not start safely.', true);
@@ -252,7 +252,7 @@ export function createPartialReplaySelection({readRecordings, validateRecording,
   return {run, invalidate, clearCache() { invalidate(); cache.clear(); }, cacheSize: () => cache.size};
 }
 
-export function installPartialReplaySelection({document, getContext, readRecordings, validateRecording, status, confirm = options => confirmPartialReplaySelection({document, ...options})}) {
+export function installPartialReplaySelection({document, getContext, readRecordings, validateRecording, status, withNativeLaunch, confirm = options => confirmPartialReplaySelection({document, ...options})}) {
   installReplayModalKeyboardGuard({document});
   const controller = createPartialReplaySelection({readRecordings, validateRecording, confirm, status});
   let permit = null, pending = null;
@@ -279,7 +279,10 @@ export function installPartialReplaySelection({document, getContext, readRecordi
     const current = () => button.isConnected && !button.disabled && context.isCurrent() &&
       getContext(button)?.revision === context.revision && getContext(button)?.selection === context.selection;
     void controller.run({...context, isCurrent: current, mode: button.classList.contains('watch') ? 'watch' : 'play', returnFocus: button,
-      invokeNative: () => { permit = button; try { button.click(); } finally { permit = null; } }
+      invokeNative: (ready,scope) => {
+        const click=()=>{permit=button;try{button.click();}finally{permit=null;}};
+        if(withNativeLaunch)withNativeLaunch(ready,scope,context,button,click);else click();
+      }
     }).finally(() => { if (pending === job) pending = null; });
   };
   const escape = event => { if (event.key === 'Escape' && !event.target?.closest?.('.sq-partial-replay-dialog')) cancel(); };

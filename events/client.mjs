@@ -7,7 +7,7 @@ import {createEventSession,keepEventBest,matchingEventRuns} from './session.mjs'
 import {installNativeLocalBinding} from './native-binding.mjs?v=153';
 import {installFinishCapture} from './native-finish.mjs';
 import {prepareOwnEventGhost} from './native-replay.mjs';
-import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=417';
+import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=438';
 import {finishOrdinal} from '../tools/finish-presentation.mjs?v=417';
 import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=417';
 const eventAwardRowRestricted=row=>publishedEventAwardPresentation(row).status==='held';
