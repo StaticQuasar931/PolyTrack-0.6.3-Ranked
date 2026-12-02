@@ -22,6 +22,8 @@ const validator = block('  async function validateNativePartialReplay(', '  func
 const originalSync = block('  function syncCachedRecordingVerification(entries){', '  function addLocalRaceRow(');
 const proposedSync = originalSync;
 const certifiedReader = block('  function activeCertifiedReplayBoard(track){', '  function rememberCertifiedReplayEntries(');
+const reservedIds = block('  const exactSelfBoards=', "  document.addEventListener('click',selectExactSelf,");
+const proofEngines = block('  const nativeProofEngines=', '  let armedNativePb=');
 
 function runtime() {
   const end = main.lastIndexOf('},n={};function i(e)');
@@ -88,7 +90,7 @@ function fixture({publicEntry = verified, publicPayload = verified, ownRow = own
     replayWindows, opponentShortcutBoard: () => board, rankedTrackNavigationEpoch: 0, eventUi: null,
     document: {body: {classList: {contains: () => false}}}, location: {hostname: 'fixture.invalid'}
   });
-  vm.runInContext(storeAndReader + certifiedReader + validator + proposedSync + '\nthis.memory=nativeRecordingMemory;', context,
+  vm.runInContext(reservedIds + storeAndReader + certifiedReader + proofEngines + validator + proposedSync + '\nthis.memory=nativeRecordingMemory;', context,
     {importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER});
   context.syncCachedRecordingVerification([{uploadId, runVerified: true}]);
   assert.equal(JSON.parse(disk)[uploadId].verifiedState, 0);

@@ -73,13 +73,15 @@
     moderators: '0.6.2_moderators'
   });
 
-  const eventsModuleUrl=new URL('./events/client.mjs?v=418',document.currentScript?.src||location.href).href;
+  const eventsModuleUrl=new URL('./events/client.mjs?v=438',document.currentScript?.src||location.href).href;
   let nativePartialReplaySelection=null,nativePartialReplayRevision=0;
+  const exactSelfBoards=new WeakMap(),exactSelfIds=new Map();
+  document.addEventListener('click',selectExactSelf,true);
   document.addEventListener('click',nativePartialReplayStartupClick,true);
-  const nativePartialReplayReady=import(new URL('../tools/partial-replay-selection.mjs?v=418',eventsModuleUrl).href)
+  const nativePartialReplayReady=import(new URL('../tools/partial-replay-selection.mjs?v=438',eventsModuleUrl).href)
     .then(installNativePartialReplayFallback).catch(error=>{console.warn('Native partial replay controls unavailable',error);return null;});
   let helpControlsModule=null,releaseInfoModule=null,installedRevisionNotice=null,siteUpdateHandle=null,siteUpdateMenuState=null;
-  const helpControlsPromise=Promise.all([import(new URL('../tools/help-controls.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=437',eventsModuleUrl).href),import(new URL('../tools/site-update-menu-state.mjs?v=418',eventsModuleUrl).href)]).then(([module,release,menuState])=>{
+  const helpControlsPromise=Promise.all([import(new URL('../tools/help-controls.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=438',eventsModuleUrl).href),import(new URL('../tools/site-update-menu-state.mjs?v=418',eventsModuleUrl).href)]).then(([module,release,menuState])=>{
       siteUpdateMenuState=menuState;releaseInfoModule=release;return helpControlsModule=module;}).catch(()=>null);
   const rankedFiltersModuleUrl=new URL('../tools/ranked-filters.mjs',eventsModuleUrl).href;
   const extraTracksBaseUrl=new URL('../extra-tracks/',eventsModuleUrl);
@@ -2451,7 +2453,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
       if(!localInsights){
         const module=await importPracticeStartupModule('./tools/local-insights.mjs?v=418');
         localInsights=module.createLocalInsights({storage,revision:418});
-        if(window.__polytrackAnalyticsAllowed===true)void import('./tools/usage-analytics.mjs?v=437').then(module=>{workerUsageCounters=module.createWorkerUsageCounters({window});module.installUsageAnalytics({document,window,revision:437,readUsage:()=>localInsights?.usageSnapshot(),readWorkerUsage:()=>workerUsageCounters?.snapshot()});}).catch(()=>{});
+        if(window.__polytrackAnalyticsAllowed===true)void import('./tools/usage-analytics.mjs?v=438').then(module=>{workerUsageCounters=module.createWorkerUsageCounters({window});module.installUsageAnalytics({document,window,revision:438,readUsage:()=>localInsights?.usageSnapshot(),readWorkerUsage:()=>workerUsageCounters?.snapshot()});}).catch(()=>{});
         void import('./tools/control-usage.mjs?v=418').then(module=>module.installControlUsage({document,record:(menu,control)=>localInsights?.control(menu,control)})).catch(()=>{});
       }
       const profileModule=await importPracticeStartupModule('./tools/practice-profile.mjs?v=418');renderPracticeProfile=profileModule.renderPracticeProfile;installPracticeProfileControls=profileModule.installPracticeProfileControls;capturePracticeProfileView=profileModule.capturePracticeProfileView;restorePracticeProfileView=profileModule.restorePracticeProfileView;
@@ -2940,7 +2942,136 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     let bytes=0;for(const value of nativeRecordingMemory.values())bytes+=value.recording.length*2;
     while(nativeRecordingMemory.size>64||bytes>8*1024*1024){const oldest=nativeRecordingMemory.keys().next().value;bytes-=nativeRecordingMemory.get(oldest).recording.length*2;nativeRecordingMemory.delete(oldest);}
   }
-  async function readNativeRecordings(ids){
+  function exactSelfNext(chosen,id,displayedId,nickname){
+    const rivals=chosen.filter(row=>!row.isSelf);
+    const off=chosen.some(row=>row.isSelf&&(row.recordingId===id||row.recordingId===displayedId));
+    if(rivals.some(row=>row.recordingId===id)||(!off&&rivals.length>=10))return null;
+    return off?rivals:[...rivals,{recordingId:id,isSelf:true,nickname}];
+  }
+  function selectExactSelf(event){
+    const button=event.target?.closest?.('.track-info-ui > .leaderboard-ui > .container > button.main.self');
+    if(!button||button.disabled||event.defaultPrevented)return;
+    const board=button.parentElement.parentElement,s=board.__pt062OpponentSelection;
+    if(board!==opponentShortcutBoard()||s?.version!==1)return;
+    const trackId=s.trackId(),accountId=activeRankedAccountId();
+    const generation=trackLoadGeneration,nav=rankedTrackNavigationEpoch,epoch=nativeRecordingEpoch;
+    const displayedId=safeRecordingId(button.dataset.sqRecordingId),reserved=exactSelfIds.get(displayedId);
+    const policy=()=>board.querySelector(':scope > .button-wrapper > button.only-verified')?.classList.contains('disabled');
+    const initialPolicy=policy();
+    const current=()=>board.isConnected&&board===opponentShortcutBoard()&&board.__pt062OpponentSelection===s&&
+      generation===trackLoadGeneration&&nav===rankedTrackNavigationEpoch&&epoch===nativeRecordingEpoch&&
+      trackId===currentTrackLoadState?.trackId&&s.trackId()===trackId&&s.accountId()===accountId&&accountId===activeRankedAccountId()&&
+      !document.body.classList.contains('sq-event-active')&&!eventUi?.isEntered(trackId)&&!eventUi?.isTrackNavigationCurrent?.(trackId,accountId)&&
+      initialPolicy!==undefined&&policy()===initialPolicy&&(initialPolicy||!!reserved);
+    if(!accountId||!current())return;
+    const time=button.querySelector(':scope > .left > p:not(.position)')?.textContent?.match(/^(\d+):([0-5]\d)\.(\d{3})$/);
+    if(!time||!displayedId)return;
+    let row=localRaceRowsForTrack(trackId).find(r=>cleanUserId(r.accountId||r.userId)===accountId);
+    if(reserved){
+      const [owner,track,replayHash,frames,raceTimeFrames,carStyle,timeMs]=JSON.parse(reserved);
+      if(owner!==accountId||track!==trackId)return;
+      const same=safeRecordingId(row?.uploadId||row?.id)===displayedId;
+      row={accountId,trackId,uploadId:displayedId,replayHash,frames:frames??undefined,raceTimeFrames:raceTimeFrames??undefined,
+        carStyle:carStyle??undefined,timeMs,recording:same?(row.replay||row.recording):undefined};
+    }
+    const id=safeRecordingId(row?.uploadId||row?.id),ms=canonicalRaceTimeMs(row);
+    const displayedMs=Number(time[1])*60000+Number(time[2])*1000+Number(time[3]);
+    if(!id||(reserved?ms!==displayedMs:id===displayedId||!(ms>0&&ms<displayedMs))||
+      !/^[a-f0-9]{64}$/.test(row.replayHash)||(!reserved&&!normalizeReplayPayloadString(row.replay||row.recording||'')))return;
+    event.preventDefault();event.stopImmediatePropagation();
+    const next=exactSelfNext(s.get(),id,displayedId,(button.querySelector('.name')?.textContent?.trim()||'You').slice(0,256));
+    if(!next)return opponentShortcutStatus(board,'Cannot select this local replay without changing your opponents.',true);
+    const signature=JSON.stringify([accountId,trackId,row.replayHash,row.frames,row.raceTimeFrames,row.carStyle,ms]);
+    if(next.some(r=>r.isSelf)&&exactSelfIds.has(id)&&exactSelfIds.get(id)!==signature)
+      return opponentShortcutStatus(board,'This local recording ID has conflicting bindings.',true);
+    s.set(next,{trackId,accountId});
+    const on=next.some(r=>r.isSelf);
+    if(on){
+      // Keep no replay bytes after disposal; a delayed ID-only request cannot use a different binding.
+      exactSelfIds.set(id,signature);
+      exactSelfBoards.set(board,{id,accountId,trackId,row:{...row},publicOnly:!!reserved,current,selection:s});
+    }else exactSelfBoards.delete(board);
+    invalidateNativePartialReplay(true);
+    button.classList.toggle('selected',on);
+    opponentShortcutStatus(board,on?(reserved?'Checking published best: ':'Using your local best: ')+formatRaceTime(ms):'');
+  }
+  function exactSelfCurrent(b){
+    return b&&b.current()&&exactSelfBoards.get(opponentShortcutBoard())===b&&
+      b.selection.get().filter(r=>r.isSelf).length===1&&b.selection.get().some(r=>r.isSelf&&r.recordingId===b.id);
+  }
+  const reservedDecision=Symbol('reserved replay decision');
+  async function resolveReservedSelf(b){
+    if(!publicSnapshotReaderPromise)await readPublicSnapshotBackup('snapshot-meta');
+    const source=publicSnapshotReaderPromise,reader=await source,pin=reader?.packageInfo();
+    if(!pin?.baseUrl||!Number.isSafeInteger(pin.generation)||pin.generation<0||!Number.isSafeInteger(pin.epoch)||pin.epoch<0)throw Error('Missing replay package.');
+    const check=()=>{
+      const p=reader.packageInfo();
+      if(source!==publicSnapshotReaderPromise||p.baseUrl!==pin.baseUrl||p.generation!==pin.generation||p.epoch!==pin.epoch)
+        throw Error('Replay package changed.');
+    };
+    check();
+    const {row,id,accountId,trackId}=b,board=await reader('track',trackId);
+    check();
+    if(board?.trackId!==trackId||board.complete!==true||!Array.isArray(board.entries)||board.totalEntries!==board.entries.length||
+      board.sourceComplete!==undefined&&board.sourceComplete!==true||board.totalEntriesExact!==undefined&&board.totalEntriesExact!==true||
+      board.publishedEntries!==undefined&&board.publishedEntries!==board.entries.length||
+      (board._reconstructedFromPages||board.pagingVersion===1)&&(board.sourceComplete!==true||board.totalEntriesExact!==true||board.publishedEntries!==board.entries.length))
+      throw Error('Incomplete public PB board.');
+    const hits=board.entries.filter(e=>Number(e.uploadId)===id||Number(e.id)===id);
+    const decision={check,b,reader,pin};
+    if(!hits.length&&!b.publicOnly)return decision;
+    if(pin.generation<1)throw Error('Public adoption requires a numbered snapshot package.');
+    const e=hits[0],frames=row.frames??row.raceTimeFrames;
+    if(hits.length!==1||e.uploadId!==id||e.id!=null&&Number.isFinite(Number(e.id))&&Number(e.id)!==id||
+      e.accountId!==accountId||e.trackId!==trackId||board.entries.filter(r=>r.accountId===accountId).length!==1||
+      e.replayHash!==row.replayHash||e.timeMs!==canonicalRaceTimeMs(row)||e.frames!==frames||
+      e.raceTimeFrames!==undefined&&e.raceTimeFrames!==frames||row.raceTimeFrames!==undefined&&row.raceTimeFrames!==frames||
+      e.runVerified!==true||e.integrityVerified!==true||e.verified!==undefined&&e.verified!==true||
+      e.verifiedState!==undefined&&e.verifiedState!==1||['verificationStatus','validationState','status'].some(k=>e[k]!==undefined&&!['verified','integrity'].includes(e[k])))
+      throw Error('Public PB binding mismatch.');
+    const p=await reader.recordingPlayback(Object.freeze({...e}),{allowPending:false});check();
+    const bytes=row.replay||row.recording;
+    if(p?._dataSource!=='public-snapshot-playback'||p.accountId!==accountId||p.trackId!==trackId||p.uploadId!==id||
+      p.replayHash!==row.replayHash||p.frames!==frames||p.carStyle!==row.carStyle||p.verifiedState!==1||p.playbackPending!==false||
+      typeof p.recording!=='string'||!p.recording||bytes&&p.recording!==bytes)throw Error('Public PB proof mismatch.');
+    return {...decision,publicPayload:p};
+  }
+  async function readNativeRecordings(ids,context){
+    if(!ids.some(id=>exactSelfIds.has(id)))return readOrdinaryNativeRecordings(ids);
+    if(!context)throw Error('Local PB requires an authorized native launch.');
+    const b=exactSelfBoards.get(opponentShortcutBoard());
+    const selectionKey=()=>JSON.stringify(b?.selection.get().map(r=>[r.recordingId,r.isSelf,r.nickname]));
+    const initialKey=selectionKey(),initialRevision=nativePartialReplayRevision;
+    const check=()=>{
+      if(!exactSelfCurrent(b)||selectionKey()!==initialKey||initialRevision!==nativePartialReplayRevision||
+        ids.some(id=>exactSelfIds.has(id)&&id!==b.id)||
+        context&&(context.trackId!==b.trackId||context.accountId!==b.accountId||context.revision!==nativePartialReplayRevision+':'+nativeRecordingEpoch))
+        throw Error('Local PB selection changed. Reselect opponents.');
+    };
+    check();
+    const {id,row,trackId,accountId}=b;
+    const recording=row.replay||row.recording,frames=Number(row.frames??row.raceTimeFrames);
+    const assertBytes=()=>{
+      check();
+      const live=readLocalRaceRows().filter(r=>r.trackId===trackId&&cleanUserId(r.accountId||r.userId)===accountId);
+      const stored=readRecordingStore([id])[0],r=live[0];
+      if(live.length!==1||safeRecordingId(r.uploadId||r.id)!==id||(r.replay||r.recording)!==recording||
+        r.replayHash!==row.replayHash||r.carStyle!==row.carStyle||r.frames!==row.frames||r.raceTimeFrames!==row.raceTimeFrames||
+        canonicalRaceTimeMs(r)!==canonicalRaceTimeMs(row)||stored&&(stored.recording!==recording||Number(stored.frames)!==frames))
+        throw Error('Local PB bytes changed. Reselect opponents.');
+    };
+    const decision=await resolveReservedSelf(b);
+    const verify=()=>{decision.check();check();if(!decision.publicPayload)assertBytes();};
+    verify();
+    const payload=decision.publicPayload?{...decision.publicPayload,[nativeReplayOwner]:accountId}:cachedNativeRecording({recording,frames,carStyle:row.carStyle,verifiedState:0},accountId);
+    payload[reservedDecision]=decision;
+    const revision=nativePartialReplayRevision+':'+nativeRecordingEpoch;
+    await validateNativePartialReplay(payload,{recordingId:id,isSelf:true},{trackId,accountId,revision});
+    const others=await readOrdinaryNativeRecordings(ids.filter(value=>value!==id));
+    verify();
+    let i=0;return ids.map(value=>value===id?payload:others[i++]);
+  }
+  async function readOrdinaryNativeRecordings(ids){
     // Overlapping selections share each replay, not just identical request batches.
     const missing=[...new Set(ids)].filter(id=>!nativeRecordingRequests.has(id));
     if(missing.length){
@@ -3052,9 +3183,74 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     event.preventDefault();event.stopImmediatePropagation();
     opponentShortcutStatus(opponentShortcutBoard(),'Replay controls are not ready. Please try again or reload.',true);
   }
-  async function validateNativePartialReplay(payload,selectedRow,context){
-    const current=()=>context.revision===nativePartialReplayRevision+':'+nativeRecordingEpoch&&
-      context.trackId===currentTrackLoadState?.trackId&&context.accountId===activeRankedAccountId();
+  const nativeProofEngines=new WeakMap();
+  let armedNativePb=null;
+  function withNativePbLaunch(ready,scope,context,button,click){
+    if(!ready.some(({row})=>exactSelfIds.has(row.recordingId)))return click();
+    const board=opponentShortcutBoard(),b=exactSelfBoards.get(board);
+    const key=rows=>JSON.stringify(rows.map(r=>[r.recordingId,r.isSelf,r.nickname]));
+    const matches=()=>context.isCurrent()&&exactSelfCurrent(b)&&b.selection===context.selection&&
+      button.closest('.track-info-ui')?.querySelector(':scope > .leaderboard-ui')===board&&
+      key(b.selection.get())===key(ready.map(item=>item.row));
+    if(armedNativePb||!matches()||!ready.some(({row})=>row.isSelf&&row.recordingId===b.id))throw Error('Local PB launch changed.');
+    const stamps=ready.map(({payload})=>nativeProofEngines.get(payload));
+    const decision=ready.find(({row})=>row.isSelf).payload[reservedDecision];
+    if(decision?.b!==b)throw Error('Missing reserved PB proof.');
+    const nav=rankedTrackNavigationEpoch,generation=trackLoadGeneration,epoch=nativeRecordingEpoch;
+    const user=window.firebase?.auth?.().currentUser;
+    const guard=()=>{
+      decision.check();
+      if(scope.accountId!==activeRankedAccountId()||scope.trackId!==currentTrackLoadState?.trackId||
+        window.firebase?.auth?.().currentUser!==user||rankedTrackNavigationEpoch!==nav||trackLoadGeneration!==generation||
+        nativeRecordingEpoch!==epoch||document.body.classList.contains('sq-event-active')||
+        eventUi?.isEntered(scope.trackId)||eventUi?.isTrackNavigationCurrent?.(scope.trackId,scope.accountId)||
+        stamps.some(s=>!s||s.bridge?.currentToken()!==s.token))throw Error('Local PB launch scope changed.');
+      return true;
+    };
+    guard();
+    armedNativePb={ready,scope,b,matches,guard};
+    try{return click();}finally{armedNativePb=null;}
+  }
+  function claimNativePbXHR(url,method){
+    if(!armedNativePb||method!=='GET'||!['/recordings','/v6/recordings'].includes(url?.pathname))return null;
+    const claim=armedNativePb;armedNativePb=null;
+    const {ready,scope,b,matches}=claim;
+    const self=ready.find(item=>item.row.isSelf).payload;
+    const guard=()=>{
+      claim.guard();
+      const published=self[reservedDecision].publicPayload;
+      if(published){
+        if(self.verifiedState!==1||self.recording!==published.recording||self.frames!==published.frames||
+          self.carStyle!==published.carStyle)throw Error('Published PB payload changed.');
+        return true;
+      }
+      const live=readLocalRaceRows().filter(r=>r.trackId===scope.trackId&&cleanUserId(r.accountId||r.userId)===scope.accountId);
+      const r=live[0],stored=readRecordingStore([b.id])[0];
+      if(live.length!==1||safeRecordingId(r.uploadId||r.id)!==b.id||r.replayHash!==b.row.replayHash||
+        canonicalRaceTimeMs(r)!==canonicalRaceTimeMs(b.row)||(r.replay||r.recording)!==self.recording||
+        (b.row.replay||b.row.recording)!==self.recording||self.verifiedState!==0||r.carStyle!==b.row.carStyle||
+        r.frames!==b.row.frames||r.raceTimeFrames!==b.row.raceTimeFrames||
+        stored&&(stored.recording!==self.recording||Number(stored.frames)!==self.frames))throw Error('Bound PB changed.');
+      return true;
+    };
+    const response=(async()=>{
+      if(url.origin!=='https://vps.kodub.com'||url.search!=='?version=0.6.3&ids='+ready.map(({row})=>row.recordingId).join(',')||!matches()||!guard())
+        throw Error('Wrong native PB request.');
+      const again=await resolveReservedSelf(b),first=self[reservedDecision];
+      first.check();again.check();
+      if(again.reader!==first.reader||Boolean(again.publicPayload)!==Boolean(first.publicPayload)||
+        again.publicPayload&&again.publicPayload.recording!==self.recording)throw Error('Reserved PB decision changed.');
+      for(const {row,payload} of ready){
+        guard();
+        await validateNativePartialReplay(payload,row,scope,guard);
+      }
+      guard();return ready.map(item=>item.payload);
+    })();
+    return {response,guard};
+  }
+  async function validateNativePartialReplay(payload,selectedRow,context,claimedGuard){
+    const current=claimedGuard||(()=>context.revision===nativePartialReplayRevision+':'+nativeRecordingEpoch&&
+      context.trackId===currentTrackLoadState?.trackId&&context.accountId===activeRankedAccountId());
     if(!current())throw Error('Replay context changed');
     const own=selectedRow.isSelf&&readLocalRaceRows().find(row=>
       cleanUserId(row.accountId||row.userId)===context.accountId&&row.trackId===context.trackId&&
@@ -3082,7 +3278,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
       }
       const reader=await publicSnapshotReaderPromise;
       if(selectedRow.isSelf!==(entry.accountId===context.accountId)||!reader?.recordingPlayback)throw Error('Saved replay binding changed');
-      prepared=await reader.recordingPlayback(entry,{allowPending:true});
+      prepared=await reader.recordingPlayback(entry,{allowPending:!payload[reservedDecision]});
     }
     if(!prepared||!current()||payload.recording!==prepared.recording||payload.frames!==prepared.frames||
       payload.carStyle!==prepared.carStyle||payload.verifiedState!==prepared.verifiedState)throw Error('Saved replay payload changed');
@@ -3099,6 +3295,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     const bridge=await playbackWorkerBridgePromise;
     if(bridge)await bridge.refreshPreparedRecording(payload.recording,payload.frames);
     if(!current())throw Error('Replay context changed');
+    nativeProofEngines.set(payload,{bridge,token:bridge?.currentToken()});
     return true;
   }
   function installNativePartialReplayFallback(module){
@@ -3114,7 +3311,8 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     const observer=new MutationObserver(mutations);
     const hook=module.installPartialReplaySelection({document,
       getContext:button=>{mutations(observer.takeRecords());const context=nativePartialReplayContext(button);activePanel=button.closest('.track-info-ui');activeBoard=activePanel?.querySelector(':scope > .leaderboard-ui');return context;},
-      readRecordings:ids=>readNativeRecordings(ids),validateRecording:validateNativePartialReplay,
+      readRecordings:(ids,context)=>readNativeRecordings(ids,context),validateRecording:validateNativePartialReplay,
+      withNativeLaunch:withNativePbLaunch,
       status:(text,error)=>opponentShortcutStatus(activeBoard,text,error),
       confirm:options=>{clearHeld();return module.confirmPartialReplaySelection({document,...options});}
     });
@@ -3250,6 +3448,8 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     const accountId=activeRankedAccountId();
     for(const board of document.querySelectorAll('.track-info-ui > .leaderboard-ui:not(.sq-event-board)')){
       const selection=board.__pt062OpponentSelection;if(selection?.version!==1||selection.accountId()!==accountId)continue;
+      const bound=exactSelfBoards.get(board);
+      if(bound&&selection.get().some(row=>row.isSelf&&row.recordingId===bound.id))continue;
       const trackId=selection.trackId(),chosen=selection.get();if(!chosen.some(row=>row.isSelf))continue;
       const local=rows.find(row=>cleanUserId(row.accountId||row.userId)===accountId&&row.trackId===trackId&&normalizeReplayPayloadString(row.replay||row.recording||''));
       const recordingId=safeRecordingId(local?.uploadId||local?.id);if(!recordingId||chosen.some(row=>!row.isSelf&&row.recordingId===recordingId)||chosen.every(row=>!row.isSelf||row.recordingId===recordingId))continue;
@@ -4301,7 +4501,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     // Events have separate cards; never decorate the ordinary version of a track.
     document.querySelectorAll('.sq-weekly-title').forEach(title=>title.classList.remove('sq-weekly-title'));
   }
-  const recordPlacementModuleUrl=new URL('../tools/record-placement.mjs?v=437',eventsModuleUrl).href;
+  const recordPlacementModuleUrl=new URL('../tools/record-placement.mjs?v=438',eventsModuleUrl).href;
   let recordPlacementUi=null,recordPlacementUiPromise=null,recordPlacementWarningShown=false;
   let recordPlacementOverallKey='',recordPlacementOverallPlacements=null,recordPlacementOverallSnapshot=null;
   let placementSnapshotGeneration=-1;
@@ -10561,7 +10761,7 @@ function prepareOverallFirstPreview(value,normalize,{model,schema,averageFinish,
     return false;
   }
   async function readPublicSnapshotBackup(kind,id='',accountId='',{refresh=false}={}){
-    if(!publicSnapshotReaderPromise)publicSnapshotReaderPromise=import('./tools/public-snapshot-client.mjs?v=437').then(async module=>{
+    if(!publicSnapshotReaderPromise)publicSnapshotReaderPromise=import('./tools/public-snapshot-client.mjs?v=438').then(async module=>{
       const recoveryModule=await import('./tools/snapshot-metadata-recovery.mjs?v=418');
       const reader=module.createPublicSnapshotReader({baseUrl:new URL(document.querySelector('meta[name="polytrack-snapshot"]')?.content||'./public-snapshots/',document.baseURI),packed:Boolean(document.querySelector('meta[name="polytrack-snapshot"]')),bootstrap:true,optimizedIndex:true,publication:module.readSnapshotPublicationMeta(document),prepareRecording:ptPrepareGatedRecording,beforeGenerationChange:allowSnapshotGenerationChange,onPlaybackFailure:detail=>{noteDeveloperEvent('replay',detail.code);console.warn('[PolyTrack replay] '+detail.code+': Saved replay unavailable. Check for a newer snapshot or try again.');},onRead:metric=>noteDeveloperEvent(metric.source==='memory'?'cache':'snapshot',String(metric.kind).toUpperCase(),metric.durationMs,metric.source==='failed'?0:200),onGenerationChange:()=>{
         nativeRecordingEpoch++;nativeRecordingMemory.clear();nativeRecordingRequests.clear();nativeRecordingRetryAt.clear();
@@ -12174,9 +12374,17 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
       return originalFetch(url, options);
     };
 
-    const requestTickets=new WeakMap();
+    const requestTickets=new WeakMap(),replayTickets=new WeakMap();
+    const retireReplay=xhr=>{
+      const ticket=replayTickets.get(xhr);
+      if(!ticket)return;
+      replayTickets.delete(xhr);
+      ticket.restore?.();
+      ticket.release?.();
+    };
     const originalAbort=XMLHttpRequest.prototype.abort;
     XMLHttpRequest.prototype.abort=function(...args){
+      retireReplay(this);
       const ticket=requestTickets.get(this);
       if(!ticket)return originalAbort.apply(this,args);
       ticket.cancel();
@@ -12184,6 +12392,7 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
     const originalOpen = XMLHttpRequest.prototype.open;
     const originalSend = XMLHttpRequest.prototype.send;
     XMLHttpRequest.prototype.open = function(method, url, ...rest){
+      retireReplay(this);
       requestTickets.get(this)?.invalidate();
       requestTickets.delete(this);
       this.__extMethod = String(method || 'GET').toUpperCase();
@@ -12217,7 +12426,11 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
         };
         const windowTicket=trackWindowOwner(this.__extUrlObj,this.__extMethod,cancel);
         if(windowTicket)requestTickets.set(this,windowTicket);
+        const claim=claimNativePbXHR(this.__extUrlObj,this.__extMethod);
+        const replayTicket=claim?{}:null;
+        if(replayTicket)replayTickets.set(xhr,replayTicket);
         const deliverable=()=>{
+          if(replayTicket&&replayTickets.get(xhr)!==replayTicket)return false;
           if(!windowTicket)return true;
           if(requestTickets.get(xhr)!==windowTicket)return false;
           if(!windowTicket.owns()){windowTicket.cancel();return false;}
@@ -12237,16 +12450,23 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
             return handler?.call(xhr,event);
           };
         };
-        mockPayload(this.__extUrlObj, this.__extMethod, body,windowTicket).then(async(payload)=>{
+        (claim?claim.response:mockPayload(this.__extUrlObj, this.__extMethod, body,windowTicket)).then(async(payload)=>{
           if(!deliverable())return;
+          if(claim)claim.guard();
           const blob=URL.createObjectURL(new Blob([JSON.stringify(payload)], {type:'application/json'}));
+          const release=()=>{xhr.removeEventListener('loadend',release);URL.revokeObjectURL(blob);};
+          if(replayTicket)replayTicket.release=release;
           originalOpen.call(this,'GET',blob,true);
-          this.addEventListener('loadend',()=>URL.revokeObjectURL(blob),{once:true});
+          if(!deliverable()){release();return;}
+          this.addEventListener('loadend',release,{once:true});
           guardTerminal();
           if(Array.isArray(payload)&&this.__extMethod==='GET'&&/\/recordings$/.test(this.__extUrlObj?.pathname||'')){
             ensureNativeCarVisuals();
             await nativeCarVisualsRequest;
           }
+          if(!deliverable())return;
+          if(claim)claim.guard();
+          const originalHandler=xhr.onreadystatechange;
           const visualAdapter=nativeCarVisuals?.adapter;
           if(visualAdapter&&Array.isArray(payload)&&this.__extMethod==='GET'&&/\/recordings$/.test(this.__extUrlObj?.pathname||'')){
             const handler=this.onreadystatechange;
@@ -12260,6 +12480,36 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
               const thisHandler=this.onreadystatechange;
             }
           }
+          if(claim){
+            const handler=this.onreadystatechange,xhr=this;
+            const checked=function(event){
+              if(!deliverable())return;
+              if(xhr.readyState!==4)return handler?.call(xhr,event);
+              try{claim.guard();}catch{
+                // Do not deliver authorized bytes if scope changed during the local blob read.
+                replayTicket.release?.();
+                const denied=URL.createObjectURL(new Blob(['null'],{type:'application/json'}));
+                const denyDone=function(e){
+                  if(!deliverable())return;
+                  if(xhr.readyState!==4)return handler?.call(xhr,e);
+                  xhr.onreadystatechange=handler;
+                  retireReplay(xhr);
+                  return handler?.call(xhr,e);
+                };
+                xhr.onreadystatechange=denyDone;
+                replayTicket.restore=()=>{if(xhr.onreadystatechange===denyDone||xhr.onreadystatechange===handler)xhr.onreadystatechange=originalHandler;};
+                replayTicket.release=()=>URL.revokeObjectURL(denied);
+                originalOpen.call(xhr,'GET',denied,true);
+                if(!deliverable())return;
+                originalSend.call(xhr,null);return;
+              }
+              xhr.onreadystatechange=handler;
+              retireReplay(xhr);
+              return handler?.call(xhr,event);
+            };
+            this.onreadystatechange=checked;
+            replayTicket.restore=()=>{if(xhr.onreadystatechange===checked||xhr.onreadystatechange===handler)xhr.onreadystatechange=originalHandler;};
+          }
           issued=true;
           originalSend.call(this, null);
         }).catch((error)=>{
@@ -12270,8 +12520,10 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
             ? {uploadId:nextUploadId(),previousPosition:1,newPosition:1}
             : {ok:false,error:'Firebase bridge request failed'};
           const blob=URL.createObjectURL(new Blob([JSON.stringify(payload)],{type:'application/json'}));
+          if(replayTicket){replayTicket.release?.();replayTicket.release=()=>URL.revokeObjectURL(blob);}
           originalOpen.call(this,'GET',blob,true);
-          this.addEventListener('loadend',()=>URL.revokeObjectURL(blob),{once:true});
+          if(!deliverable()){URL.revokeObjectURL(blob);return;}
+          this.addEventListener('loadend',()=>{if(replayTicket){if(deliverable())retireReplay(xhr);}else URL.revokeObjectURL(blob);},{once:true});
           guardTerminal();issued=true;
           originalSend.call(this,null);
         });
@@ -13547,8 +13799,8 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
     install();
     void Promise.all([import('./tools/native-track-search.mjs?v=418'),fetch(new URL('../tracks/search-metadata.json?v=176',eventsModuleUrl)).then(response=>{if(!response.ok)throw Error('Search metadata unavailable');return response.json();})])
       .then(([module,metadata])=>module.enhanceNativeTrackSearch({document,metadata})).catch(()=>{});
-    setTimeout(()=>void Promise.all([import(new URL('../tools/site-updates.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=437',eventsModuleUrl).href)]).then(([module,release])=>{
-      siteUpdateHandle=module.installSiteUpdates({revision:437,document,
+    setTimeout(()=>void Promise.all([import(new URL('../tools/site-updates.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=438',eventsModuleUrl).href)]).then(([module,release])=>{
+      siteUpdateHandle=module.installSiteUpdates({revision:438,document,
         onCompatibilityChange:state=>{compatibilityOnlineAllowed=state.onlineAllowed!==false&&onlineServicePageAllowed();},
         isIdle:canOfferSiteUpdate,
         canReload:canOfferSiteUpdate,endpoint:module.CANONICAL_SITE_VERSION_URL});

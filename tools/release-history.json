@@ -1,14 +1,23 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 527,
+    "number": 528,
     "version": "0.6.3",
-    "revision": 437,
+    "revision": 438,
     "notes": [
-      "Official Track leaderboards load the first page without waiting for the full board. Standings and event points are unchanged."
+      "Watch or race your new personal best right away, even while its upload is pending. Your other selected ghosts stay selected, and public standings still wait for verification."
     ]
   },
   "entries": [
+    {
+      "number": 527,
+      "title": "Complete Official Track Leaderboard Rollout",
+      "commit": "8653d93a73177b4ce7db8f52cce29a805b062dba",
+      "committedAt": "2026-12-02T12:44:01.000Z",
+      "notes": [
+        "Official Track leaderboards load the first page without waiting for the full board. Standings and event points are unchanged."
+      ]
+    },
     {
       "number": null,
       "title": "Exercise certified replay lookup in the CDN contract tests",
@@ -174,15 +183,6 @@
       "commit": "a730bb97fa86cf66d349c95d0b07f95d389e0f58",
       "committedAt": "2026-11-29T01:44:54.000Z",
       "notes": []
-    },
-    {
-      "number": 503,
-      "title": "Finalize snapshot workflow release metadata",
-      "commit": "6b0d544ed830e4e4539cdff50883eaefeb79f00d",
-      "committedAt": "2026-11-28T09:19:37.000Z",
-      "notes": [
-        "Ranked replay verification uses its reviewed engine, independently of the game renderer. The live standings are unchanged."
-      ]
     }
   ],
   "coverage": {

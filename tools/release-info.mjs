@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 527,
+  "number": 528,
   "version": "0.6.3",
-  "revision": 437,
+  "revision": 438,
   "notes": [
-    "Official Track leaderboards load the first page without waiting for the full board. Standings and event points are unchanged."
+    "Watch or race your new personal best right away, even while its upload is pending. Your other selected ghosts stay selected, and public standings still wait for verification."
   ],
-  "preparedAt": "2026-12-02T12:44:01.000Z",
-  "committedAt": "2026-12-02T12:44:01.000Z"
+  "preparedAt": "2026-12-02T13:43:50.000Z",
+  "committedAt": "2026-12-02T13:43:50.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
