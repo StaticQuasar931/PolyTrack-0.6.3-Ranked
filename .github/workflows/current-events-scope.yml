@@ -1,0 +1,62 @@
+name: Scoped current events and saved Rolling Hills ERP audit
+on:
+  push:
+    branches: [codex/current-events-20261201-origin]
+permissions:
+  contents: read
+jobs:
+  current:
+    if: github.repository == 'StaticQuasar931/PolyTrack-0.6.3-Ranked' && github.run_attempt == 1
+    concurrency:
+      group: public-repository-captures-${{ github.repository }}
+      cancel-in-progress: false
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            workers/ranked/src
+            events
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Capture current finite event roots only with a fixed reservation and expiry
+        env:
+          FIREBASE_VERIFIER_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_VERIFIER_SERVICE_ACCOUNT }}
+        run: node tools/current-events-20261201.mjs "$RUNNER_TEMP/current-events"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: current-event-board-roots
+          path: ${{ runner.temp }}/current-events/*.json
+          retention-days: 7
+  rolling:
+    if: false
+    timeout-minutes: 25
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            workers/ranked/src
+            public-snapshots98
+            verification-ledger
+            events
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify exact saved Rolling Hills proofs and compare permanent ERP
+        run: node tools/rolling-erp-20261201.mjs "$RUNNER_TEMP/rolling-erp"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: rolling-hills-erp-audit
+          path: ${{ runner.temp }}/rolling-erp/*.json
+          retention-days: 7
