@@ -79,7 +79,7 @@
   const nativePartialReplayReady=import(new URL('../tools/partial-replay-selection.mjs?v=418',eventsModuleUrl).href)
     .then(installNativePartialReplayFallback).catch(error=>{console.warn('Native partial replay controls unavailable',error);return null;});
   let helpControlsModule=null,releaseInfoModule=null,installedRevisionNotice=null,siteUpdateHandle=null,siteUpdateMenuState=null;
-  const helpControlsPromise=Promise.all([import(new URL('../tools/help-controls.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=434',eventsModuleUrl).href),import(new URL('../tools/site-update-menu-state.mjs?v=418',eventsModuleUrl).href)]).then(([module,release,menuState])=>{
+  const helpControlsPromise=Promise.all([import(new URL('../tools/help-controls.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=435',eventsModuleUrl).href),import(new URL('../tools/site-update-menu-state.mjs?v=418',eventsModuleUrl).href)]).then(([module,release,menuState])=>{
       siteUpdateMenuState=menuState;releaseInfoModule=release;return helpControlsModule=module;}).catch(()=>null);
   const rankedFiltersModuleUrl=new URL('../tools/ranked-filters.mjs',eventsModuleUrl).href;
   const extraTracksBaseUrl=new URL('../extra-tracks/',eventsModuleUrl);
@@ -2451,7 +2451,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
       if(!localInsights){
         const module=await importPracticeStartupModule('./tools/local-insights.mjs?v=418');
         localInsights=module.createLocalInsights({storage,revision:418});
-        if(window.__polytrackAnalyticsAllowed===true)void import('./tools/usage-analytics.mjs?v=434').then(module=>{workerUsageCounters=module.createWorkerUsageCounters({window});module.installUsageAnalytics({document,window,revision:434,readUsage:()=>localInsights?.usageSnapshot(),readWorkerUsage:()=>workerUsageCounters?.snapshot()});}).catch(()=>{});
+        if(window.__polytrackAnalyticsAllowed===true)void import('./tools/usage-analytics.mjs?v=435').then(module=>{workerUsageCounters=module.createWorkerUsageCounters({window});module.installUsageAnalytics({document,window,revision:435,readUsage:()=>localInsights?.usageSnapshot(),readWorkerUsage:()=>workerUsageCounters?.snapshot()});}).catch(()=>{});
         void import('./tools/control-usage.mjs?v=418').then(module=>module.installControlUsage({document,record:(menu,control)=>localInsights?.control(menu,control)})).catch(()=>{});
       }
       const profileModule=await importPracticeStartupModule('./tools/practice-profile.mjs?v=418');renderPracticeProfile=profileModule.renderPracticeProfile;installPracticeProfileControls=profileModule.installPracticeProfileControls;capturePracticeProfileView=profileModule.capturePracticeProfileView;restorePracticeProfileView=profileModule.restorePracticeProfileView;
@@ -5413,6 +5413,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     const selected=String(next||'overall');
     const panel=document.getElementById('overallLeaderboardPanel');
     if(!panel||selected===overallCategory)return;
+    exitTrialOverallWindow();
     overallCategory=selected;
     const scopes=rankingScopeChoices(selected);
     if(scopes.length&&!scopes.some(([key])=>key===overallRankingScope))overallRankingScope='total';
@@ -7789,7 +7790,7 @@ function rankingScopeMarkup(category,scope='total'){
     return rankingDisplayPolicy.normalizeTopTrackScope(scope)==='all'?filtered:annotateCategoryRanks(filtered,'topTracks-'+scope);
   }
 
-  let overallRacerQuery='';
+  let overallRacerQuery='',overallSearchInputEpoch=0;
   function searchRankingRows(rows){
     const normalize=value=>String(value||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
     searchRankingRows.error='';
@@ -7852,7 +7853,24 @@ function rankingScopeMarkup(category,scope='total'){
     const search=document.createElement('label');search.className='overall-racer-search';
     search.innerHTML='<span class="sq-search-symbol" aria-hidden="true"></span><input id="overallRacerSearch" type="search" placeholder="Search or filter" aria-label="Search racers or filter rankings" title="Name, >3.19, rank:<=10 or playtime:>42h. Combine with spaces. Bare comparisons use the selected ranking; bare playtime numbers mean hours." aria-describedby="overallSearchStatus" aria-keyshortcuts="Control+f Meta+f" maxlength="100" autocomplete="off" spellcheck="false"><button type="button" aria-label="Clear racer search" hidden>×</button><span id="overallSearchStatus" class="sq-search-status" role="status" aria-live="polite"></span>';
     const input=search.querySelector('input'),clear=search.querySelector('button');input.value=overallRacerQuery;
-    const update=()=>{overallRacerQuery=input.value;clear.hidden=!overallRacerQuery;overallPage=0;resetOverallPageOffset();renderEntries();};
+    let windowTypingTimer;
+    const update=()=>{
+      overallSearchInputEpoch++;
+      clearTimeout(windowTypingTimer);
+      const value=input.value,state=trialOverallWindow,view=overallLoadGeneration;
+      clear.hidden=!value;
+      const apply=()=>{
+        if(input.value!==value)return;
+        overallRacerQuery=value;
+        if(handleTrialExactRankInput())return;
+        overallPage=0;resetOverallPageOffset();renderEntries();
+      };
+      if(state&&value){
+        windowTypingTimer=setTimeout(()=>{
+          if(view===overallLoadGeneration&&isElementVisible(panel))apply();
+        },180);
+      }else apply();
+    };
     input.addEventListener('input',update);
     clear.addEventListener('click',()=>{input.value='';update();input.focus();});
     host.prepend(search);
@@ -7881,6 +7899,7 @@ function rankingScopeMarkup(category,scope='total'){
     };
   }
   function currentLeaderboardCount(){
+    if(trialWindowCurrent(trialOverallWindow))return trialOverallWindow.exactQuery?trialOverallWindow.exactCount:trialOverallWindow.total;
     if(overallCategory==='events')return searchRankingRows(rankedFilterResult?.filter?.category==='events'?rankedFilterResult.rows:sortedEventEntries()).length;
     if(overallCategory==='topTracks')return searchRankingRows(personalTrackRankingRows(topTrackRowsForScope(loadedTrackRankingRows()))).length;
     if(rankedFilterResult?.available&&rankedFilterResult.filter?.category===overallCategory)return searchRankingRows(filterRankingDisplayRows(rankedFilterResult.rows)).length;
@@ -8109,11 +8128,23 @@ function rankingScopeMarkup(category,scope='total'){
       const panel=document.getElementById('overallLeaderboardPanel');
       const loaded=overallEntriesCache.length,total=rankedFilterSnapshotMeta.totalEntries;
       notice.hidden=panel?.style.display!=='flex'||!FILTERABLE_RANKED_CATEGORIES.has(overallCategory)||rankedFilterSnapshotMeta.complete||loaded===0;
-      const coverage=rankedFilterSnapshotMeta.complete?'':total!=null&&total>loaded?`${loaded} ranked racers saved; ${rankedFilterSnapshotMeta.totalEntriesExact?'total': 'estimated total'} ${total}. Missing racers are not ranked in this snapshot.`:`${loaded} racers loaded; full coverage unconfirmed.`;
+      const coverage=trialWindowCurrent(trialOverallWindow)?(trialOverallWindow.exactQuery?'Showing matching published ranks.':'Browse to load more published racers.'):
+        rankedFilterSnapshotMeta.complete?'':total!=null&&total>loaded?`${loaded} ranked racers saved; ${rankedFilterSnapshotMeta.totalEntriesExact?'total': 'estimated total'} ${total}. Missing racers are not ranked in this snapshot.`:`${loaded} racers loaded; full coverage unconfirmed.`;
       notice.textContent=typeof overallFirstPreview!=='undefined'&&overallFirstPreview
-        ?'First '+loaded+' Overall racers loaded; remaining standings are loading or unavailable. Filters and other categories cover loaded racers only.'
+        ?trialWindowCurrent(trialOverallWindow)?'Showing this published page. Browse to load more racers.':'First '+loaded+' Overall racers loaded; remaining standings are loading or unavailable. Filters and other categories cover loaded racers only.'
         :coverage;
       notice.title=coverage;
+      const state=trialOverallWindow,problem=trialWindowCurrent(state)&&state.pageProblem;
+      if(problem){
+        notice.hidden=false;
+        notice.title='';notice.textContent='Page '+problem.page+' is unavailable. Still showing page '+state.page+'. ';
+        const retry=document.createElement('button');
+        retry.type='button';retry.className='button overall-action-btn';retry.textContent='Retry page '+problem.page;
+        retry.onclick=()=>{if(trialWindowCurrent(state)&&state.pageProblem===problem){
+          document.getElementById('overallPageJump')?.focus();requestTrialOverallWindow(problem.page);
+        }};
+        notice.append(retry);
+      }
       if(fieldSummary){if(coverage)fieldSummary.title=coverage;fieldSummary.setAttribute('aria-label',fieldSummary.textContent+(coverage?'. '+coverage:''));}
     }
     syncCategorySelect(document);
@@ -8124,6 +8155,7 @@ function rankingScopeMarkup(category,scope='total'){
     if(last)last.disabled=overallPage>=totalPages-1;
   }
   function changeOverallPage(direction){
+    if(trialWindowCurrent(trialOverallWindow))return requestTrialOverallWindow(overallPage+1+Number(direction));
     const totalPages = Math.max(1,Math.ceil(currentLeaderboardCount() / OVERALL_PAGE_SIZE));
     const next=Math.max(0,Math.min(totalPages-1,overallPage + Number(direction || 0)));
     if(next===overallPage)return;
@@ -8140,6 +8172,7 @@ function rankingScopeMarkup(category,scope='total'){
     return false;
   }
   function jumpOverallPage(page){
+    if(trialWindowCurrent(trialOverallWindow))return requestTrialOverallWindow(page);
     const totalPages=Math.max(1,Math.ceil(currentLeaderboardCount()/OVERALL_PAGE_SIZE));
     if(!Number.isSafeInteger(page)||page<1||page>totalPages||page===overallPage+1)return false;
     overallPage=page-1;renderEntries();flashOverallPage();return true;
@@ -8152,6 +8185,17 @@ function rankingScopeMarkup(category,scope='total'){
     pageFlashTimer=setTimeout(()=>pager.classList.remove('sq-page-changed'),650);
   }
   async function focusCurrentRacer(){
+    if(trialWindowCurrent(trialOverallWindow)){
+      const category=overallCategory,account=activeRankedAccountId(),panel=document.getElementById('overallLeaderboardPanel');
+      const searchInputEpoch=overallSearchInputEpoch;
+      exitTrialOverallWindow();trialOverallDemandFull=true;
+      let view;
+      try{const pending=openRankedPanel(true);view=overallLoadGeneration;await pending;}
+      finally{trialOverallDemandFull=false;}
+      if(view===overallLoadGeneration&&category===overallCategory&&account===activeRankedAccountId()&&searchInputEpoch===overallSearchInputEpoch&&
+        isElementVisible(panel)&&!trialOverallWindow&&!overallFirstPreview&&overallEntriesCache.length)return focusCurrentRacer();
+      return;
+    }
     if(overallFirstPreview&&overallCategory!=='events'){
       const generation=overallLoadGeneration,category=overallCategory,account=activeRankedAccountId();
       if(overallPreviewCompletion){
@@ -9721,6 +9765,8 @@ function compactPlannerEvidenceLabel(action) {
     void refreshOpenProfilePlanner();
   }
   function renderEntries(entries,snapshotMeta,{preservePage=false,quietRows=false}={}){
+    if(trialOverallWindow&&!trialWindowAllowed()){exitTrialOverallWindow();void openRankedPanel();return;}
+    if(trialOverallWindow?.exactQuery&&trialOverallWindow.exactCount===null)return;
     const listEl = document.getElementById('overallLeaderboardList');
     if (!listEl) return;
     if(typeof syncLocalOverallProjection==='function')void syncLocalOverallProjection();
@@ -9784,7 +9830,7 @@ function compactPlannerEvidenceLabel(action) {
       listEl.innerHTML = `<div class="overall-empty"><strong>${connected?'Community Ranked is initializing':'Community Ranked is temporarily unavailable'}</strong><span>${connected?'No complete production snapshot exists yet.':`Standings could not be loaded${overallLoadState.message?`: ${escapeHtml(overallLoadState.message)}`:'.'}`}</span><span>Your local PBs are still saved.</span><button class="button" type="button" data-rank-retry>Retry</button></div>`;
       return;
     }
-    const start = overallPage * OVERALL_PAGE_SIZE;
+    const start = trialWindowCurrent(trialOverallWindow)?0:overallPage * OVERALL_PAGE_SIZE;
     const rowsMarkup=allEntries.slice(start,start+OVERALL_PAGE_SIZE).map((entry,index)=>renderEntryRow(entry.filteredRank?entry:{...entry,rank:entry.categoryRank},index,false)).join('');
     const changed=paintLeaderboardRows(listEl,rowsMarkup,quietRows);
     if(changed&&!quietRows)listEl.scrollTop=0;
@@ -9820,7 +9866,8 @@ function compactPlannerEvidenceLabel(action) {
     const projected=typeof currentLocalOverallResult==='function'?currentLocalOverallResult():null;
     const localProjection=projected&&(typeof rankingProjectionChanged!=='function'||rankingProjectionChanged(projected));
     const scoped=currentLocalCasualResult()?.status==='scoped-snapshot';
-    el.textContent=typeof overallFirstPreview!=='undefined'&&overallFirstPreview
+    el.textContent=trialWindowCurrent(trialOverallWindow)?'Published standings'+(ageAt?' · '+ageLabel(ageAt).replace(/ ago$/,' old'):''):
+      typeof overallFirstPreview!=='undefined'&&overallFirstPreview
       ?'First '+overallEntriesCache.length+' racers loaded'+(status==='stale'?' · Remaining standings unavailable':' · Loading remaining standings')
       :status==='loading'?'Checking published snapshot...':
       status==='pending'?'Snapshot not ready':status==='error'?'Snapshot unavailable':
@@ -9927,6 +9974,119 @@ function prepareOverallFirstPreview(value,normalize,{model,schema,averageFinish,
 }
 
   let overallFirstPreview=null,overallPreviewCompletion=null,overallPreviewWarmup=null;
+  // On-demand paging stays bound to the verified package and active view.
+  let trialOverallWindow=null,trialOverallDemandFull=false;
+  function trialWindowAllowed(){
+    return overallCategory==='overall'&&(!overallRacerQuery||trialOverallWindow?.exactQuery===overallRacerQuery)&&!personalFilterRuntime?.active()&&readLocalRaceRows().length===0;
+  }
+  function trialWindowCurrent(state){
+    const info=state?.reader.packageInfo();
+    return Boolean(state&&state===trialOverallWindow&&state.ui===overallLoadGeneration&&trialWindowAllowed()&&
+      isElementVisible(document.getElementById('overallLeaderboardPanel'))&&
+      info.generation===state.generation&&info.epoch===state.epoch&&info.baseUrl===state.baseUrl);
+  }
+  function exitTrialOverallWindow(){
+    if(!trialOverallWindow)return false;
+    trialOverallWindow=null;overallFirstPreview=null;overallEntriesCache=[];overallPage=0;
+    return true;
+  }
+  async function enterTrialOverallWindow(value,preview,generation){
+    if(trialOverallDemandFull||!trialWindowAllowed()||
+      value.rankedWindow?.version!==1)return null;
+    const reader=await publicSnapshotReaderPromise,info=reader?.packageInfo?.(),base=new URL(info?.baseUrl||location.href);
+    if(generation!==overallLoadGeneration||!trialWindowAllowed()||typeof reader?.overallWindow!=='function'||(base.origin!==location.origin&&info?.shardedCdn!==true))return null;
+    const pin=value._overallWindowPackage;
+    if(!pin||info.epoch!==pin.epoch||info.generation!==pin.generation||info.baseUrl!==pin.baseUrl||
+      !Number.isSafeInteger(info.generation)||info.generation<1||
+      !Number.isSafeInteger(value.rankedWindow.count)||value.rankedWindow.count<15)return null;
+    trialOverallWindow={ui:generation,reader,generation:pin.generation,epoch:pin.epoch,baseUrl:pin.baseUrl,
+      sourceRevision:value.sourceRevision,updatedAt:value.updatedAt,total:value.rankedWindow.count,serial:0,page:1,validatedPreview:value};
+    overallPage=0;
+    return {...preview,meta:{...preview.meta,status:'snapshot',source:'public-backup',
+      totalEntries:trialOverallWindow.total,publishedEntries:trialOverallWindow.total,
+      totalEntriesExact:true,message:'Showing published Overall standings.'}};
+  }
+  function requestTrialOverallWindow(page){
+    const state=trialOverallWindow;
+    if(!trialWindowCurrent(state)||state.exactQuery||!Number.isSafeInteger(page)||page<1||
+      page>Math.ceil(trialOverallWindow.total/15))return false;
+    const serial=++state.serial,status=document.getElementById('overallSearchStatus');
+    if(state.pageProblem){state.pageProblem=null;updateOverallPager();}
+    if(page===state.page){if(status)status.textContent='';return true;}
+    if(status)status.textContent='Loading page '+page+'...';
+    const stillCurrent=()=>trialWindowCurrent(state)&&serial===state.serial;
+    const failPage=()=>{
+      if(!stillCurrent())return;
+      state.pageProblem={page};updateOverallPager();
+      if(status)status.textContent='Page '+page+' unavailable. Still showing page '+state.page+'.';
+    };
+    void state.reader.overallWindow({page}).then(window=>{
+      if(!stillCurrent())return;
+      if(!window||window.sourceRevision!==state.sourceRevision||window.updatedAt!==state.updatedAt||window.totalEntries!==state.total){
+        return failPage();
+      }
+      const entries=normalizeEntries(window.entries);
+      if(entries.length!==window.entries.length||entries.some((entry,i)=>entry.rank!==window.entries[i].rank||
+        entry.userId!==(window.entries[i].userId||window.entries[i].accountId))){
+        return failPage();
+      }
+      state.page=page;overallPage=page-1;
+      const meta=overallFirstPreview.meta;
+      overallFirstPreview={entries,meta,generation:state.ui};
+      renderEntries(entries,meta,{preservePage:true,quietRows:true});
+      document.getElementById('overallLeaderboardList')?.scrollTo(0,0);
+      updateRankedFreshness();flashOverallPage();
+    }).catch(failPage);
+    return true;
+  }
+
+  function handleTrialExactRankInput(){
+    const state=trialOverallWindow;
+    if(!state)return false;
+    const query=overallRacerQuery,serial=++state.serial;
+    const wasExact=Boolean(state.exactQuery);
+    if(!query&&wasExact){
+      if(!state.browse)return false;
+      const info=state.reader.packageInfo();
+      if(info.epoch!==state.epoch||info.generation!==state.generation||info.baseUrl!==state.baseUrl){
+        exitTrialOverallWindow();void openRankedPanel();return true;
+      }
+      state.exactQuery=null;state.exactCount=null;
+      overallFirstPreview=state.browse;state.browse=null;overallPage=state.page-1;
+      renderEntries(overallFirstPreview.entries,overallFirstPreview.meta,{preservePage:true,quietRows:true});return true;
+    }
+    const rank=Number(/^(?:rank|place):=?([1-9][0-9]*)$/i.exec(query.trim())?.[1]);
+    if(!Number.isSafeInteger(rank)||rank<1)return false;
+    state.exactQuery=query;
+    if(!trialWindowCurrent(state)){state.exactQuery=null;return false;}
+    state.browse??=overallFirstPreview;state.exactCount=null;state.pageProblem=null;
+    const status=document.getElementById('overallSearchStatus'),list=document.getElementById('overallLeaderboardList');
+    if(status)status.textContent='Looking up published rank '+rank+'...';
+    if(list)list.innerHTML='<div class="overall-loading" role="status">Looking up published rank...</div>';
+    const stillSelected=()=>query===overallRacerQuery&&query===document.getElementById('overallRacerSearch')?.value&&
+      serial===state.serial&&state===trialOverallWindow&&
+      isElementVisible(document.getElementById('overallLeaderboardPanel'));
+    const current=()=>stillSelected()&&trialWindowCurrent(state);
+    const fallback=()=>{
+      if(!stillSelected())return;
+      exitTrialOverallWindow();void openRankedPanel();
+    };
+    void (async()=>{
+      if(!current()||typeof state.reader.overallExactRank!=='function')return fallback();
+      const result=await state.reader.overallExactRank(rank,{maxMatches:OVERALL_PAGE_SIZE});
+      if(!current())return fallback();
+      if(!result||result.updatedAt!==state.validatedPreview.updatedAt||
+          result.sourceRevision!==state.validatedPreview.sourceRevision)return fallback();
+      const entries=normalizeEntries(result.entries);
+      if(entries.length!==result.entries.length||entries.some((row,i)=>row.rank!==rank||
+          row.userId!==(result.entries[i].userId||result.entries[i].accountId)))return fallback();
+      state.exactCount=entries.length;overallPage=0;
+      overallFirstPreview={entries,meta:state.browse.meta,generation:state.ui};
+      renderEntries(entries,overallFirstPreview.meta,{preservePage:true,quietRows:true});
+    })().catch(fallback);
+    return true;
+  }
+
   function warmOverallFirstPreview(){
     if(!overallPreviewWarmup)overallPreviewWarmup=readPublicSnapshotBackup('overall-preview').catch(()=>null);
     return overallPreviewWarmup;
@@ -9934,9 +10094,11 @@ function prepareOverallFirstPreview(value,normalize,{model,schema,averageFinish,
   async function showOverallFirstPreview(generation,refresh){
     const value=await withTimeout(readPublicSnapshotBackup('overall-preview','','',{refresh}),1200,'Overall preview unavailable').catch(()=>null);
     if(generation!==overallLoadGeneration||overallCategory!=='overall'||document.getElementById('overallLeaderboardPanel')?.style.display==='none')return null;
-    const preview=prepareOverallFirstPreview(value,normalizeEntries,{model:RANK_MODEL,schema:TRACK_CACHE_SCHEMA,
+    let preview=prepareOverallFirstPreview(value,normalizeEntries,{model:RANK_MODEL,schema:TRACK_CACHE_SCHEMA,
       averageFinish:AVERAGE_FINISH_VERSION,averagePlacement:AVERAGE_PLACEMENT_VERSION});
     if(!preview)return null;
+    preview=await enterTrialOverallWindow(value,preview,generation)||preview;
+    if(generation!==overallLoadGeneration)return null;
     overallFirstPreview={...preview,generation};
     overallLoadState=preview.meta;
     renderEntries(preview.entries,preview.meta,{quietRows:true});updateRankedFreshness();
@@ -9958,6 +10120,9 @@ function prepareOverallFirstPreview(value,normalize,{model,schema,averageFinish,
     const listEl = document.getElementById('overallLeaderboardList');
     if (!panel || !listEl) return;
     const alreadyVisible=isElementVisible(panel);
+    const liveSearch=panel.querySelector('#overallRacerSearch');
+    if(trialOverallWindow&&overallCategory==='overall'&&liveSearch)overallRacerQuery=liveSearch.value;
+    exitTrialOverallWindow();
     if(overallCategory==='events'){
       panel.style.display='flex';
       if(!rankedFreshnessTimer)rankedFreshnessTimer=setInterval(()=>{if(isElementVisible(panel)){updateRankedFreshness();updateRankDurationLabels(panel);}},15000);
@@ -10001,9 +10166,16 @@ function prepareOverallFirstPreview(value,normalize,{model,schema,averageFinish,
         updateRankedFreshness();
       }
     },5000);
-    const firstPreview=!saved?.entries?.length&&overallCategory==='overall'
+    const firstPreview=!saved?.entries?.length&&overallCategory==='overall'&&!overallRacerQuery&&!personalFilterRuntime?.active()
       ?await showOverallFirstPreview(generation,shouldForceRefresh):null;
     if(generation!==overallLoadGeneration||panel.style.display==='none'){clearTimeout(slowTimer);return;}
+    if(firstPreview&&trialWindowCurrent(trialOverallWindow)){
+      clearTimeout(slowTimer);
+      requestAnimationFrame(()=>setTimeout(()=>{
+        if(generation===overallLoadGeneration&&isElementVisible(panel))void loadKodubTrackHistory().catch(()=>{});
+      },0));
+      return;
+    }
     const pendingEntries=loadOverallAfterFirstPaint(shouldForceRefresh,firstPreview,generation);
     overallPreviewCompletion=pendingEntries;
     try {
@@ -10312,7 +10484,7 @@ function prepareOverallFirstPreview(value,normalize,{model,schema,averageFinish,
     return false;
   }
   async function readPublicSnapshotBackup(kind,id='',accountId='',{refresh=false}={}){
-    if(!publicSnapshotReaderPromise)publicSnapshotReaderPromise=import('./tools/public-snapshot-client.mjs?v=434').then(async module=>{
+    if(!publicSnapshotReaderPromise)publicSnapshotReaderPromise=import('./tools/public-snapshot-client.mjs?v=435').then(async module=>{
       const recoveryModule=await import('./tools/snapshot-metadata-recovery.mjs?v=418');
       const reader=module.createPublicSnapshotReader({baseUrl:new URL(document.querySelector('meta[name="polytrack-snapshot"]')?.content||'./public-snapshots/',document.baseURI),packed:Boolean(document.querySelector('meta[name="polytrack-snapshot"]')),bootstrap:true,optimizedIndex:true,publication:module.readSnapshotPublicationMeta(document),prepareRecording:ptPrepareGatedRecording,beforeGenerationChange:allowSnapshotGenerationChange,onPlaybackFailure:detail=>{noteDeveloperEvent('replay',detail.code);console.warn('[PolyTrack replay] '+detail.code+': Saved replay unavailable. Check for a newer snapshot or try again.');},onRead:metric=>noteDeveloperEvent(metric.source==='memory'?'cache':'snapshot',String(metric.kind).toUpperCase(),metric.durationMs,metric.source==='failed'?0:200),onGenerationChange:()=>{
         nativeRecordingEpoch++;nativeRecordingMemory.clear();nativeRecordingRequests.clear();nativeRecordingRetryAt.clear();
@@ -13107,8 +13279,8 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
     install();
     void Promise.all([import('./tools/native-track-search.mjs?v=418'),fetch(new URL('../tracks/search-metadata.json?v=176',eventsModuleUrl)).then(response=>{if(!response.ok)throw Error('Search metadata unavailable');return response.json();})])
       .then(([module,metadata])=>module.enhanceNativeTrackSearch({document,metadata})).catch(()=>{});
-    setTimeout(()=>void Promise.all([import(new URL('../tools/site-updates.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=434',eventsModuleUrl).href)]).then(([module,release])=>{
-      siteUpdateHandle=module.installSiteUpdates({revision:434,document,
+    setTimeout(()=>void Promise.all([import(new URL('../tools/site-updates.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=435',eventsModuleUrl).href)]).then(([module,release])=>{
+      siteUpdateHandle=module.installSiteUpdates({revision:435,document,
         onCompatibilityChange:state=>{compatibilityOnlineAllowed=state.onlineAllowed!==false&&onlineServicePageAllowed();},
         isIdle:canOfferSiteUpdate,
         canReload:canOfferSiteUpdate,endpoint:module.CANONICAL_SITE_VERSION_URL});

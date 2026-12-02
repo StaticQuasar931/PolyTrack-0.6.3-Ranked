@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 523,
+  "number": 524,
   "version": "0.6.3",
-  "revision": 434,
+  "revision": 435,
   "notes": [
-    "Press R to Race Rival when the button is available. The button returns to its original navy style with a clear focus outline."
+    "Overall standings load more racers as you browse. Exact rank searches on supported snapshots no longer have to load every page. The standings themselves have not changed."
   ],
-  "preparedAt": "2026-12-02T08:26:57.000Z",
-  "committedAt": "2026-12-02T08:26:57.000Z"
+  "preparedAt": "2026-12-02T11:27:54.000Z",
+  "committedAt": "2026-12-02T11:27:54.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

@@ -6,6 +6,15 @@ import {preparePublicRecordingPlayback} from './public-replay-playback.mjs';
 import {matchingTrackStatistics,snapshotConfirmationTime} from './snapshot-confirmation-time.mjs';
 import {normalEventRecordingState,eventRecordingCandidateMatches,eventRecordingToNormal} from './event-recording-binding.mjs';
 import {publicEventPlaybackForPublication as publicEventPlaybackProjection} from './public-event-playback.mjs?v=185';
+const G99_OVERALL_PIN={"version":1,"generation":99,"indexHash":"8cbd78ce2311b9441cf025a0e206eafc507113b34171ad16d91c8ab8751c8d69","key":{"algorithmVersion":"participation-v8-s1","pagingVersion":1,"schemaVersion":6,"updatedAt":1795949840382,"sourceRevision":5975,"revision":5975,"capturedAt":"2026-11-22T22:38:32.235Z","pageSize":100,"pageCount":52,"publishedEntries":5127,"totalEntries":5127,"sourceComplete":true,"ranksExact":true,"totalEntriesExact":true},"rankedCount":2572,"minRankedTracks":3,"previewDigest":"9cd7f0b25cf3541f92066e104317843f1f517a58f5a01e0aa38a602afe2019fd","pageDigests":["b29306288ce050f6996fe56558174d4e4f9054c9d38753b324f701f3677f9a2e","f75f4caba515652628f5ab77087e1d52ba2b69d35d53b4a7ba5c777983b2c940","fde84373cde9d5fab9f8ba82e93f86fb9a7b78ff3536f6cfd8b4e68358a012ae","6deda4dd96901827b047d1cbb96fd2117431d07ff750bba62e23c23f692a7986","6f3c98065f45c8f6d330ceae600633cc33d9acbc832ca5f94739b4b272d9916c","e1c8f526f2f4bc0aa9cb3d347341a09457cbabfba2b39f7661ebfd2a18536090","d7c3354243a38078338f8f873eb04c07447591bc3d4b29bf80eeade6e2122d5e","5abc6063ccc891d7ef539e6e6c3767b543349e03f1de0789ab973cc9408983d8","be2bdd2fb769c4f3d8df5aa79aa63bec10b5f19463f7a1f29f444bab5586fabe","653ce6fc7c2d1f0df16b8929db4738b0daff9615740d70339dc772e2184cedb0","c035e824bca0d70c222d66e337d7a0502ec11095859690364346d345915e51d8","d2d587620fab2f25098def7f5c32a6100e1f953e0eabeb26f22f4271984c5d49","d9d22c4b7f9ceaa996cd1e81b9dfc9788429cc5965720997ef620d2c40ecd10f","539db07e932b724a61406ed579be4e56e51ee923e50242fd055a14b5fde1480a","dec9682f29f57b0e8474098635e11fe9ecb8a8142d42650232f88cb217b32ec9","e082f2d5e06dd5ebe6b8c7faaace1c392f2051d671889eb480ad6c2b4cea2ad8","411e5836c0155c92273aab3ba38f6f7774689caf623ae315935223bed352b1e5","6314baaee9638ba3f9cff373db4c38ad16f2b9e642e0b3571d3b446921615afe","5abf5f9ebec48427eb179a91f9cdb94f86adf65854c6c7436c81773a51e64549","05cdfb45e3b07cb6e7f944c36f717e6a49923cd77463caf7c22426b7f2fca79c","a54f9869fb3f7a59b553af52970bf1afd683c5b7f37134754e833739fd63ff6e","2cd44c346acf45836125ec7ed4b4f4d0cc76fda87b01311028b97f5728b6e4ea","223f3a7408301f22439e41dc1cd698d0bf832f8a1362a4d2c2ca7ba71c717481","715ecc06559d99139811aa3fd929c9ebf6eb261c6fe0119ed5c45511771adfd0","0e779a142dff3f5b9c6d897eac8c5e575f5704f5676d60f2cad579577eef957d","25251d2a8bcb1275f052a64df5fbbf3f3cf55b4f0719973416e29ce8a7cdb577"]};
+const verifiedG99Overall=Symbol();
+function freezeCertifiedOverall(value){
+  const pending=[value];
+  for(let current; current=pending.pop();){
+    if(typeof current!=='object'||Object.isFrozen(current))continue;
+    Object.freeze(current);pending.push(...Object.values(current).filter(value=>value&&typeof value==='object'));
+  }
+}
 const SNAPSHOT_CHUNK_TIMEOUT_MS=15000;
 const COMPRESSED_CACHE_READ_BUDGET_MS=50;
 // Public, same-origin backups never replace the authoritative PB submission path.
@@ -215,11 +224,12 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
     request.then(()=>{if(pointerRecoveryRequest===request)pointerRecoveryRequest=null;},()=>{if(pointerRecoveryRequest===request)pointerRecoveryRequest=null;});
     return request;
   }
-  async function packedTextAtCurrent(logical,requestedGeneration){
+  async function packedTextAtCurrent(logical,requestedGeneration,proof){
     const pack=await packageIndex(logical);
     if(requestedGeneration!==generation||pack.generation!==requestedGeneration)throw generationChanged;
     const record=pack.index.files[logical];
     if(!record)return null;
+    if(proof)proof.sha256=record.sha256;
     if(!/^[a-f0-9]{64}\.bin$/.test(record.path)||!Number.isSafeInteger(record.decodedBytes)||record.decodedBytes<1||record.decodedBytes>2*1024*1024)throw Error('Invalid snapshot record');
     const url=new URL(record.path,snapshotPayloadBase(payloadMapping,pack.base.href,record.path));
     // Content hash, not generation: unchanged payloads survive snapshot updates.
@@ -254,8 +264,8 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
     }
     return request;
   }
-  async function packedText(logical,requestedGeneration){
-    try{return await packedTextAtCurrent(logical,requestedGeneration);}
+  async function packedText(logical,requestedGeneration,proof){
+    try{return await packedTextAtCurrent(logical,requestedGeneration,proof); }
     catch(error){
       if(requestedGeneration!==generation)throw generationChanged;
       if(error.status===404||error.status===410){
@@ -298,9 +308,9 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
          const knownPreview=kind==='track'?(saved.get(`track-previews/${id}.json`)?.value||saved.get(`track-pages/${id}/1.json`)?.value):null;
          const confirmationManifest=overallBoard&&!overallSlice||kind==='event'||kind==='track'&&!knownTrack&&!knownPreview?readAtGeneration('manifest','','',requestedGeneration):null;
       try{
-        let body,materialized=null;
+        let body,materialized=null;const proof=kind==='overall-preview'||kind==='overall-page'?{}:null;
         if(packed){
-          body=await packedText(path,requestedGeneration);
+          body=await packedText(path,requestedGeneration,proof);
           if(requestedGeneration!==generation)return null;
           if(body===null&&(kind==='track'||kind==='overall'))materialized=await reconstructBoard(kind,id,requestedGeneration);
           if(body===null&&!materialized){retryAt.set(path,now()+LONG_RETRY_MS);if(retryAt.size>512)retryAt.delete(retryAt.keys().next().value);return null;}
@@ -326,6 +336,18 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
         if(kind==='manifest'&&(value.schemaVersion!==1||!value.tracks||typeof value.tracks!=='object'||Array.isArray(value.tracks)))throw Error('Invalid public snapshot manifest');
         if(kind==='track'&&value.trackId!==id)throw Error('Public track identity mismatch');
         if(kind==='track-preview'||kind==='track-page')validateTrackSlice(value,kind,id,accountId);
+        let certifiedOverallPayload=false;
+        if(proof?.sha256&&packed&&/\/public-snapshots99\/$/.test(packageBase.pathname)){
+          const pin=G99_OVERALL_PIN;
+          if(kind==='overall-preview'){
+            if(proof.sha256===pin.previewDigest&&value.rankedWindow===undefined&&
+              Object.keys(pin.key).every(field=>value[field]===pin.key[field])){
+              value={...value,rankedWindow:{version:1,count:pin.rankedCount}};certifiedOverallPayload=true;
+            }else if(Object.hasOwn(value,'rankedWindow')){
+              const {rankedWindow:ignored,...fullBoardFallback}=value;value=fullBoardFallback;
+            }
+          }else if(kind==='overall-page')certifiedOverallPayload=proof.sha256===pin.pageDigests[Number(overallPage)-1];
+        }
         if(kind==='overall-preview'||kind==='overall-page')validateOverallSlice(value,kind,overallPage);
         if(kind==='track-manifest'||kind==='overall-manifest')validatePageManifest(value,kind,id);
         if(kind==='snapshot-paging'&&(value.schemaVersion!==1||value.pagingVersion!==1||value.pageSize!==100||typeof value.legacyMonolithCoverageComplete!=='boolean'||!Array.isArray(value.omittedMonoliths)||!value.tracks||typeof value.tracks!=='object'||Array.isArray(value.tracks)))throw Error('Invalid snapshot paging catalog');
@@ -338,6 +360,7 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
         if(kind==='archive-month'&&(!Array.isArray(value.periods)||value.periods.length>500||value.periods.some(p=>typeof p?.id!=='string'||!Number.isSafeInteger(p.startsAt)||new Date(p.startsAt).toISOString().slice(0,7)!==id)))throw Error('Invalid archive month');
         if(kind==='event-replay'&&(value.periodId!==id||value.accountId!==accountId||typeof value.replay!=='string'||value.replay.length>65536))throw Error('Public replay identity mismatch');
         const result={...value,_publicBackup:true,_dataSource:'snapshot',...(packagePublishedAt&&(trackBoard||overallBoard||['event','event-totals','snapshot-meta'].includes(kind))?{_snapshotPackageAt:packagePublishedAt}:{})};
+        if(certifiedOverallPayload)result[verifiedG99Overall]=true;
         if(trackBoard||overallBoard||kind==='event'||kind==='event-totals'){
            if(trackBoard)knownTrack=saved.get('track-statistics.json')?.value?.tracks?.[id]||knownTrack;
            const previewStatistics=knownPreview&&knownPreview.trackId===id&&
@@ -354,6 +377,7 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
           if(capturedAt!==null)result._snapshotCapturedAt=capturedAt;
         }
         if(requestedGeneration!==generation)return null;
+        if(certifiedOverallPayload)freezeCertifiedOverall(result);
         if(kind==='manifest')manifestValue=result;
         else{
           saved.delete(path);saved.set(path,{value:result,checkedAt:now(),bytes:(body===null||kind==='racer-directory'?JSON.stringify(value).length:body.length)*2});
@@ -423,6 +447,11 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
   function validateOverallSlice(value,kind,page){
     const nonnegative=n=>Number.isSafeInteger(n)&&n>=0,preview=kind==='overall-preview';
     const offset=preview?0:(Number(page)-1)*100;
+    const window=value.rankedWindow;
+    if(window!==undefined&&(!preview||window===null||typeof window!=='object'||Array.isArray(window)||
+      window.version!==1||!nonnegative(window.count)||window.count<15||window.count>value.publishedEntries||
+      value.algorithmVersion!=='participation-v8-s1'||!Number.isSafeInteger(value.sourceRevision)||
+      value.sourceComplete!==true||value.ranksExact!==true||value.totalEntriesExact!==true))throw Error('Invalid ranked window');
     if(value.kind!==kind||value.pagingVersion!==1||value.pageSize!==100||!nonnegative(value.publishedEntries)||
       value.pageCount!==Math.ceil(value.publishedEntries/100)||typeof value.sourceComplete!=='boolean'||typeof value.ranksExact!=='boolean'||typeof value.totalEntriesExact!=='boolean'||
       !(value.totalEntries===null||nonnegative(value.totalEntries)&&value.totalEntries>=value.publishedEntries)||value.totalEntriesExact&&value.totalEntries===null||
@@ -437,6 +466,14 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
       (value.ranksExact&&count?nonnegative(bound.firstRank)&&nonnegative(bound.lastRank):bound.firstRank===null&&bound.lastRank===null);
     if(!validBounds(value.bounds,offset,value.count,value.pageNumber)||value.bounds.firstRank!==(value.entries[0]?.globalRank??null)||value.bounds.lastRank!==(value.entries.at(-1)?.globalRank??null)||
       preview&&(!Array.isArray(value.pageBounds)||value.pageBounds.length!==value.pageCount||value.pageBounds.some((bound,index)=>!validBounds(bound,index*100,Math.min(100,value.publishedEntries-index*100),index+1))))throw Error('Invalid overall page bounds');
+    if(window){
+      const boundary=Math.ceil(window.count/100)-1;
+      if(boundary>=value.pageBounds.length||value.entries.some(row=>row.rank<1||row.provisional===true||
+         !Number.isSafeInteger(row.raceCount)||row.raceCount<3||!Number.isFinite(row.score)||row.score<1)||
+         value.pageBounds.some((bound,i)=>i<boundary&&(bound.firstRank<1||bound.lastRank<1)||
+           i===boundary&&(bound.firstRank<1||(window.count===bound.endPosition)!==(bound.lastRank>0))||
+           i>boundary&&(bound.firstRank!==0||bound.lastRank!==0)))throw Error('Ranked window contradicts the preview bounds');
+    }
   }
   function validateTrackSlice(value,kind,id,page){
     const nonnegative=n=>Number.isSafeInteger(n)&&n>=0,positive=n=>nonnegative(n)&&n>0;
@@ -473,7 +510,11 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
       const requestedGeneration=generation;
       const value=await readAtGeneration(kind,id,accountId,requestedGeneration);
       // Rejoin the current generation even when a retired pending request succeeds or fails.
-      if(requestedGeneration===generation)return kind==='recording'&&(value?.playbackPending===true||value?.verifiedState===0)?null:value;
+      if(requestedGeneration===generation){
+        if(packed&&kind==='overall-preview'&&value?.rankedWindow)
+          return {...value,_overallWindowPackage:read.packageInfo()};
+        return kind==='recording'&&(value?.playbackPending===true||value?.verifiedState===0)?null:value;
+      }
     }
   };
   function selectedRead(task,signal){
@@ -533,6 +574,55 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
     }
     return trackWindowValue(preview,entries.slice(offset-first*100,end-first*100),offset);
   };
+  // Ranked pages are explicit, never a substitute for a globally filtered/full board.
+  read.overallWindow=async({page=1,signal}={})=>{
+    if(!packed||!Number.isSafeInteger(page)||page<1||signal&&
+      (typeof signal.aborted!=='boolean'||typeof signal.addEventListener!=='function'||typeof signal.removeEventListener!=='function'))return null;
+    const epoch=generation,offset=(page-1)*15;
+    if(!Number.isSafeInteger(offset))return null;
+    const preview=await selectedRead(()=>readAtGeneration('overall-preview','','',epoch),signal);
+    if(!preview?.rankedWindow||epoch!==generation||signal?.aborted)return null;
+    const total=preview.rankedWindow.count;
+    if(offset>=total)return null;
+    const end=Math.min(offset+15,total);
+    const result=entries=>({kind:'overall-window',page,offset,count:entries.length,entries,totalEntries:total,
+      totalEntriesExact:true,hasMore:end<total,sourceRevision:preview.sourceRevision,updatedAt:preview.updatedAt});
+    if(page===1)return result(preview.entries);
+    const first=Math.floor(offset/100),last=Math.floor((end-1)/100);
+    const pages=await selectedRead(()=>Promise.all(Array.from({length:last-first+1},(_,index)=>
+      readAtGeneration('overall-page',String(first+index+1),'',epoch))),signal);
+    if(!pages||epoch!==generation||signal?.aborted)return null;
+    const rows=[];
+    for(const [i,slice] of pages.entries()){
+      const bound=preview.pageBounds[first+i];
+      if(!slice||preview[verifiedG99Overall]&&!slice[verifiedG99Overall]||['publishedEntries','totalEntries','totalEntriesExact','sourceComplete','ranksExact','pageSize','pageCount',
+        'pagingVersion','capturedAt','updatedAt','revision','sourceRevision','algorithmVersion','schemaVersion'].some(key=>slice[key]!==preview[key])||
+        Object.entries(bound).some(([key,value])=>slice.bounds[key]!==value))return null;
+      rows.push(...slice.entries);
+    }
+    const entries=rows.slice(offset-first*100,end-first*100);
+    const ids=entries.map(row=>row.userId||row.accountId);
+    if(entries.length!==end-offset||new Set(ids).size!==ids.length||ids.some(id=>!/^[a-f0-9]{64}$/.test(id||''))||
+      entries.some((row,i)=>row.rank<1||row.provisional===true||!Number.isSafeInteger(row.raceCount)||row.raceCount<3||
+        !Number.isFinite(row.score)||row.score<1||i>0&&row.rank<entries[i-1].rank))return null;
+    return result(entries);
+  };
+
+  read.overallExactRank=async(rank,{maxMatches=15}={})=>{
+    if(!packed||!Number.isSafeInteger(rank)||rank<1||!Number.isSafeInteger(maxMatches)||maxMatches<1||maxMatches>15)return null;
+    const epoch=generation,current=()=>epoch===generation;
+    try{
+      const preview=await readAtGeneration('overall-preview','','',epoch);
+      if(!current()||!preview?.[verifiedG99Overall])return null;
+      const {lookupPublishedOverallRank}=await import('./overall-exact-rank-lookup.mjs?v=435');
+      if(!current())return null;
+      return await lookupPublishedOverallRank({rank,preview,isCurrent:current,maxMatches,readPage:async page=>{
+        if(!current())return null;
+        const slice=await readAtGeneration('overall-page',String(page),'',epoch);
+        return current()&&slice?.[verifiedG99Overall]?slice:null;
+      }});
+    }catch{return null;}
+  };
   read.refresh=()=>recoverCurrentGeneration({manual:true});
   function reportPlaybackFailure(error){
     try{
@@ -585,7 +675,7 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
   };
   Object.defineProperty(read,'packageInfo',{value:()=>Object.freeze({
     generation:Number(/(?:^|\/)public-snapshots([1-9]\d*)\/$/.exec(packageBase.pathname)?.[1]||0),
-    epoch:generation,baseUrl:packageBase.href
+    epoch:generation,baseUrl:packageBase.href,shardedCdn:payloadMapping?.metadataBase===packageBase.href
   }),writable:false,configurable:false});
   return read;
 }
