@@ -2,14 +2,23 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 517,
+    "number": 518,
     "version": "0.6.3",
-    "revision": 428,
+    "revision": 429,
     "notes": [
-      "Reduced processing work when opening the first page of a ranked leaderboard. Standings and scoring are unchanged."
+      "Updated the current Weekly and Pickle Virus event information. Standings and points are unchanged."
     ]
   },
   "entries": [
+    {
+      "number": 517,
+      "title": "Faster Leaderboard First Page",
+      "commit": "63b9e453c4a0d9275842c692b967bc1fc2f9aed1",
+      "committedAt": "2026-12-02T00:17:27.000Z",
+      "notes": [
+        "Reduced processing work when opening the first page of a ranked leaderboard. Standings and scoring are unchanged."
+      ]
+    },
     {
       "number": 514,
       "title": "Ranking Movement Arrows",
@@ -176,17 +185,6 @@ const historyData = {
       "committedAt": "2026-11-25T22:39:00.000Z",
       "notes": [
         "Track Breakdown keeps all six sorting options in one row and aligns results on tablets and Chromebooks."
-      ]
-    },
-    {
-      "number": 490,
-      "title": "Verify saved replays by track",
-      "commit": "7b5eec80a8ba1b134d68f690a82346b89ece7ea5",
-      "committedAt": "2026-11-25T22:35:28.000Z",
-      "notes": [
-        "Sort profile results by Top % from the same row as the other sort options.",
-        "Active playtime now shows a shorter hover label with the total in hours.",
-        "Replay verification can continue when a different track reaches its comparison limit."
       ]
     }
   ],

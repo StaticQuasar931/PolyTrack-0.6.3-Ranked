@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 517,
+  "number": 518,
   "version": "0.6.3",
-  "revision": 428,
+  "revision": 429,
   "notes": [
-    "Reduced processing work when opening the first page of a ranked leaderboard. Standings and scoring are unchanged."
+    "Updated the current Weekly and Pickle Virus event information. Standings and points are unchanged."
   ],
-  "preparedAt": "2026-12-02T00:17:27.000Z",
-  "committedAt": "2026-12-02T00:17:27.000Z"
+  "preparedAt": "2026-12-02T00:23:40.000Z",
+  "committedAt": "2026-12-02T00:23:40.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
