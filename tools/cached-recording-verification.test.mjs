@@ -21,6 +21,7 @@ const storeAndReader = block('  function readRecordingStore(ids){', '  function 
 const validator = block('  async function validateNativePartialReplay(', '  function installNativePartialReplayFallback(');
 const originalSync = block('  function syncCachedRecordingVerification(entries){', '  function addLocalRaceRow(');
 const proposedSync = originalSync;
+const certifiedReader = block('  function activeCertifiedReplayBoard(track){', '  function rememberCertifiedReplayEntries(');
 
 function runtime() {
   const end = main.lastIndexOf('},n={};function i(e)');
@@ -49,9 +50,22 @@ const own = Object.freeze({accountId, trackId, uploadId, frames, raceTimeFrames:
 const verified = Object.freeze({...own, recording, runVerified: true, verified: true, integrityVerified: true, verifiedState: 1});
 const opponent = Object.freeze({...verified, accountId: 'd'.repeat(64)});
 
-function fixture({publicEntry = verified, publicPayload = verified, ownRow = own} = {}) {
+function fixture({publicEntry = verified, publicPayload = verified, ownRow = own, certified = false} = {}) {
   let disk = JSON.stringify({[uploadId]: {recording, frames, carStyle, verifiedState: 1}}), viewer = accountId;
-  let releases = null, prepares = 0;
+  let releases = null, prepares = 0, boardReads = 0;
+  let packagePin = {epoch: 0, baseUrl: 'https://fixture.invalid/public-snapshots99/'};
+  const bridge = {trackId: () => trackId, accountId: () => viewer};
+  const board = {__pt062OpponentSelection: bridge};
+  const firstPreparation = Promise.withResolvers();
+  const reader = {packageInfo: () => packagePin, recordingPlayback: async entry => {
+    prepares++;
+    firstPreparation.resolve();
+    if (releases) await releases;
+    return preparePublicRecordingPlayback(publicPayload, entry, {allowPending: true});
+  }};
+  const replayWindows = new WeakMap();
+  if (certified) replayWindows.set(board, {reader, pin: packagePin, track: trackId, account: accountId,
+    epoch: 0, nav: 0, bridge, entries: new Map([[uploadId, publicEntry]])});
   const context = vm.createContext({console, URL, crypto: webcrypto, TextEncoder,
     RECORDING_STORE_KEY: 'fixture', currentTrackLoadState: {trackId}, nativePartialReplayRevision: 0,
     playbackWorkerBridgePromise: Promise.resolve(null),
@@ -65,13 +79,16 @@ function fixture({publicEntry = verified, publicPayload = verified, ownRow = own
     safePositiveInt: (value, fallback) => Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : fallback,
     __pt062NormalizeStyle: value => value, getDefaultCarStyle: () => carStyle,
     __pt062WebpackRequire: () => require,
-    readPublicSnapshotBackup: async kind => kind === 'track' ? {entries: publicEntry ? [publicEntry] : []} : null,
-    publicSnapshotReaderPromise: Promise.resolve({recordingPlayback: async entry => {
-      prepares++; if (releases) await releases;
-      return preparePublicRecordingPlayback(publicPayload, entry, {allowPending: true});
-    }})
+    readPublicSnapshotBackup: async kind => {
+      if (kind !== 'track') return null;
+      boardReads++;
+      return {entries: publicEntry ? [publicEntry] : []};
+    },
+    publicSnapshotReaderPromise: Promise.resolve(reader),
+    replayWindows, opponentShortcutBoard: () => board, rankedTrackNavigationEpoch: 0, eventUi: null,
+    document: {body: {classList: {contains: () => false}}}, location: {hostname: 'fixture.invalid'}
   });
-  vm.runInContext(storeAndReader + validator + proposedSync + '\nthis.memory=nativeRecordingMemory;', context,
+  vm.runInContext(storeAndReader + certifiedReader + validator + proposedSync + '\nthis.memory=nativeRecordingMemory;', context,
     {importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER});
   context.syncCachedRecordingVerification([{uploadId, runVerified: true}]);
   assert.equal(JSON.parse(disk)[uploadId].verifiedState, 0);
@@ -95,7 +112,9 @@ function fixture({publicEntry = verified, publicPayload = verified, ownRow = own
   const binding = {trackId, accountId, revision: '0:0'};
   return {context, native, selection, binding, read: () => context.readNativeRecordings([uploadId]),
     validate: payload => context.validateNativePartialReplay(payload, selection, binding),
-    disk: () => JSON.parse(disk)[uploadId], prepares: () => prepares,
+    disk: () => JSON.parse(disk)[uploadId], prepares: () => prepares, boardReads: () => boardReads,
+    preparationStarted: firstPreparation.promise,
+    retirePackage: () => { packagePin = {epoch: 1, baseUrl: 'https://fixture.invalid/public-snapshots100/'}; },
     changeAccount: () => { viewer = 'c'.repeat(64); }, gate: promise => { releases = promise; }};
 }
 
@@ -163,4 +182,30 @@ test('payload mutation during public validation cannot authorize different frame
   const f = fixture({publicEntry: opponent, publicPayload: opponent, ownRow: null}), [payload] = await f.read();
   const validation = f.validate(payload); payload.frames++;
   await assert.rejects(validation, /changed/);
+});
+
+test('an exact certified replay uses native decoding without reloading the full board', async () => {
+  const f = fixture({publicEntry: opponent, publicPayload: opponent, ownRow: null, certified: true});
+  const [payload] = await f.read();
+  assert.equal(payload.verifiedState, 1);
+  assert.equal(await f.validate(payload), true);
+  const [parsed] = await f.native.getRecordings([uploadId]);
+  assert.equal(parsed.recording.serialize(), recording);
+  assert.equal(parsed.time.numberOfFrames, frames);
+  assert.equal(parsed.verifiedState, 1);
+  assert.equal(f.boardReads(), 0);
+  assert.equal(f.disk().verifiedState, 0);
+});
+
+test('retiring the certified package while preparing blocks that playback without a board retry', async () => {
+  const f = fixture({publicEntry: opponent, publicPayload: opponent, ownRow: null, certified: true});
+  const barrier = Promise.withResolvers();
+  f.gate(barrier.promise);
+  const pending = f.read();
+  await f.preparationStarted;
+  assert.equal(f.prepares(), 1);
+  f.retirePackage();
+  barrier.resolve();
+  assert.equal((await pending)[0], null);
+  assert.equal(f.boardReads(), 0);
 });
