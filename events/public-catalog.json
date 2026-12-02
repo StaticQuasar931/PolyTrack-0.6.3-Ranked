@@ -41,6 +41,35 @@
       "kind": "kodub",
       "entrantLimit": 2000,
       "label": "Event 2026-11-22"
+    },
+    {
+      "id": "kodub_1796587200000",
+      "trackId": "b001c197c264cec633dc4a88705ab0f6c1eaaba718da43e7adfe12177c7d35b5",
+      "trackName": "Pickle Virus",
+      "author": "Jurre",
+      "kind": "kodub",
+      "startsAt": 1795982400000,
+      "endsAt": 1796587200000,
+      "graceMs": 86400000,
+      "maxRp": 700,
+      "targetMs": 35896,
+      "targetPolicy": "official-fastest-verified-at-import",
+      "label": "Event 2026-11-29",
+      "entrantLimit": 2000,
+      "scoringVersion": "time-gap-v2"
+    },
+    {
+      "id": "w_20261130",
+      "trackId": "a5341fe706097cff2a3812a3fc0d87399254557328351ae8e5c882700fc1a196",
+      "kind": "weekly",
+      "startsAt": 1795996800000,
+      "endsAt": 1796601600000,
+      "graceMs": 86400000,
+      "maxRp": 500,
+      "targetMs": 35733,
+      "label": "Weekly 2026-11-30",
+      "entrantLimit": 2000,
+      "scoringVersion": "time-gap-v2"
     }
   ],
   "archives": [
