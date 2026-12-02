@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 525,
+  "number": 527,
   "version": "0.6.3",
-  "revision": 436,
+  "revision": 437,
   "notes": [
-    "Official Track leaderboards show the first page without waiting for the full board. Browse more pages when you need them, or Watch a saved replay. The snapshot and race results are unchanged."
+    "Official Track leaderboards load the first page without waiting for the full board. Standings and event points are unchanged."
   ],
-  "preparedAt": "2026-12-02T12:14:54.000Z",
-  "committedAt": "2026-12-02T12:14:54.000Z"
+  "preparedAt": "2026-12-02T12:44:01.000Z",
+  "committedAt": "2026-12-02T12:44:01.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

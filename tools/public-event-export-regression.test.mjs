@@ -43,19 +43,27 @@ test('saved planner picks actual weekly and Kodub periods after public export ro
 });
 
 test('planner rejects missing, mismatched and unsupported scoring instead of inferring it from the catalog', () => {
-  for (const scoringVersion of [undefined, 'time-ratio-v1', 'unsupported']) {
-    const boards = Object.fromEntries(current.map(p => {
-      const source = board(p);
+  for (const period of current) {
+    // The real catalog can retain periods from different weeks.
+    for (const scoringVersion of [undefined, 'time-ratio-v1', 'unsupported']) {
+      const source = board(period);
       if (scoringVersion === undefined) delete source.period.scoringVersion;
       else source.period.scoringVersion = scoringVersion;
-      const exported = roundtrip(publicEventBackup(source, p.id));
-      assert.equal(exported.period.scoringVersion, scoringVersion);
-      return [p.id, exported];
-    }));
-    const routes = savedEventPlannerRoutes({periods: current}, boards, null, {}, account, null, at);
-    assert.equal(routes.length, 0);
-    assert.deepEqual(new Set(routes.missing), new Set(current.map(p => p.id)));
+      const exported = roundtrip(publicEventBackup(source, period.id));
+      assert.equal(exported.period.scoringVersion, scoringVersion, period.id);
+      const routes = savedEventPlannerRoutes({periods: [period]}, {[period.id]: exported}, null, {}, account, null, period.startsAt);
+      assert.equal(routes.length, 0, period.id);
+      assert.deepEqual(routes.missing, [period.id]);
+    }
   }
+});
+
+test('closed periods are not proposed or reported missing at rollover', () => {
+  const boards = Object.fromEntries(current.map(period => [period.id, projectBoard(period)]));
+  const afterClose = Math.max(...current.map(period => period.endsAt));
+  const routes = savedEventPlannerRoutes({periods: current}, boards, null, {}, account, null, afterClose);
+  assert.equal(routes.length, 0);
+  assert.deepEqual(routes.missing, []);
 });
 
 test('schedule-only export never invents a target or confirmed scoring and produces no planner routes', () => {
