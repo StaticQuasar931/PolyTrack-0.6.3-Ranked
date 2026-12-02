@@ -2,14 +2,30 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 529,
+    "number": 532,
     "version": "0.6.3",
-    "revision": 439,
+    "revision": 440,
     "notes": [
-      "The game no longer redraws a hidden menu link over and over, so track menus and races can open sooner."
+      "The weekly track check no longer publishes a new build when the selection and its assets are unchanged. Track rotations and corrections still publish normally."
     ]
   },
   "entries": [
+    {
+      "number": null,
+      "title": "Avoid deployments for unchanged Kodub weekly selections",
+      "commit": "c925fb7f693fc1267217471f69f6c265b58a502a",
+      "committedAt": "2026-12-02T16:21:46.000Z",
+      "notes": []
+    },
+    {
+      "number": 529,
+      "title": "Faster Track Menus and Race Starts",
+      "commit": "62ee91fe7242aa5a811d422c7f00a0dfee980735",
+      "committedAt": "2026-12-02T14:37:20.000Z",
+      "notes": [
+        "The game no longer redraws a hidden menu link over and over, so track menus and races can open sooner."
+      ]
+    },
     {
       "number": 528,
       "title": "Watch and Race Your New Best",
@@ -168,24 +184,6 @@ const historyData = {
       "commit": "f34d7f0d42db18af2a66a5b3830b3c226aa385c7",
       "committedAt": "2026-11-29T09:44:18.000Z",
       "notes": []
-    },
-    {
-      "number": 507,
-      "title": "Pair ranked snapshot with its public history",
-      "commit": "28388363a7fec99b6327f2a52b896619a0ee6c73",
-      "committedAt": "2026-11-29T02:01:49.000Z",
-      "notes": [
-        "Generation 95 pairs the new replay proofs with the correct rank history. Rankings and event scores are unchanged."
-      ]
-    },
-    {
-      "number": 506,
-      "title": "Publish verified replay proofs",
-      "commit": "b99d5eb5dc7f728f4936056e2cdb0f21f075a2bd",
-      "committedAt": "2026-11-29T01:53:07.000Z",
-      "notes": [
-        "Verified 5,453 saved replays. Overall rankings, track standings, and event scores are unchanged."
-      ]
     }
   ],
   "coverage": {

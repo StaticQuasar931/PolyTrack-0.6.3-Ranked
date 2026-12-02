@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 529,
+  "number": 532,
   "version": "0.6.3",
-  "revision": 439,
+  "revision": 440,
   "notes": [
-    "The game no longer redraws a hidden menu link over and over, so track menus and races can open sooner."
+    "The weekly track check no longer publishes a new build when the selection and its assets are unchanged. Track rotations and corrections still publish normally."
   ],
-  "preparedAt": "2026-12-02T14:37:20.000Z",
-  "committedAt": "2026-12-02T14:37:20.000Z"
+  "preparedAt": "2026-12-02T16:31:05.000Z",
+  "committedAt": "2026-12-02T16:31:05.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
