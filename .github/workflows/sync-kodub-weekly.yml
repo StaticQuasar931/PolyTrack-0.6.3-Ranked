@@ -35,7 +35,7 @@ jobs:
         # Local consistency check; fail before fetching or writing public captures.
         run: node tools/extra-verification-check.mjs
       - name: Test canonical archive aliases
-        run: node --test extra-tracks/kodub-archive.test.mjs extra-tracks/kodub-capture-validation.test.mjs tools/kodub-archive-alias.test.mjs
+        run: node --test extra-tracks/kodub-archive.test.mjs extra-tracks/kodub-capture-validation.test.mjs tools/kodub-archive-alias.test.mjs tools/sync-kodub-weekly.test.mjs
       - name: Test snapshot integrity and resumable capture
         # Offline projection safeguards run before any public capture reads.
         run: node --test --test-concurrency=2 tools/capture-overall-projection.test.mjs tools/overall-projection-bundle.test.mjs tools/offline-overall.test.mjs tools/rebuild-snapshot-overall.test.mjs tools/captured-source-reuse.test.mjs
