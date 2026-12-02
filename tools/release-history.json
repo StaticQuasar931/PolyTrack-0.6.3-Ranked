@@ -1,14 +1,23 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 521,
+    "number": 522,
     "version": "0.6.3",
-    "revision": 432,
+    "revision": 433,
     "notes": [
-      "Race a nearby verified rival from the track screen. The new button shows how much faster their time is than your best."
+      "The Race Rival button now stands out when it is available, with clearer keyboard focus."
     ]
   },
   "entries": [
+    {
+      "number": 521,
+      "title": "Race a Nearby Verified Rival",
+      "commit": "7c8fcf61ebe2a305525626c74a43ca07289bddd0",
+      "committedAt": "2026-12-02T02:09:05.000Z",
+      "notes": [
+        "Race a nearby verified rival from the track screen. The new button shows how much faster their time is than your best."
+      ]
+    },
     {
       "number": 520,
       "title": "Rolling Hills Event Points",
@@ -171,16 +180,6 @@
         "Builder Program now opens in a centered popup and returns focus to More when dismissed.",
         "Random and Quick Pick sit together, and Export My Picks is easier to spot.",
         "Featured Picks show a compact track card with a square preview."
-      ]
-    },
-    {
-      "number": 496,
-      "title": "Center the first-launch update notice",
-      "commit": "27a71624a058cc403d77dd76e8b345f7c5dce183",
-      "committedAt": "2026-11-28T00:49:26.000Z",
-      "notes": [
-        "Release notes appear centered on first launch while the game starts in the background.",
-        "Dismiss the notice once to skip it until the next release."
       ]
     }
   ],
