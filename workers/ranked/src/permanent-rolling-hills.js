@@ -20,7 +20,7 @@ const fail = code => { throw new PermanentRollingHillsError(code); };
 const integer = (value, min = 0) => Number.isSafeInteger(value) && value >= min;
 const string = (value, max) => typeof value === 'string' ? value.replace(/[<>\u0000-\u001f]/g, '').slice(0, max) : '';
 
-export const ROLLING_HILLS_SCORING_FORMULA = 'floor(10101 * (targetMs / timeMs)^2 / rank^0.75), clamped to [0, 10101]';
+export const ROLLING_HILLS_SCORING_FORMULA = 'floor(10101 * (targetMs / timeMs)^2 / rank^0.75), clamped to [1, 10101] for eligible results';
 
 export function permanentRollingHillsRp(rank, targetMs, timeMs) {
   if (!integer(rank, 1)) fail('permanent_rolling_hills_invalid_rank');
@@ -36,7 +36,7 @@ export function permanentRollingHillsRp(rank, targetMs, timeMs) {
     if (BigInt(middle) ** 4n * denominator <= numerator) low = middle;
     else high = middle - 1;
   }
-  return low;
+  return Math.max(1, low);
 }
 
 export function permanentResultEligible(row) {

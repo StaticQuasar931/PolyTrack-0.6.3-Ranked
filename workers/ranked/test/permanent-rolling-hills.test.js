@@ -126,12 +126,12 @@ test('bounded hybrid samples, ties and input-order independence', () => {
   }
 });
 
-test('hybrid depends on pace and placement with exact floor, cap and zero', () => {
+test('hybrid depends on pace and placement with exact floor, cap and minimum award', () => {
   assert.equal(permanentRollingHillsRp(10,18641,19000),1729);
   assert.equal(permanentRollingHillsRp(10,18641,22000),1289);
   assert(permanentRollingHillsRp(5,18641,19000)>permanentRollingHillsRp(10,18641,19000));
   assert.equal(permanentRollingHillsRp(1,20000,10000),10101);
-  assert.equal(permanentRollingHillsRp(10000,1,300000),0);
+  assert.equal(permanentRollingHillsRp(10000,1,300000),1);
   // rank 16 has an exact divisor of 8, exercising an integer floor boundary.
   assert.equal(permanentRollingHillsRp(16,10000,10000),1262);
   for(const invalid of [0,-1,1.5,NaN,Infinity,300001,undefined]) {
@@ -139,7 +139,7 @@ test('hybrid depends on pace and placement with exact floor, cap and zero', () =
     assert.throws(()=>permanentRollingHillsRp(1,10000,invalid),/invalid_time/);
   }
   for(let rank=1;rank<=100;rank++)for(const time of [10000,10001,12000,20000,300000])
-    assert.equal(permanentRollingHillsRp(rank,10000,time),Math.floor(10101*(10000/time)**2/rank**0.75));
+    assert.equal(permanentRollingHillsRp(rank,10000,time),Math.max(1,Math.floor(10101*(10000/time)**2/rank**0.75)));
 });
 
 test('negative proof and pending/review states never enter ranking or establish the target', () => {
@@ -154,15 +154,15 @@ test('negative proof and pending/review states never enter ranking or establish 
 });
 
 
-test('event count v2 merge is idempotent and RHR-only verified zero awards still count once',()=>{
+test('event count v2 merge is idempotent and RHR-only minimum awards still count once',()=>{
  const rolling=derivePermanentRollingHills(snapshot([entry('fast',1),entry('zero',300000)]));
- assert.equal(rolling.entries.find(row=>row.accountId==='zero').rp,0);
+ assert.equal(rolling.entries.find(row=>row.accountId==='zero').rp,1);
  const finite={entries:[{accountId:'fast',rp:900,events:3},{accountId:'finite-only',rp:0,events:0}],complete:true,totalEntries:2,updatedAt:150};
  const before=structuredClone(finite),first=mergePermanentRollingIntoTotals(finite,rolling);
  assert.deepEqual(mergePermanentRollingIntoTotals(first,rolling),first,'scores and event counts do not stack on remerge');
  assert.deepEqual(finite,before,'finite baseline unchanged');
  const zero=first.entries.find(row=>row.accountId==='zero');
- assert.deepEqual([zero.rp,zero.finiteEventRp,zero.finiteEvents,zero.permanentEvents,zero.events],[0,0,0,1,1]);
+ assert.deepEqual([zero.rp,zero.finiteEventRp,zero.finiteEvents,zero.permanentEvents,zero.events],[1,0,0,1,1]);
  const finiteOnly=first.entries.find(row=>row.accountId==='finite-only');
  assert.deepEqual([finiteOnly.rp,finiteOnly.finiteEvents,finiteOnly.permanentEvents,finiteOnly.events],[0,0,0,0]);
  const empty={...rolling,entries:[],totalEntries:0};

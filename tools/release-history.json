@@ -1,14 +1,23 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 519,
+    "number": 520,
     "version": "0.6.3",
-    "revision": 430,
+    "revision": 431,
     "notes": [
-      "Stopped partial saved track results from appearing as the track player total."
+      "Restored 184 missing Rolling Hills Racer awards. Eligible verified best runs receive at least 1 Event RP. Other event results and Overall ranks are unchanged."
     ]
   },
   "entries": [
+    {
+      "number": 519,
+      "title": "Accurate Saved Player Counts",
+      "commit": "29cd37cefcb2e8e2e23d410577e13351ad2b70e0",
+      "committedAt": "2026-12-02T00:42:06.000Z",
+      "notes": [
+        "Stopped partial saved track results from appearing as the track player total."
+      ]
+    },
     {
       "number": 518,
       "title": "Current Events Metadata",
@@ -174,16 +183,6 @@
         "The game reaches Play faster on startup and refresh.",
         "The installed update notice no longer blocks the game.",
         "GitHub Pages offers a save-safe Retry if a startup script fails. Google Sites may require reloading the page."
-      ]
-    },
-    {
-      "number": 492,
-      "title": "Restore time at rank",
-      "commit": "8b51f8deb8f6c18235b32ec6986d769083eca7b7",
-      "committedAt": "2026-11-25T22:52:32.000Z",
-      "notes": [
-        "Overall Rankings shows how long a racer has held their saved position again.",
-        "Top % keeps last-place finishes below other ranked results and shows shorter percentages."
       ]
     }
   ],
