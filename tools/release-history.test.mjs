@@ -29,7 +29,7 @@ function gitFixture({current=release(),numbers=[266,265,264,263,254],bots=[],mis
 test('bounded checked-in history matches real central release and never manufactures numbers in the 254 to 263 gap',()=>{
   assert.equal(selectReleaseHistory(RELEASE_INFO).matches,true);assert.equal(RELEASE_HISTORY.entries.length,20);
   assert.equal(RELEASE_HISTORY.coverage.olderOmitted,true);assert.ok(Object.isFrozen(RELEASE_HISTORY.entries[0].notes));
-  const numbers=RELEASE_HISTORY.entries.map(entry=>entry.number),migration=numbers.indexOf(263);
+  const numbers=RELEASE_HISTORY.entries.map(entry=>entry.number).filter(Number.isSafeInteger),migration=numbers.indexOf(263);
   if(migration>=0&&migration+1<numbers.length)assert.equal(numbers[migration+1],254);
   else assert.ok(numbers.at(-1)>=263,'older migration entries may leave the bounded archive');
   assert.ok(!RELEASE_HISTORY.entries.some(entry=>entry.number>=255&&entry.number<=262));

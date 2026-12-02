@@ -51,10 +51,10 @@ export async function downloadWeeklyAsset(url,limit,{fetchImpl=fetch,wait=ms=>ne
     }
   }
 }
-export async function syncKodubWeekly({directory=defaultDirectory,fetchImpl=fetch,now=Date.now()}={}) {
+export async function syncKodubWeekly({directory=defaultDirectory,fetchImpl=fetch,now=Date.now}={}) {
 const download = (url,limit)=>downloadWeeklyAsset(url+'?version=0.6.3',limit,{fetchImpl});
 const metadata = JSON.parse(new TextDecoder().decode(await download(KODUB_ROOT,16384)));
-const current = validateWeekly(metadata,now);
+const current = validateWeekly(metadata,now());
 if (!current) throw Error('No unexpired Kodub selection; previous capture left intact');
 const readJson=async name=>{try{return JSON.parse(await readFile(new URL(name,directory),'utf8'));}catch(error){if(error.code==='ENOENT')return null;throw error;}};
 const previous=(await readJson('current.json'))?.current;

@@ -61,7 +61,7 @@ test('timestamp-only rechecks keep all published bytes stable; corrections, repa
     assert.fail('Unexpected URL in offline fixture');
   };
   const base=pathToFileURL(directory+path.sep);
-  const sync=(time=now)=>syncKodubWeekly({directory:base,now:time,fetchImpl});
+  const sync=(time=now)=>syncKodubWeekly({directory:base,now:()=>time,fetchImpl});
   const current=async()=>JSON.parse(await readFile(path.join(directory,'current.json'),'utf8'));
   await sync();
   const first=await contents(directory);
@@ -88,4 +88,13 @@ test('timestamp-only rechecks keep all published bytes stable; corrections, repa
   await sync(Date.parse(metadata.serverTime));
   assert.equal((await current()).current.trackId,'b'.repeat(64));
   assert.equal((await current()).current.endTime,'2026-12-13T20:00:00Z');
+
+  const beforeExpiredFetch=await contents(directory);
+  let time=Date.parse(metadata.current.endTime)-1;
+  await assert.rejects(syncKodubWeekly({directory:base,now:()=>time,fetchImpl:async url=>{
+    const response=await fetchImpl(url);
+    time++;
+    return response;
+  }}),/No unexpired Kodub selection/);
+  assert.deepEqual(await contents(directory),beforeExpiredFetch,'a response that crosses expiry cannot change the capture');
 });
