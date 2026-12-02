@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 522,
+  "number": 523,
   "version": "0.6.3",
-  "revision": 433,
+  "revision": 434,
   "notes": [
-    "The Race Rival button now stands out when it is available, with clearer keyboard focus."
+    "Press R to Race Rival when the button is available. The button returns to its original navy style with a clear focus outline."
   ],
-  "preparedAt": "2026-12-02T07:50:02.000Z",
-  "committedAt": "2026-12-02T07:50:02.000Z"
+  "preparedAt": "2026-12-02T08:26:57.000Z",
+  "committedAt": "2026-12-02T08:26:57.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
