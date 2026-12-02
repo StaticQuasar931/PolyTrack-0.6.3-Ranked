@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 528,
+  "number": 529,
   "version": "0.6.3",
-  "revision": 438,
+  "revision": 439,
   "notes": [
-    "Watch or race your new personal best right away, even while its upload is pending. Your other selected ghosts stay selected, and public standings still wait for verification."
+    "The game no longer redraws a hidden menu link over and over, so track menus and races can open sooner."
   ],
-  "preparedAt": "2026-12-02T13:43:50.000Z",
-  "committedAt": "2026-12-02T13:43:50.000Z"
+  "preparedAt": "2026-12-02T14:37:20.000Z",
+  "committedAt": "2026-12-02T14:37:20.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
