@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 533,
+  "number": 534,
   "version": "0.6.3",
-  "revision": 441,
+  "revision": 442,
   "notes": [
-    "Track leaderboards with saved results can open much faster on slower devices. Racer names, placements and replay links still use the same results."
+    "Large track leaderboards can open faster on the first visit. Standings and replay links still use the same results."
   ],
-  "preparedAt": "2026-12-02T17:59:26.000Z",
-  "committedAt": "2026-12-02T17:59:26.000Z"
+  "preparedAt": "2026-12-02T19:21:04.000Z",
+  "committedAt": "2026-12-02T19:21:04.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

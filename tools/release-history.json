@@ -1,14 +1,23 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 533,
+    "number": 534,
     "version": "0.6.3",
-    "revision": 441,
+    "revision": 442,
     "notes": [
-      "Track leaderboards with saved results can open much faster on slower devices. Racer names, placements and replay links still use the same results."
+      "Large track leaderboards can open faster on the first visit. Standings and replay links still use the same results."
     ]
   },
   "entries": [
+    {
+      "number": 533,
+      "title": "Faster Track Leaderboards",
+      "commit": "2aa7366af87ae3c781a3b2f12e2923ed8092651c",
+      "committedAt": "2026-12-02T17:59:26.000Z",
+      "notes": [
+        "Track leaderboards with saved results can open much faster on slower devices. Racer names, placements and replay links still use the same results."
+      ]
+    },
     {
       "number": 532,
       "title": "Avoid Redundant Weekly Deployments",
@@ -175,15 +184,6 @@
       "committedAt": "2026-11-29T10:20:57.000Z",
       "notes": [
         "Update information now shows the audited release commit time when the publication time is unavailable."
-      ]
-    },
-    {
-      "number": 509,
-      "title": "Summer 1 Snapshot",
-      "commit": "ea5b8e3dd29dedd309b75447c974b2d5781bf425",
-      "committedAt": "2026-11-29T09:53:32.000Z",
-      "notes": [
-        "Ranked snapshot 96 updates Summer 1 with four new results and two improved times. Overall rankings were recalculated. Event scores are unchanged."
       ]
     }
   ],
