@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 518,
+  "number": 519,
   "version": "0.6.3",
-  "revision": 429,
+  "revision": 430,
   "notes": [
-    "Updated the current Weekly and Pickle Virus event information. Standings and points are unchanged."
+    "Stopped partial saved track results from appearing as the track player total."
   ],
-  "preparedAt": "2026-12-02T00:23:40.000Z",
-  "committedAt": "2026-12-02T00:23:40.000Z"
+  "preparedAt": "2026-12-02T00:42:06.000Z",
+  "committedAt": "2026-12-02T00:42:06.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

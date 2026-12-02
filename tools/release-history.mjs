@@ -2,14 +2,23 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 518,
+    "number": 519,
     "version": "0.6.3",
-    "revision": 429,
+    "revision": 430,
     "notes": [
-      "Updated the current Weekly and Pickle Virus event information. Standings and points are unchanged."
+      "Stopped partial saved track results from appearing as the track player total."
     ]
   },
   "entries": [
+    {
+      "number": 518,
+      "title": "Current Events Metadata",
+      "commit": "46ef6b4730aaffcf32a96ff66a9be60e6b785950",
+      "committedAt": "2026-12-02T00:23:40.000Z",
+      "notes": [
+        "Updated the current Weekly and Pickle Virus event information. Standings and points are unchanged."
+      ]
+    },
     {
       "number": 517,
       "title": "Faster Leaderboard First Page",
@@ -176,15 +185,6 @@ const historyData = {
       "notes": [
         "Overall Rankings shows how long a racer has held their saved position again.",
         "Top % keeps last-place finishes below other ranked results and shows shorter percentages."
-      ]
-    },
-    {
-      "number": 491,
-      "title": "Align Track Breakdown on tablets",
-      "commit": "d6de1dcfacb4b14bc636d615dae3fc00b7c1ebbd",
-      "committedAt": "2026-11-25T22:39:00.000Z",
-      "notes": [
-        "Track Breakdown keeps all six sorting options in one row and aligns results on tablets and Chromebooks."
       ]
     }
   ],

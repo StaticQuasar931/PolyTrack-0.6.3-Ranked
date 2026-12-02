@@ -79,7 +79,7 @@
   const nativePartialReplayReady=import(new URL('../tools/partial-replay-selection.mjs?v=418',eventsModuleUrl).href)
     .then(installNativePartialReplayFallback).catch(error=>{console.warn('Native partial replay controls unavailable',error);return null;});
   let helpControlsModule=null,releaseInfoModule=null,installedRevisionNotice=null,siteUpdateHandle=null,siteUpdateMenuState=null;
-  const helpControlsPromise=Promise.all([import(new URL('../tools/help-controls.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=429',eventsModuleUrl).href),import(new URL('../tools/site-update-menu-state.mjs?v=418',eventsModuleUrl).href)]).then(([module,release,menuState])=>{
+  const helpControlsPromise=Promise.all([import(new URL('../tools/help-controls.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=430',eventsModuleUrl).href),import(new URL('../tools/site-update-menu-state.mjs?v=418',eventsModuleUrl).href)]).then(([module,release,menuState])=>{
       siteUpdateMenuState=menuState;releaseInfoModule=release;return helpControlsModule=module;}).catch(()=>null);
   const rankedFiltersModuleUrl=new URL('../tools/ranked-filters.mjs',eventsModuleUrl).href;
   const extraTracksBaseUrl=new URL('../extra-tracks/',eventsModuleUrl);
@@ -2451,7 +2451,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
       if(!localInsights){
         const module=await importPracticeStartupModule('./tools/local-insights.mjs?v=418');
         localInsights=module.createLocalInsights({storage,revision:418});
-        if(window.__polytrackAnalyticsAllowed===true)void import('./tools/usage-analytics.mjs?v=429').then(module=>{workerUsageCounters=module.createWorkerUsageCounters({window});module.installUsageAnalytics({document,window,revision:429,readUsage:()=>localInsights?.usageSnapshot(),readWorkerUsage:()=>workerUsageCounters?.snapshot()});}).catch(()=>{});
+        if(window.__polytrackAnalyticsAllowed===true)void import('./tools/usage-analytics.mjs?v=430').then(module=>{workerUsageCounters=module.createWorkerUsageCounters({window});module.installUsageAnalytics({document,window,revision:430,readUsage:()=>localInsights?.usageSnapshot(),readWorkerUsage:()=>workerUsageCounters?.snapshot()});}).catch(()=>{});
         void import('./tools/control-usage.mjs?v=418').then(module=>module.installControlUsage({document,record:(menu,control)=>localInsights?.control(menu,control)})).catch(()=>{});
       }
       const profileModule=await importPracticeStartupModule('./tools/practice-profile.mjs?v=418');renderPracticeProfile=profileModule.renderPracticeProfile;installPracticeProfileControls=profileModule.installPracticeProfileControls;capturePracticeProfileView=profileModule.capturePracticeProfileView;restorePracticeProfileView=profileModule.restorePracticeProfileView;
@@ -6011,7 +6011,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
       cached.source==='public-backup'&&typeof publicSnapshotCapturedAt==='number'&&publicSnapshotCapturedAt>0&&Number(cached.snapshotCapturedAt||0)<publicSnapshotCapturedAt||
       cached.source==='public-backup'&&typeof publicSnapshotGeneration==='number'&&publicSnapshotGeneration>0&&Number(cached.snapshotGeneration||0)<publicSnapshotGeneration));
     if(!forceCloud&&cached&&Array.isArray(cached.entries)&&!packageAhead){
-      const stale=(cached.source!=='public-backup'&&Date.now()-Number(cached.fetchedAt||0)>=TRACK_REFRESH_MS)||trackSnapshotMetadataIsNewer(id,cached);
+      const stale=cached.complete!==true||(cached.source!=='public-backup'&&Date.now()-Number(cached.fetchedAt||0)>=TRACK_REFRESH_MS)||trackSnapshotMetadataIsNewer(id,cached);
       if(stale&&!trackEntryRequests.has(id)&&Date.now()-Number(trackCacheBackgroundRefreshAt.get(id)||0)>=60000){
         trackCacheBackgroundRefreshAt.set(id,Date.now());
         const owner={selection};
@@ -10311,7 +10311,7 @@ function prepareOverallFirstPreview(value,normalize,{model,schema,averageFinish,
     return false;
   }
   async function readPublicSnapshotBackup(kind,id='',accountId='',{refresh=false}={}){
-    if(!publicSnapshotReaderPromise)publicSnapshotReaderPromise=import('./tools/public-snapshot-client.mjs?v=429').then(async module=>{
+    if(!publicSnapshotReaderPromise)publicSnapshotReaderPromise=import('./tools/public-snapshot-client.mjs?v=430').then(async module=>{
       const recoveryModule=await import('./tools/snapshot-metadata-recovery.mjs?v=418');
       const reader=module.createPublicSnapshotReader({baseUrl:new URL(document.querySelector('meta[name="polytrack-snapshot"]')?.content||'./public-snapshots/',document.baseURI),packed:Boolean(document.querySelector('meta[name="polytrack-snapshot"]')),bootstrap:true,optimizedIndex:true,publication:module.readSnapshotPublicationMeta(document),prepareRecording:ptPrepareGatedRecording,beforeGenerationChange:allowSnapshotGenerationChange,onPlaybackFailure:detail=>{noteDeveloperEvent('replay',detail.code);console.warn('[PolyTrack replay] '+detail.code+': Saved replay unavailable. Check for a newer snapshot or try again.');},onRead:metric=>noteDeveloperEvent(metric.source==='memory'?'cache':'snapshot',String(metric.kind).toUpperCase(),metric.durationMs,metric.source==='failed'?0:200),onGenerationChange:()=>{
         nativeRecordingEpoch++;nativeRecordingMemory.clear();nativeRecordingRequests.clear();nativeRecordingRetryAt.clear();
@@ -12799,8 +12799,8 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
     banner.className=`polytrack-track-freshness ${state.status==='stale'?'is-stale':state.status==='loading'?'is-loading':''}`;
     const cached=readTrackSnapshotCache(state.trackId);
     const statistics=snapshotTrackStatistics[state.trackId];
-    const fieldSize=cached?Math.max(0,Number(cached.entries?.length||0)||0):statistics?.complete===true?Number(statistics.players||0):0;
-    const weight=cached?cachedTrackWeight(state.trackId,cached):Number(statistics?.weight||0);
+    const {fieldSize,countLabel,useCachedWeight}=trackVisiblePopulation(cached,statistics,state.status);
+    const weight=useCachedWeight?cachedTrackWeight(state.trackId,cached):Number(statistics?.weight||0);
     const snapshotAt=Number(state.fetchedAt||0)||0;
     const checkedAt=Number(state.checkedAt||0)||0;
     const failed=state.status==='stale';
@@ -12820,11 +12820,26 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
     banner.setAttribute('aria-description',[checkLine,updateLine,policy].filter(Boolean).join('. '));
     const sourceHtml=state.status==='loading'?escapeHtml(second):`${trackFreshnessSourceHtml(baseSource,sourceLine)}${failed?' · live refresh unavailable':''}`;
     const pbStatusHtml=cloudConfirmed?` <b class="track-data-pb-status">WAITING</b>`:'';
-    const bannerHtml=`<strong><b class="track-data-weight">${fieldSize>=2?`${weight.toFixed(2)}x Weight`:'No Ranked weight'}</b><b class="track-data-players">${fieldSize} Player${fieldSize===1?'':'s'}</b></strong><span class="track-data-source">${sourceHtml}${pbStatusHtml}</span><span class="track-data-update" title="Last known published standings change, not a live or global activity check.">${escapeHtml(updateLine)}</span>${policy?`<span class="track-data-unlock">${escapeHtml(policy)}</span>`:''}`;
+    const bannerHtml=`<strong><b class="track-data-weight">${fieldSize>=2?`${weight.toFixed(2)}x Weight`:'No Ranked weight'}</b><b class="track-data-players">${escapeHtml(countLabel)}</b></strong><span class="track-data-source">${sourceHtml}${pbStatusHtml}</span><span class="track-data-update" title="Last known published standings change, not a live or global activity check.">${escapeHtml(updateLine)}</span>${policy?`<span class="track-data-unlock">${escapeHtml(policy)}</span>`:''}`;
     if(banner.innerHTML!==bannerHtml)banner.innerHTML=bannerHtml;
     positionTrackFreshnessBanner(banner,nativeLeaderboard);
     syncSnapshotRefreshControl(nativeLeaderboard.querySelector('button.refresh'));
     banner.title=`${snapshotOnlyForNewAccount()?snapshotAccessNotice()+' ':mixed&&cloudConfirmed?'Your uploaded PB is confirmed, but the saved standings snapshot has not included it yet. Placement is waiting for a snapshot update. ':mixed?'Your newer local PB is compared against saved standings; other racers may have newer times. Local placement is an estimate, not verification. ':state.status==='snapshot'?'Standings bundled with this game update, not live results. ':state.status==='cloud'?'Standings from the last cloud response, not a continuous feed. ':'Standings saved on this device, not necessarily the latest published results. '}${failed?'Cloud refresh failed. ':baseSource!=='snapshot'&&checkedAt?`Cloud checked ${ageLabel(checkedAt)}. `:''}${checkLine}. ${rankedWeightTitle(state.trackId,fieldSize,false,cached?.entries?.[0])} Right-click a racer to open their Ranked profile.`;
+  }
+
+  function trackVisiblePopulation(cached,statistics,status){
+    const rows=Array.isArray(cached?.entries)?cached.entries.length:0;
+    const completeCache=cached?.complete===true&&Number.isSafeInteger(cached.totalEntries)&&rows===cached.totalEntries;
+    const certifiedCount=statistics?.totalEntries??statistics?.players;
+    const completeStatistics=statistics?.complete===true&&Number.isSafeInteger(certifiedCount)&&certifiedCount>=0;
+    const cachedRevision=Number(cached?.revision||0),statisticsRevision=Number(statistics?.revision||0);
+    const useCachedWeight=completeCache&&(!completeStatistics||cachedRevision>=statisticsRevision);
+    if(!useCachedWeight&&!completeStatistics){
+      return {fieldSize:0,countLabel:rows?rows+" saved result"+(rows===1?"":"s")+" (total unknown)":"Player count unavailable",useCachedWeight:false};
+    }
+    const fieldSize=useCachedWeight?rows:certifiedCount;
+    const label=fieldSize+" Player"+(fieldSize===1?"":"s");
+    return {fieldSize,countLabel:useCachedWeight&&["cache","stale","loading"].includes(status)?"Saved count: "+label:label,useCachedWeight};
   }
 
   function trackFreshnessPresentation(state,cached,mixed,mixedLabel='local PB'){
@@ -13003,8 +13018,8 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
     install();
     void Promise.all([import('./tools/native-track-search.mjs?v=418'),fetch(new URL('../tracks/search-metadata.json?v=176',eventsModuleUrl)).then(response=>{if(!response.ok)throw Error('Search metadata unavailable');return response.json();})])
       .then(([module,metadata])=>module.enhanceNativeTrackSearch({document,metadata})).catch(()=>{});
-    setTimeout(()=>void Promise.all([import(new URL('../tools/site-updates.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=429',eventsModuleUrl).href)]).then(([module,release])=>{
-      siteUpdateHandle=module.installSiteUpdates({revision:429,document,
+    setTimeout(()=>void Promise.all([import(new URL('../tools/site-updates.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=430',eventsModuleUrl).href)]).then(([module,release])=>{
+      siteUpdateHandle=module.installSiteUpdates({revision:430,document,
         onCompatibilityChange:state=>{compatibilityOnlineAllowed=state.onlineAllowed!==false&&onlineServicePageAllowed();},
         isIdle:canOfferSiteUpdate,
         canReload:canOfferSiteUpdate,endpoint:module.CANONICAL_SITE_VERSION_URL});
