@@ -938,3 +938,18 @@ test('CDN full compact fallback preserves payload hash and rejects a different g
     else{assert.equal(await read('recording',42),null);assert(urls.every(url=>url==='index.json'));}
   }
 });
+
+test('malformed last compact bootstrap record falls back before reading any payload',async()=>{
+  const {record,bytes}=await packedEntry({entries:[],updatedAt:100}), logical='overall.json', urls=[];
+  const read=createPublicSnapshotReader({packed:true,bootstrap:true,optimizedIndex:true,
+    baseUrl:'https://offline.test/public-snapshots77/',byteCache:{open:async()=>null},fetchImpl:async input=>{
+      const asset=new URL(input).pathname.split('/').at(-1);urls.push(asset);
+      const base={generation:77,schemaVersion:1,encoding:'gzip-xor-a7-v1',partial:true,fallbackIndex:'index.json'};
+      if(asset==='bootstrap-fast.json')return Response.json({...base,compactIndexVersion:1,
+        files:{[logical]:[record.sha256,record.decodedBytes],'bad.json':[record.sha256,0]}});
+      if(asset==='bootstrap-index.json')return Response.json({...base,files:{[logical]:record}});
+      assert.equal(asset,record.path);return new Response(bytes);
+    }});
+  assert.deepEqual((await read('overall')).entries,[]);
+  assert.deepEqual(urls,['bootstrap-fast.json','bootstrap-fast.json','bootstrap-index.json',record.path]);
+});

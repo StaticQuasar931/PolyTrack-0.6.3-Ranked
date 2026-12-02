@@ -2,14 +2,23 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 514,
+    "number": 517,
     "version": "0.6.3",
-    "revision": 427,
+    "revision": 428,
     "notes": [
-      "Made ranking movement arrows easier to read on desktop and mobile. Scoring and standings are unchanged."
+      "Reduced processing work when opening the first page of a ranked leaderboard. Standings and scoring are unchanged."
     ]
   },
   "entries": [
+    {
+      "number": 514,
+      "title": "Ranking Movement Arrows",
+      "commit": "e8053dbb2e4a364a7e7c75482f9cb48df0afbdca",
+      "committedAt": "2026-11-29T23:08:22.000Z",
+      "notes": [
+        "Made ranking movement arrows easier to read on desktop and mobile. Scoring and standings are unchanged."
+      ]
+    },
     {
       "number": 513,
       "title": "Ranked Replay Verification",
@@ -178,16 +187,6 @@ const historyData = {
         "Sort profile results by Top % from the same row as the other sort options.",
         "Active playtime now shows a shorter hover label with the total in hours.",
         "Replay verification can continue when a different track reaches its comparison limit."
-      ]
-    },
-    {
-      "number": 488,
-      "title": "Refresh ranked leaderboards",
-      "commit": "8a0aae434a347bc8d550ecb9298b92f6082917a8",
-      "committedAt": "2026-11-24T10:36:18.000Z",
-      "notes": [
-        "Ranked leaderboards now include newly saved race times.",
-        "Corrected Rolling Hills Racer event standings so verified Event RP matches the replay."
       ]
     }
   ],

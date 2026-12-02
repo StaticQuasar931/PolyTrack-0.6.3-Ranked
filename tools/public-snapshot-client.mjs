@@ -83,15 +83,21 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
         if(!response.ok){const error=Error('Snapshot index unavailable');error.status=response.status;error.base=requestedBase.href;throw error;}
         const text=await responseBody(response,'text');if(text.length>(compact?2:24)*1024*1024)throw integrityError('Snapshot index too large');
         let index;try{index=JSON.parse(text);}catch{throw integrityError('Invalid snapshot index JSON');}
-        if(index?.compactIndexVersion===1){
-          const expected=/public-snapshots([1-9]\d*)\/$/.exec(requestedBase.pathname);
-          if(expected&&index.generation!==Number(expected[1]))throw integrityError('Snapshot index generation mismatch');
-          if((compact?!optimizedIndex||index.partial!==true:index.partial!==false)||!index.files||typeof index.files!=='object'||Array.isArray(index.files)||Object.values(index.files).some(row=>!Array.isArray(row)||row.length!==2||typeof row[0]!=='string'||!/^[a-f0-9]{64}$/.test(row[0])||!Number.isSafeInteger(row[1])||row[1]<1||row[1]>2*1024*1024))throw integrityError('Invalid compact snapshot index');
-          index.files=Object.fromEntries(Object.entries(index.files).map(([logical,[hash,size]])=>[logical,{path:hash+'.bin',sha256:hash,decodedBytes:size}]));
-        }
+        const compactRecords=index?.compactIndexVersion===1;
         if(!index||typeof index!=='object'||Array.isArray(index)||index.schemaVersion!==1||index.encoding!=='gzip-xor-a7-v1'||!index.files||typeof index.files!=='object'||Array.isArray(index.files)||
           compact&&(index.partial!==true||index.fallbackIndex!=='index.json'))throw integrityError('Unsupported snapshot encoding');
-        if(Object.values(index.files).some(record=>!record||typeof record!=='object'||!/^[a-f0-9]{64}\.bin$/.test(record.path)||
+        if(compactRecords){
+          const expected=/public-snapshots([1-9]\d*)\/$/.exec(requestedBase.pathname);
+          if(expected&&index.generation!==Number(expected[1]))throw integrityError('Snapshot index generation mismatch');
+          if(compact?!optimizedIndex:index.partial!==false)throw integrityError('Invalid compact snapshot index');
+          const expanded=Object.create(null);
+          for(const [logical,row] of Object.entries(index.files)){
+            if(!Array.isArray(row)||row.length!==2||typeof row[0]!=='string'||!/^[a-f0-9]{64}$/.test(row[0])||!Number.isSafeInteger(row[1])||row[1]<1||row[1]>2*1024*1024)throw integrityError('Invalid compact snapshot index');
+            const [hash,size]=row;
+            expanded[logical]={path:hash+'.bin',sha256:hash,decodedBytes:size};
+          }
+          index.files=expanded;
+        }else if(Object.values(index.files).some(record=>!record||typeof record!=='object'||!/^[a-f0-9]{64}\.bin$/.test(record.path)||
           record.path!==`${record.sha256}.bin`||!Number.isSafeInteger(record.decodedBytes)||record.decodedBytes<1||record.decodedBytes>2*1024*1024))throw integrityError('Invalid snapshot index record');
         if(requestedGeneration===generation)packagePublishedAt=Number.isSafeInteger(index.publishedAt)&&index.publishedAt>0?index.publishedAt:snapshotPublicationTime(publication,requestedBase.href,index,now());
         return {index,base:requestedBase,generation:requestedGeneration};
