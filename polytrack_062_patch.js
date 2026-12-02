@@ -79,7 +79,7 @@
   const nativePartialReplayReady=import(new URL('../tools/partial-replay-selection.mjs?v=418',eventsModuleUrl).href)
     .then(installNativePartialReplayFallback).catch(error=>{console.warn('Native partial replay controls unavailable',error);return null;});
   let helpControlsModule=null,releaseInfoModule=null,installedRevisionNotice=null,siteUpdateHandle=null,siteUpdateMenuState=null;
-  const helpControlsPromise=Promise.all([import(new URL('../tools/help-controls.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=431',eventsModuleUrl).href),import(new URL('../tools/site-update-menu-state.mjs?v=418',eventsModuleUrl).href)]).then(([module,release,menuState])=>{
+  const helpControlsPromise=Promise.all([import(new URL('../tools/help-controls.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=432',eventsModuleUrl).href),import(new URL('../tools/site-update-menu-state.mjs?v=418',eventsModuleUrl).href)]).then(([module,release,menuState])=>{
       siteUpdateMenuState=menuState;releaseInfoModule=release;return helpControlsModule=module;}).catch(()=>null);
   const rankedFiltersModuleUrl=new URL('../tools/ranked-filters.mjs',eventsModuleUrl).href;
   const extraTracksBaseUrl=new URL('../extra-tracks/',eventsModuleUrl);
@@ -2451,7 +2451,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
       if(!localInsights){
         const module=await importPracticeStartupModule('./tools/local-insights.mjs?v=418');
         localInsights=module.createLocalInsights({storage,revision:418});
-        if(window.__polytrackAnalyticsAllowed===true)void import('./tools/usage-analytics.mjs?v=431').then(module=>{workerUsageCounters=module.createWorkerUsageCounters({window});module.installUsageAnalytics({document,window,revision:431,readUsage:()=>localInsights?.usageSnapshot(),readWorkerUsage:()=>workerUsageCounters?.snapshot()});}).catch(()=>{});
+        if(window.__polytrackAnalyticsAllowed===true)void import('./tools/usage-analytics.mjs?v=432').then(module=>{workerUsageCounters=module.createWorkerUsageCounters({window});module.installUsageAnalytics({document,window,revision:432,readUsage:()=>localInsights?.usageSnapshot(),readWorkerUsage:()=>workerUsageCounters?.snapshot()});}).catch(()=>{});
         void import('./tools/control-usage.mjs?v=418').then(module=>module.installControlUsage({document,record:(menu,control)=>localInsights?.control(menu,control)})).catch(()=>{});
       }
       const profileModule=await importPracticeStartupModule('./tools/practice-profile.mjs?v=418');renderPracticeProfile=profileModule.renderPracticeProfile;installPracticeProfileControls=profileModule.installPracticeProfileControls;capturePracticeProfileView=profileModule.capturePracticeProfileView;restorePracticeProfileView=profileModule.restorePracticeProfileView;
@@ -10311,7 +10311,7 @@ function prepareOverallFirstPreview(value,normalize,{model,schema,averageFinish,
     return false;
   }
   async function readPublicSnapshotBackup(kind,id='',accountId='',{refresh=false}={}){
-    if(!publicSnapshotReaderPromise)publicSnapshotReaderPromise=import('./tools/public-snapshot-client.mjs?v=431').then(async module=>{
+    if(!publicSnapshotReaderPromise)publicSnapshotReaderPromise=import('./tools/public-snapshot-client.mjs?v=432').then(async module=>{
       const recoveryModule=await import('./tools/snapshot-metadata-recovery.mjs?v=418');
       const reader=module.createPublicSnapshotReader({baseUrl:new URL(document.querySelector('meta[name="polytrack-snapshot"]')?.content||'./public-snapshots/',document.baseURI),packed:Boolean(document.querySelector('meta[name="polytrack-snapshot"]')),bootstrap:true,optimizedIndex:true,publication:module.readSnapshotPublicationMeta(document),prepareRecording:ptPrepareGatedRecording,beforeGenerationChange:allowSnapshotGenerationChange,onPlaybackFailure:detail=>{noteDeveloperEvent('replay',detail.code);console.warn('[PolyTrack replay] '+detail.code+': Saved replay unavailable. Check for a newer snapshot or try again.');},onRead:metric=>noteDeveloperEvent(metric.source==='memory'?'cache':'snapshot',String(metric.kind).toUpperCase(),metric.durationMs,metric.source==='failed'?0:200),onGenerationChange:()=>{
         nativeRecordingEpoch++;nativeRecordingMemory.clear();nativeRecordingRequests.clear();nativeRecordingRetryAt.clear();
@@ -12493,11 +12493,70 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
     return true;
   }
 
+  function nearestVerifiedRival(rows, accountId, ownTime) {
+  if (!accountId || !Number.isSafeInteger(ownTime) || ownTime < 1 || !Array.isArray(rows)) return null;
+  let best=null, gap=Infinity;
+  for (const row of rows) {
+    const owner=row.accountId||row.userId, time=row.timeMs;
+    if (!/^[a-f0-9]{64}$/.test(owner||'') || owner===accountId || row.runVerified!==true ||
+      row.needsReview===true || row.reviewHold===true || !/^[a-f0-9]{64}$/.test(row.replayHash||'') ||
+      !Number.isSafeInteger(row.uploadId) || row.uploadId<1 || !Number.isSafeInteger(time) || time<=0 || time>=ownTime) continue;
+    const distance=ownTime-time;
+    if (distance<gap || distance===gap && owner<(best.accountId||best.userId)) {best=row;gap=distance;}
+  }
+  return best&&{row:best,gap};
+}
+
+  let nearbyGhostCache=null;
+  function updateNearbyGhostButton(prompt){
+    if(!prompt)return;
+    const board=opponentShortcutBoard(),bridge=board?.__pt062OpponentSelection;
+    const trackId=bridge?.trackId(),accountId=activeRankedAccountId();
+    const contextMatches=()=>Boolean(board&&prompt.isConnected&&bridge?.version===1&&bridge.accountId()===accountId&&
+      activeRankedAccountId()===accountId&&bridge.trackId()===trackId&&trackId===currentTrackLoadState?.trackId&&
+      !bridge.get().length&&!personalFilterRuntime?.active()&&nativeWeeklySelection?.trackId!==trackId&&
+      !document.body.classList.contains('sq-event-active')&&!eventUi?.isTrackNavigationCurrent?.(trackId,accountId));
+    let button=prompt.querySelector('.sq-nearby-ghost');
+    if(!contextMatches()){button?.remove();return;}
+    const snapshot=readTrackSnapshotCache(trackId),play=prompt.parentElement?.querySelector('button.play');
+    if(snapshot?.complete!==true||!play||play.disabled){button?.remove();return;}
+    const choose=()=>{
+      if(nearbyGhostCache?.snapshot!==snapshot||nearbyGhostCache.accountId!==accountId||nearbyGhostCache.localRevision!==localRaceGeneration){
+        const published=snapshot.entries?.find(row=>(row.accountId||row.userId)===accountId);
+        let time=canonicalRaceTimeMs(published)||Infinity;
+        for(const row of localRaceRowsForTrack(trackId))if((row.accountId||row.userId)===accountId)
+          time=Math.min(time,canonicalRaceTimeMs(row)||Infinity);
+        nearbyGhostCache={snapshot,accountId,localRevision:localRaceGeneration,result:nearestVerifiedRival(snapshot.entries,accountId,time)};
+      }
+      return nearbyGhostCache.result;
+    };
+    const result=choose();
+    if(!result){button?.remove();return;}
+    if(!button){
+      button=document.createElement('button');button.type='button';button.className='button sq-nearby-ghost';
+      button.style.cssText='display:block;max-width:100%;min-height:44px;margin:.4rem auto;';
+      prompt.append(button);
+    }
+    const text='Race rival · '+(result.gap/1000).toFixed(3)+' s faster';
+    if(button.textContent!==text)button.textContent=text;
+    const name=canonicalDisplayName(result.row.accountId||result.row.userId,result.row.nickname||result.row.name||'Racer',rowIdentityFreshness(result.row));
+    const label='Race '+name+', '+(result.gap/1000).toFixed(3)+' seconds faster';
+    if(button.getAttribute('aria-label')!==label)button.setAttribute('aria-label',label);
+    button.onclick=()=>{
+      if(!contextMatches()||readTrackSnapshotCache(trackId)!==snapshot||play.disabled)return;
+      const latest=choose();if(latest?.row.uploadId!==result.row.uploadId)return;
+      invalidateNativePartialReplay();
+      bridge.set([{recordingId:result.row.uploadId,nickname:name,isSelf:false}],{trackId,accountId});
+      play.click();
+    };
+  }
+
   function syncIntegrityStateLabels(){
     const opponentsPrompt=document.querySelector?.('.track-info-ui>.side-panel>.opponents-container.no-opponents');
     if(opponentsPrompt&&!document.body?.classList.contains('sq-event-active')&&opponentsPrompt.textContent.trim()==='Select opponents to race against from the leaderboard on the left'){
       opponentsPrompt.textContent='Select racers from the leaderboard to race against.';
     }
+    updateNearbyGhostButton(opponentsPrompt);
     for(const state of document.querySelectorAll('.leaderboard-ui:not(.sq-event-board) .verified-state')){
       if(!state.dataset.sqNativeDate&&state.title?.includes(' - '))state.dataset.sqNativeDate=state.title.slice(0,state.title.lastIndexOf(' - '));
       const date=Array.from(state.childNodes).filter((node)=>node.nodeType===Node.TEXT_NODE).map((node)=>node.textContent||'').join('').trim();
@@ -13018,8 +13077,8 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
     install();
     void Promise.all([import('./tools/native-track-search.mjs?v=418'),fetch(new URL('../tracks/search-metadata.json?v=176',eventsModuleUrl)).then(response=>{if(!response.ok)throw Error('Search metadata unavailable');return response.json();})])
       .then(([module,metadata])=>module.enhanceNativeTrackSearch({document,metadata})).catch(()=>{});
-    setTimeout(()=>void Promise.all([import(new URL('../tools/site-updates.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=431',eventsModuleUrl).href)]).then(([module,release])=>{
-      siteUpdateHandle=module.installSiteUpdates({revision:431,document,
+    setTimeout(()=>void Promise.all([import(new URL('../tools/site-updates.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=432',eventsModuleUrl).href)]).then(([module,release])=>{
+      siteUpdateHandle=module.installSiteUpdates({revision:432,document,
         onCompatibilityChange:state=>{compatibilityOnlineAllowed=state.onlineAllowed!==false&&onlineServicePageAllowed();},
         isIdle:canOfferSiteUpdate,
         canReload:canOfferSiteUpdate,endpoint:module.CANONICAL_SITE_VERSION_URL});

@@ -2,14 +2,23 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 520,
+    "number": 521,
     "version": "0.6.3",
-    "revision": 431,
+    "revision": 432,
     "notes": [
-      "Restored 184 missing Rolling Hills Racer awards. Eligible verified best runs receive at least 1 Event RP. Other event results and Overall ranks are unchanged."
+      "Race a nearby verified rival from the track screen. The new button shows how much faster their time is than your best."
     ]
   },
   "entries": [
+    {
+      "number": 520,
+      "title": "Rolling Hills Event Points",
+      "commit": "a5c487930e3c1047d334d1d9d5aa11a563878580",
+      "committedAt": "2026-12-02T01:06:07.000Z",
+      "notes": [
+        "Restored 184 missing Rolling Hills Racer awards. Eligible verified best runs receive at least 1 Event RP. Other event results and Overall ranks are unchanged."
+      ]
+    },
     {
       "number": 519,
       "title": "Accurate Saved Player Counts",
@@ -173,17 +182,6 @@ const historyData = {
       "notes": [
         "Release notes appear centered on first launch while the game starts in the background.",
         "Dismiss the notice once to skip it until the next release."
-      ]
-    },
-    {
-      "number": 495,
-      "title": "Speed up game startup and add save-safe Retry",
-      "commit": "253815215438f4c5abd9d18e0507b7e9a9656f2e",
-      "committedAt": "2026-11-28T00:34:00.000Z",
-      "notes": [
-        "The game reaches Play faster on startup and refresh.",
-        "The installed update notice no longer blocks the game.",
-        "GitHub Pages offers a save-safe Retry if a startup script fails. Google Sites may require reloading the page."
       ]
     }
   ],
