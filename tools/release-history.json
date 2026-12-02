@@ -1,14 +1,23 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 528,
+    "number": 529,
     "version": "0.6.3",
-    "revision": 438,
+    "revision": 439,
     "notes": [
-      "Watch or race your new personal best right away, even while its upload is pending. Your other selected ghosts stay selected, and public standings still wait for verification."
+      "The game no longer redraws a hidden menu link over and over, so track menus and races can open sooner."
     ]
   },
   "entries": [
+    {
+      "number": 528,
+      "title": "Watch and Race Your New Best",
+      "commit": "4521469ef06e1740923c8dfd7c1d8272fe7519f8",
+      "committedAt": "2026-12-02T13:43:50.000Z",
+      "notes": [
+        "Watch or race your new personal best right away, even while its upload is pending. Your other selected ghosts stay selected, and public standings still wait for verification."
+      ]
+    },
     {
       "number": 527,
       "title": "Complete Official Track Leaderboard Rollout",
@@ -176,13 +185,6 @@
       "notes": [
         "Verified 5,453 saved replays. Overall rankings, track standings, and event scores are unchanged."
       ]
-    },
-    {
-      "number": null,
-      "title": "Publish stored replay proofs without changing ranked standings",
-      "commit": "a730bb97fa86cf66d349c95d0b07f95d389e0f58",
-      "committedAt": "2026-11-29T01:44:54.000Z",
-      "notes": []
     }
   ],
   "coverage": {
