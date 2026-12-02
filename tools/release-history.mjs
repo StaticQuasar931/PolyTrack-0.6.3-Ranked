@@ -2,14 +2,23 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 532,
+    "number": 533,
     "version": "0.6.3",
-    "revision": 440,
+    "revision": 441,
     "notes": [
-      "The weekly track check no longer publishes a new build when the selection and its assets are unchanged. Track rotations and corrections still publish normally."
+      "Track leaderboards with saved results can open much faster on slower devices. Racer names, placements and replay links still use the same results."
     ]
   },
   "entries": [
+    {
+      "number": 532,
+      "title": "Avoid Redundant Weekly Deployments",
+      "commit": "62043c800987618b60164d4ff69853f4b256b03b",
+      "committedAt": "2026-12-02T16:31:05.000Z",
+      "notes": [
+        "The weekly track check no longer publishes a new build when the selection and its assets are unchanged. Track rotations and corrections still publish normally."
+      ]
+    },
     {
       "number": null,
       "title": "Avoid deployments for unchanged Kodub weekly selections",
@@ -177,13 +186,6 @@ const historyData = {
       "notes": [
         "Ranked snapshot 96 updates Summer 1 with four new results and two improved times. Overall rankings were recalculated. Event scores are unchanged."
       ]
-    },
-    {
-      "number": null,
-      "title": "Publish scoped Summer 1 snapshot on the pinned Overall baseline",
-      "commit": "f34d7f0d42db18af2a66a5b3830b3c226aa385c7",
-      "committedAt": "2026-11-29T09:44:18.000Z",
-      "notes": []
     }
   ],
   "coverage": {
