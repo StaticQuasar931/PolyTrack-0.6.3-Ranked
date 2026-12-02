@@ -1,14 +1,23 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 522,
+    "number": 523,
     "version": "0.6.3",
-    "revision": 433,
+    "revision": 434,
     "notes": [
-      "The Race Rival button now stands out when it is available, with clearer keyboard focus."
+      "Press R to Race Rival when the button is available. The button returns to its original navy style with a clear focus outline."
     ]
   },
   "entries": [
+    {
+      "number": 522,
+      "title": "Make Race Rival Easier to Spot",
+      "commit": "ad13e20d3eb5a0d0de69b5f56a2ca0fdd691c100",
+      "committedAt": "2026-12-02T07:50:02.000Z",
+      "notes": [
+        "The Race Rival button now stands out when it is available, with clearer keyboard focus."
+      ]
+    },
     {
       "number": 521,
       "title": "Race a Nearby Verified Rival",
@@ -170,17 +179,6 @@
       "commit": "e5810811112fbfceee412f620bf7354f5f052087",
       "committedAt": "2026-11-28T08:49:42.000Z",
       "notes": []
-    },
-    {
-      "number": 498,
-      "title": "Polish Extra Tracks browsing",
-      "commit": "599b0056f841e3f0b5004a2d78e6d7b1c98e4b4b",
-      "committedAt": "2026-11-28T05:46:25.000Z",
-      "notes": [
-        "Builder Program now opens in a centered popup and returns focus to More when dismissed.",
-        "Random and Quick Pick sit together, and Export My Picks is easier to spot.",
-        "Featured Picks show a compact track card with a square preview."
-      ]
     }
   ],
   "coverage": {

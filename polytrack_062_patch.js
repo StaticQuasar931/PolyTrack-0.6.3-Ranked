@@ -79,7 +79,7 @@
   const nativePartialReplayReady=import(new URL('../tools/partial-replay-selection.mjs?v=418',eventsModuleUrl).href)
     .then(installNativePartialReplayFallback).catch(error=>{console.warn('Native partial replay controls unavailable',error);return null;});
   let helpControlsModule=null,releaseInfoModule=null,installedRevisionNotice=null,siteUpdateHandle=null,siteUpdateMenuState=null;
-  const helpControlsPromise=Promise.all([import(new URL('../tools/help-controls.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=433',eventsModuleUrl).href),import(new URL('../tools/site-update-menu-state.mjs?v=418',eventsModuleUrl).href)]).then(([module,release,menuState])=>{
+  const helpControlsPromise=Promise.all([import(new URL('../tools/help-controls.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=434',eventsModuleUrl).href),import(new URL('../tools/site-update-menu-state.mjs?v=418',eventsModuleUrl).href)]).then(([module,release,menuState])=>{
       siteUpdateMenuState=menuState;releaseInfoModule=release;return helpControlsModule=module;}).catch(()=>null);
   const rankedFiltersModuleUrl=new URL('../tools/ranked-filters.mjs',eventsModuleUrl).href;
   const extraTracksBaseUrl=new URL('../extra-tracks/',eventsModuleUrl);
@@ -2451,7 +2451,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
       if(!localInsights){
         const module=await importPracticeStartupModule('./tools/local-insights.mjs?v=418');
         localInsights=module.createLocalInsights({storage,revision:418});
-        if(window.__polytrackAnalyticsAllowed===true)void import('./tools/usage-analytics.mjs?v=433').then(module=>{workerUsageCounters=module.createWorkerUsageCounters({window});module.installUsageAnalytics({document,window,revision:433,readUsage:()=>localInsights?.usageSnapshot(),readWorkerUsage:()=>workerUsageCounters?.snapshot()});}).catch(()=>{});
+        if(window.__polytrackAnalyticsAllowed===true)void import('./tools/usage-analytics.mjs?v=434').then(module=>{workerUsageCounters=module.createWorkerUsageCounters({window});module.installUsageAnalytics({document,window,revision:434,readUsage:()=>localInsights?.usageSnapshot(),readWorkerUsage:()=>workerUsageCounters?.snapshot()});}).catch(()=>{});
         void import('./tools/control-usage.mjs?v=418').then(module=>module.installControlUsage({document,record:(menu,control)=>localInsights?.control(menu,control)})).catch(()=>{});
       }
       const profileModule=await importPracticeStartupModule('./tools/practice-profile.mjs?v=418');renderPracticeProfile=profileModule.renderPracticeProfile;installPracticeProfileControls=profileModule.installPracticeProfileControls;capturePracticeProfileView=profileModule.capturePracticeProfileView;restorePracticeProfileView=profileModule.restorePracticeProfileView;
@@ -4138,7 +4138,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
         #overallLeaderboardPanel .overall-top .overall-filter-host>button{box-sizing:border-box!important;min-width:64px!important;min-height:44px!important;padding:8px!important;font-size:13px!important}
       }
     `;
-    rankedPolish.textContent += "\n.track-info-ui>.side-panel>.opponents-container.no-opponents:has(>button.sq-nearby-ghost){opacity:1;flex-shrink:0}\n.track-info-ui>.side-panel>.opponents-container>button.sq-nearby-ghost{background:#8cddff;color:#172749;cursor:pointer;box-sizing:border-box;height:clamp(54px,calc(160px - 14vh),120px);padding:.2em .65em;font-size:22px;line-height:1.15}\n.track-info-ui>.side-panel>.opponents-container>button.sq-nearby-ghost:hover{background:#bfedff}\n.track-info-ui>.side-panel>.opponents-container>button.sq-nearby-ghost:focus-visible{box-shadow:inset 0 0 0 3px #172749}\n";
+    rankedPolish.textContent += "\n.track-info-ui>.side-panel>.opponents-container.no-opponents:has(>button.sq-nearby-ghost){opacity:1;flex-shrink:0}\n.track-info-ui>.side-panel>.opponents-container>button.sq-nearby-ghost{background:#112052;color:#fff;cursor:pointer;box-sizing:border-box;height:clamp(54px,calc(160px - 14vh),120px);padding:.2em .65em;font-size:22px;line-height:1.15;box-shadow:inset 0 0 0 1px #85bbec}\n.track-info-ui>.side-panel>.opponents-container>button.sq-nearby-ghost:hover{background:#243970}\n.track-info-ui>.side-panel>.opponents-container>button.sq-nearby-ghost:focus-visible{box-shadow:inset 0 0 0 3px #b6dfff}\n.sq-nearby-ghost kbd{font:inherit;font-size:.72em;color:#d4ebff;border:1px solid #85bbec;padding:0 .23em;margin-inline-start:.3em}@media(pointer:coarse){.sq-nearby-ghost kbd{display:none}}\n";
     document.head.appendChild(rankedPolish);
   }
 
@@ -10312,7 +10312,7 @@ function prepareOverallFirstPreview(value,normalize,{model,schema,averageFinish,
     return false;
   }
   async function readPublicSnapshotBackup(kind,id='',accountId='',{refresh=false}={}){
-    if(!publicSnapshotReaderPromise)publicSnapshotReaderPromise=import('./tools/public-snapshot-client.mjs?v=433').then(async module=>{
+    if(!publicSnapshotReaderPromise)publicSnapshotReaderPromise=import('./tools/public-snapshot-client.mjs?v=434').then(async module=>{
       const recoveryModule=await import('./tools/snapshot-metadata-recovery.mjs?v=418');
       const reader=module.createPublicSnapshotReader({baseUrl:new URL(document.querySelector('meta[name="polytrack-snapshot"]')?.content||'./public-snapshots/',document.baseURI),packed:Boolean(document.querySelector('meta[name="polytrack-snapshot"]')),bootstrap:true,optimizedIndex:true,publication:module.readSnapshotPublicationMeta(document),prepareRecording:ptPrepareGatedRecording,beforeGenerationChange:allowSnapshotGenerationChange,onPlaybackFailure:detail=>{noteDeveloperEvent('replay',detail.code);console.warn('[PolyTrack replay] '+detail.code+': Saved replay unavailable. Check for a newer snapshot or try again.');},onRead:metric=>noteDeveloperEvent(metric.source==='memory'?'cache':'snapshot',String(metric.kind).toUpperCase(),metric.durationMs,metric.source==='failed'?0:200),onGenerationChange:()=>{
         nativeRecordingEpoch++;nativeRecordingMemory.clear();nativeRecordingRequests.clear();nativeRecordingRetryAt.clear();
@@ -12508,6 +12508,32 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
   return best&&{row:best,gap};
 }
 
+  let nearbyGhostKeyHeld='';
+  function handleNearbyGhostShortcut(event){
+    const keyId=event.code||String(event.key||'').toLowerCase();
+    if(nearbyGhostKeyHeld===keyId&&(event.type==='keyup'||event.repeat)){
+      if(event.type==='keyup')nearbyGhostKeyHeld='';
+      event.preventDefault();event.stopImmediatePropagation();return;
+    }
+    if(String(event.key||'').toLowerCase()!=='r'||event.type!=='keydown'||event.repeat||event.defaultPrevented||event.isComposing||
+      event.ctrlKey||event.altKey||event.metaKey||event.shiftKey)return;
+    if([event.target,document.activeElement].some(node=>node?.isContentEditable||
+      node?.closest?.('input,textarea,select,[role="textbox"],[role="combobox"]')))return;
+    if(isElementVisible(document.getElementById('overallLeaderboardPanel'))||
+      [...document.querySelectorAll('dialog[open],#personalRacerActions,[role="dialog"][aria-modal="true"],.sq-events-dialog,.sq-extra-overlay:not([hidden])')].some(isElementVisible))return;
+    if(opponentPreset&&opponentPresetModule?.opponentShortcutMatches(event,opponentPreset))return;
+    const board=opponentShortcutBoard(),screen=board?.closest('.track-info-ui');
+    const button=screen?.querySelector(':scope > .side-panel > .opponents-container.no-opponents > button.sq-nearby-ghost');
+    if(!isElementVisible(button)||button.disabled||button.getAttribute('aria-disabled')==='true'||button.closest('[inert],[aria-hidden="true"]'))return;
+    const bounds=button.getBoundingClientRect();
+    if(!button.contains(document.elementFromPoint(bounds.x+bounds.width/2,bounds.y+bounds.height/2)))return;
+    const focus=document.activeElement;
+    if(focus&&focus!==document.body&&focus!==document.documentElement&&focus!==button&&
+      !board.contains(focus.closest('.container > button.main')))return;
+    nearbyGhostKeyHeld=keyId;
+    event.preventDefault();event.stopImmediatePropagation();button.click();
+  }
+
   let nearbyGhostCache=null;
   function updateNearbyGhostButton(prompt){
     if(!prompt)return;
@@ -12536,10 +12562,13 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
     if(!button){
       button=document.createElement('button');button.type='button';button.className='button sq-nearby-ghost';
       button.style.cssText='display:block;max-width:100%;min-height:44px;margin:.4rem auto;';
-      prompt.append(button);
+      button.setAttribute('aria-keyshortcuts','R');
+      const copy=document.createElement('span'),key=document.createElement('kbd');
+      key.setAttribute('aria-hidden','true');key.textContent='R';
+      button.append(copy,key);prompt.append(button);
     }
     const text='Race rival · '+(result.gap/1000).toFixed(3)+' s faster';
-    if(button.textContent!==text)button.textContent=text;
+    if(button.firstElementChild.textContent!==text)button.firstElementChild.textContent=text;
     const name=canonicalDisplayName(result.row.accountId||result.row.userId,result.row.nickname||result.row.name||'Racer',rowIdentityFreshness(result.row));
     const label='Race '+name+', '+(result.gap/1000).toFixed(3)+' seconds faster';
     if(button.getAttribute('aria-label')!==label)button.setAttribute('aria-label',label);
@@ -13078,8 +13107,8 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
     install();
     void Promise.all([import('./tools/native-track-search.mjs?v=418'),fetch(new URL('../tracks/search-metadata.json?v=176',eventsModuleUrl)).then(response=>{if(!response.ok)throw Error('Search metadata unavailable');return response.json();})])
       .then(([module,metadata])=>module.enhanceNativeTrackSearch({document,metadata})).catch(()=>{});
-    setTimeout(()=>void Promise.all([import(new URL('../tools/site-updates.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=433',eventsModuleUrl).href)]).then(([module,release])=>{
-      siteUpdateHandle=module.installSiteUpdates({revision:433,document,
+    setTimeout(()=>void Promise.all([import(new URL('../tools/site-updates.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=434',eventsModuleUrl).href)]).then(([module,release])=>{
+      siteUpdateHandle=module.installSiteUpdates({revision:434,document,
         onCompatibilityChange:state=>{compatibilityOnlineAllowed=state.onlineAllowed!==false&&onlineServicePageAllowed();},
         isIdle:canOfferSiteUpdate,
         canReload:canOfferSiteUpdate,endpoint:module.CANONICAL_SITE_VERSION_URL});
@@ -13102,7 +13131,9 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
     setTimeout(()=>resumeRankedNotifications().catch(()=>{}),2500);
     window.addEventListener('keydown',handleTrackLeaderboardPlayShortcut,true);
     window.addEventListener('keyup',handleTrackLeaderboardPlayShortcut,true);
-    window.addEventListener('blur',()=>{trackLeaderboardSpaceHeld=false;});
+    window.addEventListener('keydown',handleNearbyGhostShortcut,true);
+    window.addEventListener('keyup',handleNearbyGhostShortcut,true);
+    window.addEventListener('blur',()=>{trackLeaderboardSpaceHeld=false;nearbyGhostKeyHeld='';});
     window.addEventListener('keydown', (event)=>{
       handleModeratorSequence(event);
       if(handleRankedSearchShortcut(event))return;
