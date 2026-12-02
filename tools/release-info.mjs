@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 521,
+  "number": 522,
   "version": "0.6.3",
-  "revision": 432,
+  "revision": 433,
   "notes": [
-    "Race a nearby verified rival from the track screen. The new button shows how much faster their time is than your best."
+    "The Race Rival button now stands out when it is available, with clearer keyboard focus."
   ],
-  "preparedAt": "2026-12-02T02:09:05.000Z",
-  "committedAt": "2026-12-02T02:09:05.000Z"
+  "preparedAt": "2026-12-02T07:50:02.000Z",
+  "committedAt": "2026-12-02T07:50:02.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
