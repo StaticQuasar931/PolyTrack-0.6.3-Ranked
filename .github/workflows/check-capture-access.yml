@@ -1,33 +1,123 @@
-name: Hold private Ranked capture lock
-
+name: Capture new Ranked runs privately
 on:
   workflow_dispatch:
     inputs:
-      ticket:
-        description: Public correlation ID, not a credential
+      cursor:
+        description: Saved opaque page cursor
         required: true
         type: string
-
-permissions: {}
-
+permissions:
+  contents: read
 jobs:
-  hold:
-    if: >-
-      github.repository == 'StaticQuasar931/PolyTrack-0.6.3-Ranked' &&
-      github.ref == 'refs/heads/ops/private-ranked-capture-lock' &&
-      github.event_name == 'workflow_dispatch' &&
-      github.run_attempt == 1
+  capture:
+    if: github.repository == 'StaticQuasar931/PolyTrack-0.6.3-Ranked' && github.ref == 'refs/heads/ops/private-ranked-capture-lock' && github.run_attempt == 1
     concurrency:
       group: public-repository-captures-${{ github.repository }}
       cancel-in-progress: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 20
     steps:
-      - name: Hold lock with no data or credentials
-        shell: bash
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: 881486b37f793f249434a12a402d5bdf2856a483
+          persist-credentials: false
+          sparse-checkout: tools
+      - name: Capture bounded additions and encrypt each checkpoint
         env:
-          LOCK_TICKET: ${{ inputs.ticket }}
+          SOURCE_ACCOUNT: ${{ secrets.FIREBASE_VERIFIER_SERVICE_ACCOUNT }}
+          RECOVERY_PUBLIC_KEY: ${{ vars.POLYTRACK_CAPTURE_RECOVERY_PUBLIC_KEY }}
+          CURSOR: ${{ inputs.cursor }}
+        shell: bash
         run: |
           set -euo pipefail
-          [[ "$LOCK_TICKET" =~ ^[a-f0-9]{32}$ ]]
-          sleep 2820
+          umask 077
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs/promises';
+          import path from 'node:path';
+          import {createHash,sign} from 'node:crypto';
+          import {encryptCaptureRecovery,validateRecoveryRecipient} from './tools/capture-recovery.mjs';
+          const check=(ok,why)=>{if(!ok)throw Error(why);};
+          try{
+            const source='881486b37f793f249434a12a402d5bdf2856a483';
+            const cutoff='2026-12-05T09:20:53.800410Z';
+            const cutoffMs=Date.parse(cutoff);
+            const quotaEvidence=Date.parse('2026-12-05T09:19:45Z');
+            check(Date.now()-quotaEvidence<25*60e3&&Date.now()>=cutoffMs,'Usage evidence aged out before admission');
+            const stopAt=Math.min(cutoffMs+50*60e3,Date.now()+12*60e3);
+            const key=process.env.RECOVERY_PUBLIC_KEY;
+            validateRecoveryRecipient(key);
+            const acct=JSON.parse(process.env.SOURCE_ACCOUNT||'{}');
+            check(acct.project_id==='polytrack-052'&&acct.type==='service_account','Source account not available');
+            let cursor=JSON.parse(Buffer.from(process.env.CURSOR,'base64url'));
+            const prefix='projects/polytrack-052/databases/(default)/documents/0.6.2_race_results/';
+            const nameOk=s=>typeof s==='string'&&s.startsWith(prefix)&&/^[0-9a-f]{64}_[0-9a-f]{64}$/.test(s.slice(prefix.length));
+            const ns=s=>{
+              const v=/^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,9}))?Z$/.exec(s||'');
+              check(v&&Number.isSafeInteger(Date.parse(v[1]+'Z')),'Invalid timestamp');
+              return BigInt(Date.parse(v[1]+'Z'))*1000000n+BigInt((v[2]||'').padEnd(9,'0'));
+            };
+            check(nameOk(cursor.name)&&ns(cursor.ingestedAt)<ns(cutoff),'Invalid resume cursor');
+            const from={...cursor}, temp=process.env.RUNNER_TEMP;
+            const spool=path.join(temp,'delta-private'),dest=path.join(temp,'sealed-additions');
+            await fs.mkdir(spool,{mode:0o700});await fs.mkdir(dest,{mode:0o700});
+            const enc=v=>Buffer.from(JSON.stringify(v)).toString('base64url');
+            const now=Math.floor(Date.now()/1000);
+            const claims=enc({alg:'RS256',typ:'JWT'})+'.'+enc({iss:acct.client_email,scope:'https://www.googleapis.com/auth/datastore',aud:'https://oauth2.googleapis.com/token',iat:now,exp:now+1000});
+            const oauth=await fetch('https://oauth2.googleapis.com/token',{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),
+              body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion:claims+'.'+sign('RSA-SHA256',Buffer.from(claims),acct.private_key).toString('base64url')})});
+            check(oauth.ok,'Read credential rejected');const {access_token:token}=await oauth.json();
+            const orderBy=['ingestedAt','__name__'].map(fieldPath=>({field:{fieldPath},direction:'ASCENDING'}));
+            let returned=0, terminal=false, segment=0, pages=[], all=0, reservations=0;
+            const hash=b=>createHash('sha256').update(b).digest('hex');
+            const report=(complete)=>({scope:'Gen 99 additions only',source,cutoff,from,cursor,pages,returned,terminal:complete,reservations,writes:0});
+            const seal=async()=>{
+              if(!pages.length)return;
+              await fs.writeFile(path.join(spool,'watermark.json'),JSON.stringify(report(terminal)),{mode:0o600,flush:true});
+              const outputFile=path.join(dest,'segment-'+String(segment++).padStart(3,'0')+'.ptenc');
+              const sealed=await encryptCaptureRecovery({directory:spool,outputFile,recipientPublicKey:key,sourceCommit:source,attempt:'routine-capture',phase:'failure-state'});
+              console.log(JSON.stringify({checkpoint:segment,returned,terminal,reservations,ciphertextSha256:sealed.ciphertextSha256}));
+              for(const p of pages)await fs.unlink(path.join(spool,p.file));
+              await fs.unlink(path.join(spool,'watermark.json'));
+              pages=[];
+            };
+            try{
+              for(;all<64&&Date.now()<stopAt;all++){
+                reservations+=101;
+                const body={readTime:cutoff,structuredQuery:{from:[{collectionId:'0.6.2_race_results'}],
+                  where:{fieldFilter:{field:{fieldPath:'ingestedAt'},op:'LESS_THAN_OR_EQUAL',value:{timestampValue:cutoff}}},orderBy,limit:100,
+                  startAt:{values:[{timestampValue:cursor.ingestedAt},{referenceValue:cursor.name}],before:false}}};
+                const res=await fetch('https://firestore.googleapis.com/v1/projects/polytrack-052/databases/(default)/documents:runQuery',{
+                  method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),
+                  headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+                check(res.ok,'Bounded Firestore query returned HTTP '+res.status);
+                const raw=await res.text();check(Buffer.byteLength(raw)<=24*1024*1024,'Response too large');
+                const result=JSON.parse(raw);
+                check(Array.isArray(result)&&result.length&&result.every(v=>ns(v.readTime)===ns(cutoff)&&!v.error&&!v.skippedResults),'Read point or response changed');
+                const docs=result.filter(v=>v.document).map(v=>v.document);
+                check(docs.length<=100,'Page limit exceeded');
+                for(const d of docs){
+                  const at=d.fields?.ingestedAt?.timestampValue;
+                  check(nameOk(d.name)&&d.name===prefix+d.fields?.accountId?.stringValue+'_'+d.fields?.trackId?.stringValue&&
+                    ns(at)<=ns(cutoff)&&(ns(at)>ns(cursor.ingestedAt)||ns(at)===ns(cursor.ingestedAt)&&d.name>cursor.name),'Source identity or order changed');
+                  cursor={name:d.name,ingestedAt:at};
+                }
+                const file='page-'+String(all).padStart(3,'0')+'.json';
+                await fs.writeFile(path.join(spool,file),raw,{mode:0o600,flag:'wx',flush:true});
+                returned+=docs.length;terminal=docs.length<100;pages.push({file,count:docs.length,sha256:hash(raw),cursor:{...cursor}});
+                if(pages.length===4||terminal)await seal();
+                if(terminal)break;
+              }
+            }finally{await seal();}
+            check(segment>0,'No bounded checkpoint saved');
+            console.log(JSON.stringify({returned,terminal,reservations,writes:0}));
+          }catch(error){console.error(error instanceof Error?error.message:'Capture failed');process.exitCode=1;}
+          NODE
+      - name: Save only encrypted checkpoints
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: private-ranked-additions-${{ github.run_id }}
+          path: ${{ runner.temp }}/sealed-additions/*.ptenc
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error
