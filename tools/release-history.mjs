@@ -2,15 +2,25 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 536,
+    "number": 537,
     "version": "0.6.3",
-    "revision": 444,
+    "revision": 445,
     "notes": [
-      "Community search remembers where you left off, and site links return when you close Ranked.",
-      "Event cards and Workshop crown requirements are clearer."
+      "Settings now separates Ranked and Display options. The Community search preference is available in Ranked Settings and below the Community track list.",
+      "Switch Community versions with Shift + Left Arrow or Right Arrow, or Shift + A or D."
     ]
   },
   "entries": [
+    {
+      "number": 536,
+      "title": "Remember Community Track Search",
+      "commit": "684488bcfe9b07d069e60a547d5fcaf25f3b960d",
+      "committedAt": "2026-12-05T01:16:08.000Z",
+      "notes": [
+        "Community search remembers where you left off, and site links return when you close Ranked.",
+        "Event cards and Workshop crown requirements are clearer."
+      ]
+    },
     {
       "number": 535,
       "title": "Faster Track Picker and Extra Tracks",
@@ -176,15 +186,6 @@ const historyData = {
       "committedAt": "2026-11-29T23:08:22.000Z",
       "notes": [
         "Made ranking movement arrows easier to read on desktop and mobile. Scoring and standings are unchanged."
-      ]
-    },
-    {
-      "number": 513,
-      "title": "Ranked Replay Verification",
-      "commit": "c7b9b6fad6aef62b6d270d755b3e8add55bd7360",
-      "committedAt": "2026-11-29T21:45:18.000Z",
-      "notes": [
-        "Published 1975 reviewed normal replay verifications. Overall ranks and event scoring are unchanged."
       ]
     }
   ],

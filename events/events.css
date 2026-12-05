@@ -1711,7 +1711,9 @@ body.sq-event-active .sq-event-personal,body.sq-event-active .sq-event-personal>
 .sq-featured-events .sq-kodub-rollover-card > span { display: grid; gap: .4rem; min-width: 0; }
 
 .sq-community-remember-search {
- display: flex; align-items: center; gap: .55em; padding: .2em .5em;
+ display: flex; flex: 0 0 auto; align-items: center; gap: .65em;
+ box-sizing: border-box; margin: .6em .65em 0; padding: .25em .4em .4em;
+ border-top: 1px solid #7698c366;
  min-height: calc(44px / var(--ui-scale-factor, 1)); color: #e3eeff; cursor: pointer;
 }
 .sq-community-remember-search input { inline-size: 1.15em; block-size: 1.15em; accent-color: #83e6ff; }
@@ -1724,6 +1726,8 @@ body.sq-event-active .sq-event-personal,body.sq-event-active .sq-event-personal>
 }
 #ui .track-selection-ui .community-track-versions > .button:focus-visible,
 .sq-community-remember-search input:focus-visible { outline: 3px solid #b9f3ff; outline-offset: -3px; }
+#sqRankedSettings .sq-settings-group + .sq-settings-group { margin-block-start: 1.1em; }
+#sqRankedSettings .sq-settings-group > h2 { margin-block: 0 .45em; }
 #ui .track-selection-ui .sq-featured-events .sq-event-track-buttons > .sq-event-card:not([hidden]):nth-child(odd of .sq-event-card:not([hidden])):nth-last-child(1 of .sq-event-card:not([hidden])) {
  grid-column: 1 / -1 !important;
 }
