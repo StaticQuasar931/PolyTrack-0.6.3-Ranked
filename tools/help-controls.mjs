@@ -97,7 +97,7 @@ export function createHelpControlGroups({bindings,getBindings,ghostShortcut='G',
     {id:'tracks',title:'Track browsing',note:'In track selection or Extra Tracks.',rows:[
       row('track-tabs','Switch track tab',[['Left'],['Right']],'Cycle Official, Community and Custom.'),
       row('track-tab-direct','Jump to a track tab',[['Shift','1'],['Shift','2'],['Shift','3']],'Official / Community / Custom outside Community search shortcuts. In Community, ! (often Shift + 1) picks a random loaded track.'),
-      row('community-versions','Switch Community version',[['Shift','Left'],['Shift','Right']],'Outside the search field.'),
+      row('community-versions','Switch Community version',[['Shift','Left Arrow'],['Shift','A'],['Shift','Right Arrow'],['Shift','D']],'Previous: Shift + Left Arrow or Shift + A. Next: Shift + Right Arrow or Shift + D. Outside text fields and dialogs.'),
       row('community-search','Clear Community search',[['X'],['Esc']],'X works outside the search field. Escape clears an active search when no dialog is open.'),
       row('community-slot','Open Community results',[['1-9'],['?'],['!']],'Numbers open visible tracks; ? picks from this list and ! picks from all loaded tracks.'),
       row('summer-track','Open Summer track',[['1-9'],['0']],'Official tracks only. 0 opens Summer 10, when present.'),
@@ -163,6 +163,10 @@ export function searchHelpControls(groups,query='',groupId='all') {
 export function helpKeyMatches(label,event) {
   const code=String(event.code||''),key=String(event.key||'');
   const shown=keyLabel(code),digit=/^(?:Digit|Numpad)(\d)$/.exec(code)?.[1];
+  if(label==='Left Arrow'||label==='Right Arrow'){
+    const arrow=label==='Left Arrow'?'ArrowLeft':'ArrowRight';
+    return code===arrow||(!code&&key===arrow);
+  }
   if(label==='+ / -')return ['Equal','Minus','NumpadAdd','NumpadSubtract'].includes(code)||['+','-','_'].includes(key);
   const range=/^([1-9])-([1-9])(?:, 0)?$/.exec(label);
   if(range&&digit)return Number(digit)>=Number(range[1])&&Number(digit)<=Number(range[2])||digit==='0'&&label.endsWith(', 0');

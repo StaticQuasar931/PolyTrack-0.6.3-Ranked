@@ -1,13 +1,13 @@
 const releaseInfo = {
-  "number": 536,
+  "number": 537,
   "version": "0.6.3",
-  "revision": 444,
+  "revision": 445,
   "notes": [
-    "Community search remembers where you left off, and site links return when you close Ranked.",
-    "Event cards and Workshop crown requirements are clearer."
+    "Settings now separates Ranked and Display options. The Community search preference is available in Ranked Settings and below the Community track list.",
+    "Switch Community versions with Shift + Left Arrow or Right Arrow, or Shift + A or D."
   ],
-  "preparedAt": "2026-12-05T01:13:08.000Z",
-  "committedAt": "2026-12-05T01:16:08.000Z"
+  "preparedAt": "2026-12-05T01:48:20.000Z",
+  "committedAt": "2026-12-05T01:49:17.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

@@ -8,6 +8,15 @@ export function enhanceNativeTrackSearch({document,metadata=[]}={}){
   const images=metadata.filter(row=>typeof row.thumbnail==='string');
   const selector='.track-selection-ui .search-bar-container input';
   const preference='polytrack-keep-community-search-v1';
+  const preferenceEvent='sq-community-search-preference-change';
+  const versionShortcutLabel='Previous: Shift + Left Arrow or Shift + A. Next: Shift + Right Arrow or Shift + D.';
+  const versionDirection=key=>{
+    switch(key?.toLowerCase()){
+      case 'arrowleft': case 'a': return -1;
+      case 'arrowright': case 'd': return 1;
+      default: return 0;
+    }
+  };
   const controls=new Map(),watchedMenus=new WeakSet();
   let returnState=null,keepReturn=true;
   try{keepReturn=document.defaultView.localStorage.getItem(preference)!=='off';}catch{}
@@ -35,8 +44,8 @@ export function enhanceNativeTrackSearch({document,metadata=[]}={}){
       paneObserver.observe(menu,{attributes:true,attributeFilter:['class','hidden','style']});watchedMenus.add(menu);
     }
     for(const nav of document.querySelectorAll('.track-selection-ui .community-track-versions')){
-      nav.setAttribute('aria-keyshortcuts','Shift+ArrowLeft Shift+ArrowRight');
-      nav.title='Shift+Left or Shift+Right to change community versions';
+      nav.setAttribute('aria-keyshortcuts','Shift+ArrowLeft Shift+A Shift+ArrowRight Shift+D');
+      nav.title=versionShortcutLabel;
     }
     for(const input of document.querySelectorAll(selector)){
       input.setAttribute('aria-label','Search tracks or authors');
@@ -74,7 +83,7 @@ export function enhanceNativeTrackSearch({document,metadata=[]}={}){
     if(button){const input=button.closest('.track-selection-ui').querySelector('.search-bar-container input');if(input)apply(input);}
   };
   const visible=node=>Boolean(node?.getClientRects().length&&!node.closest('[hidden],[inert],.hidden'));
-  const blocked=()=>[...document.querySelectorAll('#overallLeaderboardPanel, .sq-events-overlay, .sq-extra-overlay, .track-info-ui, dialog[open], [role="dialog"]')]
+  const blocked=()=>[...document.querySelectorAll('#overallLeaderboardPanel, .sq-events-overlay, .sq-extra-overlay, .track-info-ui, .settings-menu-ui, .editor-ui, .pause-screen-ui, .speedometer-ui, dialog[open], [role="dialog"], [role="alertdialog"]')]
     .some(node=>node.getClientRects().length&&!node.closest('[hidden],[inert],.hidden'));
   const activeCommunity=()=>[...document.querySelectorAll('.track-selection-ui .tracks-container.open')]
     .find(pane=>pane.querySelector('.community-track-versions')&&pane.getClientRects().length&&!pane.closest('[hidden],[inert],.hidden'));
@@ -88,7 +97,7 @@ export function enhanceNativeTrackSearch({document,metadata=[]}={}){
     if(!keepReturn||event.defaultPrevented||blocked())return;
     const button=event.target.closest?.('.track-selection-ui .track > button:not(:disabled)');
     const pane=activeCommunity();
-    if(!button||!pane?.contains(button))return;
+    if(!button||!pane?.contains(button)||button.closest('.sq-featured-events'))return;
     const menu=pane.closest('.track-selection-ui');
     const tabs=[...menu.querySelectorAll('.image-button-container:not(.community-track-versions)>button')];
     returnState={menu,tab:tabs.findIndex(button=>button.classList.contains('selected')),
@@ -123,18 +132,28 @@ export function enhanceNativeTrackSearch({document,metadata=[]}={}){
   }
   function syncReturnSetting(){
     for(const [pane,label] of controls)if(!pane.isConnected){label.remove();controls.delete(pane);}
-    const pane=activeCommunity(),nav=pane?.querySelector('.community-track-versions');
-    if(!nav||controls.has(pane))return;
+    const pane=activeCommunity(),list=pane?.querySelector(':scope > .wrapper');
+    if(!list)return;
+    if(controls.has(pane)){
+      const label=controls.get(pane);
+      if(list.nextElementSibling!==label)list.after(label);
+      return;
+    }
     const label=document.createElement('label'),toggle=document.createElement('input');
     label.className='sq-community-remember-search';toggle.type='checkbox';toggle.checked=keepReturn;
     toggle.addEventListener('change',()=>{
-      keepReturn=toggle.checked;
-      if(!keepReturn)returnState=null;
-      try{view.localStorage.setItem(preference,keepReturn?'on':'off');}catch{}
+      try{view.localStorage.setItem(preference,toggle.checked?'on':'off');}catch{}
+      document.dispatchEvent(new view.Event(preferenceEvent));
     });
     label.append(toggle,' Remember search when returning');
-    nav.after(label);controls.set(pane,label);
+    list.after(label);controls.set(pane,label);
   }
+  const refreshPreference=()=>{
+    try{keepReturn=view.localStorage.getItem(preference)!=='off';}catch{}
+    if(!keepReturn)returnState=null;
+    for(const label of controls.values())label.querySelector('input').checked=keepReturn;
+  };
+  const onStorage=event=>{if(event.key===preference||event.key===null)refreshPreference();};
   const trackButtons=(root,visible)=>[...root.querySelectorAll('.track')]
     .filter(tile=>!tile.closest('[hidden],[inert],.sq-kodub-weekly')&&(!visible||tile.getClientRects().length))
     .map(tile=>tile.querySelector(':scope > button:not(:disabled)'))
@@ -161,6 +180,7 @@ export function enhanceNativeTrackSearch({document,metadata=[]}={}){
   };
   const communitySearchKeys=event=>{
     if(event.defaultPrevented||event.repeat||event.isComposing||event.altKey||event.ctrlKey||event.metaKey)return;
+    if(event.shiftKey&&versionDirection(event.key))return;
     const target=event.target;
     const inSearch=target?.matches?.(selector);
     if(!inSearch&&(target?.closest?.('input,textarea,select,[role="textbox"],[role="combobox"]')||target?.isContentEditable))return;
@@ -209,17 +229,21 @@ export function enhanceNativeTrackSearch({document,metadata=[]}={}){
     typeQuery(input,event.key);
   };
   const communityVersionKeys=event=>{
-    if(event.defaultPrevented||event.repeat||!event.shiftKey||event.altKey||event.ctrlKey||event.metaKey||
-      !['ArrowLeft','ArrowRight'].includes(event.key))return;
+    const direction=versionDirection(event.key);
+    if(!direction||event.defaultPrevented||event.repeat||event.isComposing||!event.shiftKey||event.altKey||event.ctrlKey||event.metaKey)return;
     const target=event.target;
-    if(target?.matches?.('input,textarea,select')||target?.isContentEditable||
-      blocked())return;
+    if(target?.closest?.('input,textarea,select,[role="textbox"],[role="combobox"],[role="listbox"],[role="slider"],[role="spinbutton"]')||
+      target?.isContentEditable||view.getSelection()?.isCollapsed===false||blocked())return;
     const nav=activeCommunity()?.querySelector('.community-track-versions');
     if(!nav)return;
+    const key='shift+'+event.key.toLowerCase();
+    for(let owner=target;owner?.getAttribute;owner=owner.parentElement){
+      if(owner!==nav&&owner.getAttribute('aria-keyshortcuts')?.toLowerCase().split(/\s+/).includes(key))return;
+    }
     const buttons=[...nav.querySelectorAll('button:not(:disabled)')].filter(button=>button.getClientRects().length);
     const current=buttons.findIndex(button=>button.classList.contains('selected'));
     if(current<0||buttons.length<2)return;
-    const next=buttons[(current+(event.key==='ArrowRight'?1:buttons.length-1))%buttons.length];
+    const next=buttons[(current+direction+buttons.length)%buttons.length];
     event.preventDefault();event.stopPropagation();
     const moveFocus=nav.contains(document.activeElement);
     next.click();
@@ -238,7 +262,9 @@ export function enhanceNativeTrackSearch({document,metadata=[]}={}){
   observer?.observe(document.body,{childList:true,subtree:true});
   decorate();syncReturnSetting();document.addEventListener('input',capture,true);document.addEventListener('input',bubble);document.addEventListener('click',tabClick);
   document.addEventListener('click',rememberReturn,true);
+  document.addEventListener(preferenceEvent,refreshPreference);
+  view.addEventListener('storage',onStorage);
   document.addEventListener('keydown',communitySearchKeys,true);
   document.addEventListener('keydown',communityVersionKeys,true);
-  return {apply,dispose(){tutorialCleanup?.();document.removeEventListener('keydown',communitySearchKeys,true);document.removeEventListener('keydown',communityVersionKeys,true);observer?.disconnect();paneObserver?.disconnect();if(frame)view.cancelAnimationFrame(frame);document.removeEventListener('input',capture,true);document.removeEventListener('input',bubble);document.removeEventListener('click',tabClick);document.removeEventListener('click',rememberReturn,true);for(const label of controls.values())label.remove();controls.clear();}};
+  return {apply,dispose(){tutorialCleanup?.();document.removeEventListener('keydown',communitySearchKeys,true);document.removeEventListener('keydown',communityVersionKeys,true);document.removeEventListener(preferenceEvent,refreshPreference);view.removeEventListener('storage',onStorage);observer?.disconnect();paneObserver?.disconnect();if(frame)view.cancelAnimationFrame(frame);document.removeEventListener('input',capture,true);document.removeEventListener('input',bubble);document.removeEventListener('click',tabClick);document.removeEventListener('click',rememberReturn,true);for(const label of controls.values())label.remove();controls.clear();}};
 }
