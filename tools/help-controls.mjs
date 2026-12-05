@@ -96,7 +96,10 @@ export function createHelpControlGroups({bindings,getBindings,ghostShortcut='G',
     ]},
     {id:'tracks',title:'Track browsing',note:'In track selection or Extra Tracks.',rows:[
       row('track-tabs','Switch track tab',[['Left'],['Right']],'Cycle Official, Community and Custom.'),
-      row('track-tab-direct','Official / Community / Custom',[['Shift','1'],['Shift','2'],['Shift','3']],'Shift + 1 = Official; Shift + 2 = Community; Shift + 3 = Custom. Use the top-row number keys.'),
+      row('track-tab-direct','Jump to a track tab',[['Shift','1'],['Shift','2'],['Shift','3']],'Official / Community / Custom outside Community search shortcuts. In Community, ! (often Shift + 1) picks a random loaded track.'),
+      row('community-versions','Switch Community version',[['Shift','Left'],['Shift','Right']],'Outside the search field.'),
+      row('community-search','Clear Community search',[['X'],['Esc']],'X works outside the search field. Escape clears an active search when no dialog is open.'),
+      row('community-slot','Open Community results',[['1-9'],['?'],['!']],'Numbers open visible tracks; ? picks from this list and ! picks from all loaded tracks.'),
       row('summer-track','Open Summer track',[['1-9'],['0']],'Official tracks only. 0 opens Summer 10, when present.'),
       row('season-track','Choose a season track',[['S'],['W'],['D']],'Official tracks only. Summer / Winter / Desert, then 1-9 or 0 within 1.5 seconds.'),
       row('extra-rate','Rate an Extra Track',[['1-9'],['0']],'Open its review menu. 0 = 10. Focus Difficulty to rate difficulty.'),
@@ -110,7 +113,8 @@ export function createHelpControlGroups({bindings,getBindings,ghostShortcut='G',
       row('ghost-clear','Clear selections',[['C']]),
       row('ghost-leading','Leaders + your ghost',[['='],['Backspace']],'Select leading racers and your ghost when visible. = can fill the tenth slot.'),
       row('ghost-ahead','Racer ahead',[['-']],'Toggle the visible racer immediately above you.'),
-      row('ghost-play','Play track',[['Enter'],['Space']],'Space plays when a racer is focused. Enter toggles the focused racer; other buttons keep their own action.')
+      row('ghost-play','Play track',[['Enter'],['Space']],'Space plays when a racer is focused. Enter toggles the focused racer; other buttons keep their own action.'),
+      row('ghost-rival','Race Rival',[['R']],'When Race Rival is available on a normal track and no ghosts are selected.')
     ]},
     {id:'events',title:'Event ghosts',note:'Available Event replays only. Shared navigation is in Rankings & pages.',rows:[
       row('event-ghost-row','Toggle Event ghost',[['1-9'],['0']],'Without Shift: select a visible Event racer. 0 = row 10. Clicking works too.'),

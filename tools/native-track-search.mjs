@@ -7,6 +7,10 @@ export function enhanceNativeTrackSearch({document,metadata=[]}={}){
   const byName=new Map(metadata.map(row=>[normalizeSearchText(row.name),row]));
   const images=metadata.filter(row=>typeof row.thumbnail==='string');
   const selector='.track-selection-ui .search-bar-container input';
+  const preference='polytrack-keep-community-search-v1';
+  const controls=new Map(),watchedMenus=new WeakSet();
+  let returnState=null,keepReturn=true;
+  try{keepReturn=document.defaultView.localStorage.getItem(preference)!=='off';}catch{}
   const labelled=new WeakSet(),nativeMatches=new WeakMap(),watchedPanes=new WeakSet();let tutorialCleanup=null,previousPane=null,previousTab=null,frame=0,paneObserver=null;
   const describe=tile=>{
     const name=tile.querySelector('.track-title p')?.textContent||tile.querySelector('.track-title')?.textContent||'';
@@ -27,13 +31,16 @@ export function enhanceNativeTrackSearch({document,metadata=[]}={}){
     for(const pane of document.querySelectorAll('.track-selection-ui .tracks-container'))if(paneObserver&&!watchedPanes.has(pane)){
       paneObserver.observe(pane,{attributes:true,attributeFilter:['class']});watchedPanes.add(pane);
     }
+    for(const menu of document.querySelectorAll('.track-selection-ui,.track-info-ui'))if(paneObserver&&!watchedMenus.has(menu)){
+      paneObserver.observe(menu,{attributes:true,attributeFilter:['class','hidden','style']});watchedMenus.add(menu);
+    }
     for(const nav of document.querySelectorAll('.track-selection-ui .community-track-versions')){
       nav.setAttribute('aria-keyshortcuts','Shift+ArrowLeft Shift+ArrowRight');
       nav.title='Shift+Left or Shift+Right to change community versions';
     }
     for(const input of document.querySelectorAll(selector)){
       input.setAttribute('aria-label','Search tracks or authors');
-      input.title='Plain letters also match decorative fonts and accented names. Community: Enter opens an exact match; outside the search box use 1-9, ? for this list, or ! for any loaded track.';
+      input.title='Community: Enter opens an exact match. X outside the field or Escape clears this search. 1-9 open visible tracks; ? picks from this list; ! picks from all loaded tracks.';
     }
   };
   const capture=event=>{
@@ -66,10 +73,68 @@ export function enhanceNativeTrackSearch({document,metadata=[]}={}){
     const button=event.target.closest?.('.track-selection-ui .image-button-container>button');
     if(button){const input=button.closest('.track-selection-ui').querySelector('.search-bar-container input');if(input)apply(input);}
   };
-  const blocked=()=>[...document.querySelectorAll('#overallLeaderboardPanel, .sq-events-overlay, .sq-extra-overlay, .track-info-ui')]
+  const visible=node=>Boolean(node?.getClientRects().length&&!node.closest('[hidden],[inert],.hidden'));
+  const blocked=()=>[...document.querySelectorAll('#overallLeaderboardPanel, .sq-events-overlay, .sq-extra-overlay, .track-info-ui, dialog[open], [role="dialog"]')]
     .some(node=>node.getClientRects().length&&!node.closest('[hidden],[inert],.hidden'));
   const activeCommunity=()=>[...document.querySelectorAll('.track-selection-ui .tracks-container.open')]
     .find(pane=>pane.querySelector('.community-track-versions')&&pane.getClientRects().length&&!pane.closest('[hidden],[inert],.hidden'));
+  const readVersion=pane=>pane?.querySelector('.community-track-versions .selected')?.textContent.trim()||'';
+  const scrollHosts=pane=>[pane,pane.querySelector('.wrapper')].filter(Boolean);
+  const typeQuery=(input,value)=>{
+    input.value=value;
+    input.dispatchEvent(new document.defaultView.Event('input',{bubbles:true}));
+  };
+  const rememberReturn=event=>{
+    if(!keepReturn||event.defaultPrevented||blocked())return;
+    const button=event.target.closest?.('.track-selection-ui .track > button:not(:disabled)');
+    const pane=activeCommunity();
+    if(!button||!pane?.contains(button))return;
+    const menu=pane.closest('.track-selection-ui');
+    const tabs=[...menu.querySelectorAll('.image-button-container:not(.community-track-versions)>button')];
+    returnState={menu,tab:tabs.findIndex(button=>button.classList.contains('selected')),
+      query:menu.querySelector('.search-bar-container input')?.value||'',version:readVersion(pane),
+      scroll:scrollHosts(pane).map(node=>node.scrollTop),departed:false};
+  };
+  function restoreReturn(){
+    if(!returnState)return;
+    const state=returnState;
+    const menu=[...document.querySelectorAll('.track-selection-ui')].find(visible);
+    if(!menu||blocked()){state.departed=true;return;}
+    if(!state.departed)return;
+    returnState=null;
+    let pane=activeCommunity();
+    if(!pane&&state.tab>=0){
+      const tabs=menu.querySelectorAll('.image-button-container:not(.community-track-versions)>button');
+      tabs[state.tab]?.click();
+      pane=activeCommunity();
+    }
+    if(!pane)return;
+    const button=[...pane.querySelectorAll('.community-track-versions button:not(:disabled)')]
+      .find(button=>visible(button)&&button.textContent.trim()===state.version);
+    if(button&&!button.classList.contains('selected'))button.click();
+    const input=menu.querySelector('.search-bar-container input');
+    if(input&&input.value!==state.query)typeQuery(input,state.query);
+    view.requestAnimationFrame(()=>{
+      const current=activeCommunity();
+      if(current&&current.closest('.track-selection-ui')===menu&&!blocked()){
+        scrollHosts(current).forEach((node,i)=>{node.scrollTop=state.scroll[i]||0;});
+      }
+    });
+  }
+  function syncReturnSetting(){
+    for(const [pane,label] of controls)if(!pane.isConnected){label.remove();controls.delete(pane);}
+    const pane=activeCommunity(),nav=pane?.querySelector('.community-track-versions');
+    if(!nav||controls.has(pane))return;
+    const label=document.createElement('label'),toggle=document.createElement('input');
+    label.className='sq-community-remember-search';toggle.type='checkbox';toggle.checked=keepReturn;
+    toggle.addEventListener('change',()=>{
+      keepReturn=toggle.checked;
+      if(!keepReturn)returnState=null;
+      try{view.localStorage.setItem(preference,keepReturn?'on':'off');}catch{}
+    });
+    label.append(toggle,' Remember search when returning');
+    nav.after(label);controls.set(pane,label);
+  }
   const trackButtons=(root,visible)=>[...root.querySelectorAll('.track')]
     .filter(tile=>!tile.closest('[hidden],[inert],.sq-kodub-weekly')&&(!visible||tile.getClientRects().length))
     .map(tile=>tile.querySelector(':scope > button:not(:disabled)'))
@@ -99,13 +164,20 @@ export function enhanceNativeTrackSearch({document,metadata=[]}={}){
     const target=event.target;
     const inSearch=target?.matches?.(selector);
     if(!inSearch&&(target?.closest?.('input,textarea,select,[role="textbox"],[role="combobox"]')||target?.isContentEditable))return;
+    if(blocked())return;
+    const pane=activeCommunity(),input=pane?.closest('.track-selection-ui')?.querySelector('.search-bar-container input');
+    if(!input?.getClientRects().length||input.disabled||(inSearch&&target!==input))return;
+    if(inSearch&&['Backspace','Delete'].includes(event.key)){event.stopPropagation();return;}
+    const owned=target?.closest?.('[aria-keyshortcuts]')?.getAttribute('aria-keyshortcuts')?.toLowerCase().split(/\s+/).includes(event.key.toLowerCase());
+    const clear=!owned&&!event.shiftKey&&(event.key==='Escape'||(!inSearch&&event.key.toLowerCase()==='x'));
+    if(clear&&input.value){
+      event.preventDefault();event.stopPropagation();typeQuery(input,'');return;
+    }
+    if(!inSearch&&!owned&&event.key.toLowerCase()==='x')return;
     const enter=event.key==='Enter'&&!event.shiftKey;
     const slot=!event.shiftKey&&/^[1-9]$/.test(event.key)?Number(event.key)-1:null;
     const randomHere=event.key==='?',randomAll=event.key==='!';
     if(inSearch?!enter:slot===null&&!randomHere&&!randomAll&&!/^\p{L}$/u.test(event.key)&&event.key!=='/')return;
-    if(blocked())return;
-    const pane=activeCommunity(),input=pane?.closest('.track-selection-ui')?.querySelector('.search-bar-container input');
-    if(!input?.getClientRects().length||input.disabled||(inSearch&&target!==input))return;
     if(!inSearch&&(slot!==null||randomHere||randomAll)){
       const choices=trackButtons(randomAll?pane.closest('.track-selection-ui'):pane,!randomAll);
       const button=slot!==null?choices[slot]:choices[Math.floor(Math.random()*choices.length)];
@@ -134,8 +206,7 @@ export function enhanceNativeTrackSearch({document,metadata=[]}={}){
     event.preventDefault();event.stopPropagation();
     input.focus({preventScroll:true});
     if(event.key==='/'){input.select();return;}
-    input.value=event.key;
-    input.dispatchEvent(new document.defaultView.Event('input',{bubbles:true}));
+    typeQuery(input,event.key);
   };
   const communityVersionKeys=event=>{
     if(event.defaultPrevented||event.repeat||!event.shiftKey||event.altKey||event.ctrlKey||event.metaKey||
@@ -157,16 +228,17 @@ export function enhanceNativeTrackSearch({document,metadata=[]}={}){
   const view=document.defaultView;
   const refresh=()=>{
     if(frame)return;
-    frame=view.requestAnimationFrame(()=>{frame=0;decorate();for(const input of document.querySelectorAll(selector))apply(input);});
+    frame=view.requestAnimationFrame(()=>{frame=0;decorate();restoreReturn();syncReturnSetting();for(const input of document.querySelectorAll(selector))apply(input);});
   };
   paneObserver=view?.MutationObserver?new view.MutationObserver(refresh):null;
   const observer=view?.MutationObserver?new view.MutationObserver(records=>{
-    if(!records.some(record=>[...record.addedNodes].some(node=>node.nodeType===1&&(node.matches?.('.track-selection-ui,.track')||node.querySelector?.('.track-selection-ui,.track')))))return;
+    if(!records.some(record=>[...record.addedNodes,...record.removedNodes].some(node=>node.nodeType===1&&(node.matches?.('.track-selection-ui,.track,.track-info-ui')||node.querySelector?.('.track-selection-ui,.track,.track-info-ui')))))return;
     refresh();
   }):null;
   observer?.observe(document.body,{childList:true,subtree:true});
-  decorate();document.addEventListener('input',capture,true);document.addEventListener('input',bubble);document.addEventListener('click',tabClick);
+  decorate();syncReturnSetting();document.addEventListener('input',capture,true);document.addEventListener('input',bubble);document.addEventListener('click',tabClick);
+  document.addEventListener('click',rememberReturn,true);
   document.addEventListener('keydown',communitySearchKeys,true);
   document.addEventListener('keydown',communityVersionKeys,true);
-  return {apply,dispose(){tutorialCleanup?.();document.removeEventListener('keydown',communitySearchKeys,true);document.removeEventListener('keydown',communityVersionKeys,true);observer?.disconnect();paneObserver?.disconnect();if(frame)view.cancelAnimationFrame(frame);document.removeEventListener('input',capture,true);document.removeEventListener('input',bubble);document.removeEventListener('click',tabClick);}};
+  return {apply,dispose(){tutorialCleanup?.();document.removeEventListener('keydown',communitySearchKeys,true);document.removeEventListener('keydown',communityVersionKeys,true);observer?.disconnect();paneObserver?.disconnect();if(frame)view.cancelAnimationFrame(frame);document.removeEventListener('input',capture,true);document.removeEventListener('input',bubble);document.removeEventListener('click',tabClick);document.removeEventListener('click',rememberReturn,true);for(const label of controls.values())label.remove();controls.clear();}};
 }

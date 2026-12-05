@@ -1,12 +1,13 @@
 const releaseInfo = {
-  "number": 535,
+  "number": 536,
   "version": "0.6.3",
-  "revision": 443,
+  "revision": 444,
   "notes": [
-    "Opening the track picker and Extra Tracks leaderboards can be faster. Personal best badges and replay links still use the same results."
+    "Community search remembers where you left off, and site links return when you close Ranked.",
+    "Event cards and Workshop crown requirements are clearer."
   ],
-  "preparedAt": "2026-12-02T20:29:53.000Z",
-  "committedAt": "2026-12-02T20:29:53.000Z"
+  "preparedAt": "2026-12-05T01:13:08.000Z",
+  "committedAt": "2026-12-05T01:16:08.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
