@@ -1709,3 +1709,22 @@ body.sq-event-active .sq-event-personal,body.sq-event-active .sq-event-personal>
   object-fit: contain;
 }
 .sq-featured-events .sq-kodub-rollover-card > span { display: grid; gap: .4rem; min-width: 0; }
+
+.sq-community-remember-search {
+ display: flex; align-items: center; gap: .55em; padding: .2em .5em;
+ min-height: calc(44px / var(--ui-scale-factor, 1)); color: #e3eeff; cursor: pointer;
+}
+.sq-community-remember-search input { inline-size: 1.15em; block-size: 1.15em; accent-color: #83e6ff; }
+#ui .track-selection-ui .community-track-versions > .button:not([hidden]) {
+ min-height: calc(44px / var(--ui-scale-factor, 1)) !important;
+ min-inline-size: 0; touch-action: manipulation;
+}
+#ui .track-selection-ui .community-track-versions > .button.selected {
+ background-color: #245483 !important; box-shadow: inset 0 -3px #83e6ff;
+}
+#ui .track-selection-ui .community-track-versions > .button:focus-visible,
+.sq-community-remember-search input:focus-visible { outline: 3px solid #b9f3ff; outline-offset: -3px; }
+#ui .track-selection-ui .sq-featured-events .sq-event-track-buttons > .sq-event-card:not([hidden]):nth-child(odd of .sq-event-card:not([hidden])):nth-last-child(1 of .sq-event-card:not([hidden])) {
+ grid-column: 1 / -1 !important;
+}
+#ui .track-selection-ui .sq-featured-events :is(.cover, .thumbnail, .sq-event-thumb img) { object-fit: contain !important; }

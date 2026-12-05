@@ -1,14 +1,24 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 535,
+    "number": 536,
     "version": "0.6.3",
-    "revision": 443,
+    "revision": 444,
     "notes": [
-      "Opening the track picker and Extra Tracks leaderboards can be faster. Personal best badges and replay links still use the same results."
+      "Community search remembers where you left off, and site links return when you close Ranked.",
+      "Event cards and Workshop crown requirements are clearer."
     ]
   },
   "entries": [
+    {
+      "number": 535,
+      "title": "Faster Track Picker and Extra Tracks",
+      "commit": "a66523a968f037bfc15d212324759d9533a38410",
+      "committedAt": "2026-12-02T20:29:53.000Z",
+      "notes": [
+        "Opening the track picker and Extra Tracks leaderboards can be faster. Personal best badges and replay links still use the same results."
+      ]
+    },
     {
       "number": 534,
       "title": "Faster First Track Leaderboard Loads",
@@ -174,16 +184,6 @@
       "committedAt": "2026-11-29T21:45:18.000Z",
       "notes": [
         "Published 1975 reviewed normal replay verifications. Overall ranks and event scoring are unchanged."
-      ]
-    },
-    {
-      "number": 511,
-      "title": "Ranked Snapshot and Replay Verification",
-      "commit": "49a8f77233ac02b8ac86d54899fd4f71e59b8ce6",
-      "committedAt": "2026-11-29T11:06:47.000Z",
-      "notes": [
-        "Refreshed normal-track results and recalculated Overall RP from the captured source.",
-        "Added 40 reviewed replay verifications. Timed event standings were carried forward unchanged."
       ]
     }
   ],
