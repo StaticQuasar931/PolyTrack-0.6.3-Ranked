@@ -1,13 +1,13 @@
 const releaseInfo = {
-  "number": 537,
+  "number": 539,
   "version": "0.6.3",
-  "revision": 445,
+  "revision": 446,
   "notes": [
-    "Settings now separates Ranked and Display options. The Community search preference is available in Ranked Settings and below the Community track list.",
-    "Switch Community versions with Shift + Left Arrow or Right Arrow, or Shift + A or D."
+    "Ranked snapshot 100 adds 1,709 verified results and updates 392 faster personal bests across 49 tracks.",
+    "Overall rankings, event standings, profiles, and Workshop data carry forward unchanged."
   ],
-  "preparedAt": "2026-12-05T01:48:20.000Z",
-  "committedAt": "2026-12-05T01:49:17.000Z"
+  "preparedAt": "2026-12-06T08:59:21.000Z",
+  "committedAt": "2026-12-06T08:59:21.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
