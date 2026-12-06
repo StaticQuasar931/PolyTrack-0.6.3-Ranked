@@ -28,7 +28,8 @@ export async function buildEventStandingsPreview(root=ROOT){
   demand(/^public-snapshots[1-9][0-9]*$/.test(directory||''),'Invalid directory');
   const indexBytes=await fs.readFile(path.join(root,directory,'index.json'));
   demand(indexBytes.length<=64*1024*1024,'Index oversized');
-  const index=JSON.parse(indexBytes);
+  const {expandFullSnapshotIndex}=await import('./private-snapshot-index.mjs');
+  const index=expandFullSnapshotIndex(JSON.parse(indexBytes));
   demand(index.schemaVersion===1&&index.generation===Number(directory.slice(16))&&index.encoding==='gzip-xor-a7-v1'&&index.files&&typeof index.files==='object'&&!Array.isArray(index.files),'Invalid index');
   const boards=[],skipped=[];
   for(const [logical,descriptor]of Object.entries(index.files||{}).sort(([a],[b])=>a.localeCompare(b))){

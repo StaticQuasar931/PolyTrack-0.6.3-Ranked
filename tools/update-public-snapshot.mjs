@@ -1,4 +1,4 @@
-import {readPrivateSnapshotIndex} from './private-snapshot-index.mjs';
+import {readPrivateSnapshotIndex,expandFullSnapshotIndex} from './private-snapshot-index.mjs';
 import {loadTrustedPublishedEventTotalsBaseline} from './published-event-totals-baseline.mjs';
 import {rememberPublishedHydration} from './retained-native-board-cache.mjs';
 import { createHash } from 'node:crypto';
@@ -207,7 +207,7 @@ export async function readValidatedSnapshot(root, {expectedDirectory = null, exp
   if (expectedDirectory !== null && pointer.currentdir !== expectedDirectory ||
       expectedIndexSha256 !== null && sha256(indexBytes) !== expectedIndexSha256)
     throw new Error('Snapshot changed before read-only hydration');
-  const index = JSON.parse(indexBytes.toString('utf8'));
+  const index = expandFullSnapshotIndex(JSON.parse(indexBytes.toString('utf8')));
   const pointerGeneration = Number(pointer.currentdir.replace('public-snapshots', ''));
   if (index.schemaVersion !== 1 || index.encoding !== 'gzip-xor-a7-v1' || index.generation !== pointerGeneration ||
       !index.files || typeof index.files !== 'object' || Array.isArray(index.files)) {
@@ -491,7 +491,18 @@ export async function reportCaptureOutcome(result, {env = process.env, log = con
   return result;
 }
 
-export async function updatePublicSnapshot({ root = moduleRoot, offline = false, fullPublic = false, refreshReplays = false, replayDocumentLimit = null,
+export function updatePublicSnapshot(options){
+  return runSnapshot(options);
+}
+
+// No generation publication, pointer mutation or workflow output on this path.
+export function stagePublicSnapshot(options,stage){
+  if(!stage||typeof stage.captureWorkshop!=='function'||typeof stage.verifyWorkshop!=='function'||typeof stage.checkCoverage!=='function')
+    throw Error('Capture-only requires current Workshop capture and strict coverage checks');
+  return runSnapshot({...options,env:{}},stage);
+}
+
+async function runSnapshot({ root = moduleRoot, offline = false, fullPublic = false, refreshReplays = false, replayDocumentLimit = null,
   capture = runPublicSnapshotBackup, captureTotals = capture === runPublicSnapshotBackup ? capturePublicEventTotals : null,
   captureOverall = capture === runPublicSnapshotBackup ? captureOverallProjection : null, overallCaptureOptions = {},
   calculateOverall = capture === runPublicSnapshotBackup ? rebuildSnapshotOverall : null,
@@ -501,7 +512,7 @@ export async function updatePublicSnapshot({ root = moduleRoot, offline = false,
   resolveSourceCommit = root => execFileSync('git',['rev-parse','--verify','HEAD'],
     {cwd:root,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim(),
   prepareNativeCapture = async options => (await import('./native-snapshot-phase.mjs')).prepareNativeSnapshotCapture(options),
-  nativePhase = async options => (await import('./native-snapshot-phase.mjs')).runNativeSnapshotPhase(options) } = {}) {
+  nativePhase = async options => (await import('./native-snapshot-phase.mjs')).runNativeSnapshotPhase(options) } = {}, stage=null) {
   if(captureCheckpoint!==null && typeof captureCheckpoint!=='function')throw Error('Invalid capture checkpoint capability');
   if (replayDocumentLimit !== null && (!Number.isInteger(replayDocumentLimit) || replayDocumentLimit < 1 || replayDocumentLimit > 2000 ||
       refreshReplays !== true || fullPublic !== false || offline !== false)) {
@@ -509,6 +520,9 @@ export async function updatePublicSnapshot({ root = moduleRoot, offline = false,
   }
   const absoluteRoot = path.resolve(root);
   const authority = await readRepositoryVerificationAuthority(absoluteRoot, authorityOverride ?? env.VERIFICATION_AUTHORITY);
+  if(stage&&(offline||authority!=='snapshot-native'||captureCheckpoint===null||
+    await fs.lstat(path.join(absoluteRoot,'.git')).then(()=>true,error=>{if(error.code==='ENOENT')return false;throw error;})))
+    throw Error('Capture-only requires native acquisition, durable checkpointing and an isolated root without Git');
   if(typeof reapplyStoredProofs!=='boolean'||reapplyStoredProofs&&(!offline||authority!=='firestore'))throw Error('Stored proof reapplication requires offline stored-proof mode');
   const stagingDirectory = path.join(absoluteRoot, 'local-reports', 'snapshot-staging');
   const historyDirectory = path.join(absoluteRoot, 'local-reports', 'snapshot-history');
@@ -554,7 +568,7 @@ export async function updatePublicSnapshot({ root = moduleRoot, offline = false,
   if(proofPhase&&!publishedEventTotalsBaseline){
     const current=await readJsonIfPresent(path.join(absoluteRoot,'snapshot-current.json'));
     if(current&&/^public-snapshots[1-9][0-9]*$/.test(current.currentdir||'')){
-      const indexBytes=await readPrivateSnapshotIndex(path.join(absoluteRoot,current.currentdir,'index.json')),index=JSON.parse(indexBytes);
+      const indexBytes=await readPrivateSnapshotIndex(path.join(absoluteRoot,current.currentdir,'index.json')),index=expandFullSnapshotIndex(JSON.parse(indexBytes));
       if(index.files?.['event-totals.json'])publishedEventTotalsBaseline=await loadTrustedPublishedEventTotalsBaseline({root:absoluteRoot,expectedGeneration:Number(current.currentdir.slice(16)),expectedIndexSha256:sha256(indexBytes)});
     }
   }
@@ -620,7 +634,11 @@ export async function updatePublicSnapshot({ root = moduleRoot, offline = false,
   }
   // Only scheduled/explicit GitHub capture reads changed Workshop saves. Offline
   // publication and local full captures retain the last captured Workshop directory.
-  if(!offline&&capture===runPublicSnapshotBackup&&env.FIREBASE_VERIFIER_SERVICE_ACCOUNT){
+  let equipped=null;
+  if(stage){
+    equipped=await stage.captureWorkshop(stagingDirectory);
+    await stage.verifyWorkshop(stagingDirectory,equipped);
+  }else if(!offline&&capture===runPublicSnapshotBackup&&env.FIREBASE_VERIFIER_SERVICE_ACCOUNT){
     try{
       const workshop=await captureWorkshopStyles(stagingDirectory,createSnapshotExportFetch({...exportAuth,serviceAccount:env.FIREBASE_VERIFIER_SERVICE_ACCOUNT,fetchImpl:exportFetch}));
       log(JSON.stringify({workshopCapture:workshop}));
@@ -658,6 +676,28 @@ export async function updatePublicSnapshot({ root = moduleRoot, offline = false,
   }
 
   if(canonicalRetention)log(JSON.stringify({canonicalRetention:canonicalRetention.report(),sharedReplayDocumentLimit:replayReadLimit}));
+  if(stage){
+    await stage.checkCoverage(stagingDirectory);
+    await stage.verifyWorkshop(stagingDirectory,equipped);
+    await captureCheckpoint({directory:stagingDirectory,sourceCommit});
+    const {verifyNativeSnapshotPhase}=await import('./native-snapshot-phase.mjs');
+    const pending=await verifyNativeSnapshotPhase({...nativePhaseOptions,root:absoluteRoot,publicationRoot:absoluteRoot,
+      directory:stagingDirectory,sourceCommit,targetScope:'all',targetTrackIds:undefined,
+      reuseOnly:false,captureContext:nativeCapture,publishedEventTotalsBaseline});
+    try{
+      if(!pending.receipt.verificationComplete||!pending.receipt.sourceCoverage?.complete)throw Error('Capture-only proof coverage incomplete');
+      const destination=path.join(absoluteRoot,'local-reports','verified-capture-only');
+      const compilation=await pending.freezePrivate(destination);
+      const candidate=path.join(destination,'candidate');
+      if(!compilation.complete||compilation.backendReads!==0||compilation.backendWrites!==0)
+        throw Error('Capture-only compilation did not establish complete offline coverage');
+      await stage.checkCoverage(candidate);
+      await assertSnapshotReplayCompleteness(candidate);
+      await stage.verifyWorkshop(candidate,equipped,{derived:true});
+      return {deferred:false,published:false,candidate,ledger:path.join(destination,'ledger'),
+        nativeVerification:pending.receipt,workshop:equipped};
+    }finally{await pending.dispose();}
+  }
   let nativeVerification = null;
   if (reusePackagedOverlay) {
     nativeVerification = {authority,reuseOnly:true,reusedOverlay:true,

@@ -19,7 +19,8 @@ export async function readOverall(read, directory) {
   demand(directoryValid(directory), 'Invalid snapshot directory');
   const indexBytes = await read(directory + '/index.json');
   demand(indexBytes.length <= LIMIT, 'Oversized index');
-  const index = JSON.parse(indexBytes);
+  const {expandFullSnapshotIndex}=await import('./private-snapshot-index.mjs');
+  const index = expandFullSnapshotIndex(JSON.parse(indexBytes));
   demand(index.schemaVersion === 1 && index.encoding === 'gzip-xor-a7-v1' &&
     index.generation === Number(directory.slice(16)) && index.files, 'Invalid snapshot index');
   const payload = async logical => {

@@ -3,8 +3,13 @@ import assert from 'node:assert/strict';
 import {createPublicSnapshotReader} from './public-snapshot-client.mjs';
 import {encodeSnapshot,decodeSnapshot} from './snapshot-package.mjs';
 import {createHash} from 'node:crypto';
+import {encodeRacerDirectory} from './racer-directory-codec.mjs';
+import {encodeWorkshopStyle} from './public-workshop-style.mjs';
 import {buildOverallSnapshotPaging,buildTrackSnapshotPaging,buildBoardPageManifest} from './track-snapshot-paging.mjs';
 import fs from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+import path from 'node:path';
+import {expandFullSnapshotIndex} from './private-snapshot-index.mjs';
 
 test('Overall first-page slices do not wait for the capture catalog; full boards still confirm it',async()=>{
   const board={algorithmVersion:'participation-v8-s1',schemaVersion:6,updatedAt:100,revision:1,sourceRevision:1,
@@ -119,9 +124,11 @@ test('two logical paths sharing one immutable payload share fetch and decode wit
 });
 
 test('actual current generation: 20-row cold windows avoid the global manifest and full monolith, full reads stay complete',async t=>{
-  const pointer=JSON.parse(await fs.readFile(new URL('../snapshot-current.json',import.meta.url),'utf8'));
+  const packageRoot=process.env.POLYTRACK_SNAPSHOT_TEST_ROOT
+    ? pathToFileURL(path.resolve(process.env.POLYTRACK_SNAPSHOT_TEST_ROOT)+path.sep) : new URL('../',import.meta.url);
+  const pointer=JSON.parse(await fs.readFile(new URL('snapshot-current.json',packageRoot),'utf8'));
   assert.match(pointer.currentdir,/^public-snapshots[1-9]\d*$/);
-  const directory=new URL('../'+pointer.currentdir+'/',import.meta.url),index=JSON.parse(await fs.readFile(new URL('index.json',directory),'utf8'));
+  const directory=new URL(pointer.currentdir+'/',packageRoot),index=expandFullSnapshotIndex(JSON.parse(await fs.readFile(new URL('index.json',directory),'utf8')));
   assert.equal(index.generation,Number(pointer.currentdir.slice('public-snapshots'.length)));
   const id='5803f9e963625804e3de3246d043dc7dde847aa32e991f7f7326b0453f1fa038',requests=[];let bytes=0;
   const trackPath=`tracks/${id}.json`,pagePath=`track-pages/${id}/1.json`;
@@ -162,6 +169,25 @@ test('packed public racer directory is cached and rejects private fields',async(
   assert.equal(await invalid.read('racer-directory'),null);
 });
 
+test('equipped public Workshop styles survive both racer directory encodings and the warm cache',async()=>{
+ const id='b'.repeat(64);
+ const style=encodeWorkshopStyle({finish:'neon',accessory:'fin'});
+ assert.ok(style);
+ for(const forceCompact of [false,true]){
+  const directory=await encodeRacerDirectory({schemaVersion:1,updatedAt:10,entries:{[id]:{updatedAt:10,name:'Racer',workshopStyle:style}}},{forceCompact});
+  const f=await packedFixture(directory,'racer-directory.json');
+  assert.equal((await f.read('racer-directory'))?.entries[id].workshopStyle,style);
+  assert.equal((await f.read('racer-directory'))?._dataSource,'cached');
+  assert.equal(f.calls(),2);
+ }
+});
+test('noncanonical equipped styles and private racer fields are still rejected',async()=>{
+ const id='b'.repeat(64), style=encodeWorkshopStyle({finish:'neon'});
+ for(const row of [{workshopStyle:'{"finish":"not-a-finish"}'},{workshopStyle:style,ownerUid:'private'}]){
+  const f=await packedFixture({updatedAt:10,entries:{[id]:{updatedAt:10,...row}}},'racer-directory.json');
+  assert.equal(await f.read('racer-directory'),null);
+ }
+});
 async function packedFixture(value,logical='overall.json',change=()=>{}){
   const bytes=await encodeSnapshot(value),hash=createHash('sha256').update(bytes).digest('hex');
   const record={path:hash+'.bin',sha256:hash,decodedBytes:Buffer.byteLength(JSON.stringify(value))};

@@ -1,4 +1,4 @@
-import {PRIVATE_SNAPSHOT_INDEX_BYTES} from './private-snapshot-index.mjs';
+import {PRIVATE_SNAPSHOT_INDEX_BYTES,expandFullSnapshotIndex} from './private-snapshot-index.mjs';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {readFile, appendFile, mkdtemp, mkdir, writeFile} from 'node:fs/promises';
@@ -49,7 +49,7 @@ export async function releasePlan({root, commit, read = file => readFile(path.jo
   const fullIndexPath = directory + '/index.json';
   const fullIndex = await read(fullIndexPath);
   if (fullIndex.length > PRIVATE_SNAPSHOT_INDEX_BYTES) throw Error('Full snapshot index exceeds supported limit');
-  const pack = JSON.parse(fullIndex);
+  const pack = expandFullSnapshotIndex(JSON.parse(fullIndex));
   const fast = JSON.parse(await read(directory + '/bootstrap-fast.json'));
   if (pack.generation !== Number(directory.slice('public-snapshots'.length))) throw Error('Snapshot generation mismatch');
   if (pack.schemaVersion !== 1 || pack.encoding !== 'gzip-xor-a7-v1' || !pack.files || typeof pack.files !== 'object' || Array.isArray(pack.files)) throw Error('Invalid full snapshot index');

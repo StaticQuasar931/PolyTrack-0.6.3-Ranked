@@ -20,6 +20,16 @@ function isolatedGitEnvironment(inherited,overrides={}){
   }
   return env;
 }
+
+test('release plan accepts a compact full index without changing its pinned bytes',async()=>{
+  const {files,read}=fixture(),name='public-snapshots1/index.json',full=JSON.parse(files.get(name));
+  const compact=JSON.stringify({...full,compactIndexVersion:1,partial:false,
+    files:Object.fromEntries(Object.entries(full.files).map(([key,record])=>[key,[record.sha256,record.decodedBytes]]))});
+  files.set(name,Buffer.from(compact));
+  const plan=await releasePlan({root:'unused',commit:sha,read});
+  assert.equal(plan.files.find(file=>file.path===name).sha256,hash(compact));
+  assert.equal(plan.compactIndex,undefined);
+});
 function fixture(){
   const payload=Buffer.from('rankings fixture'),id=hash(payload);
   const files=new Map(Object.entries({

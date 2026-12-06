@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {writeSnapshotPayloads} from './snapshot-payload-writer.mjs';
+import {writeSnapshotPayloads,SNAPSHOT_PAYLOAD_ENTRY_LIMIT} from './snapshot-payload-writer.mjs';
 import {encodeSnapshot} from './snapshot-package.mjs';
 
 async function fixture(t){
@@ -36,6 +36,15 @@ test('worker and encoded-size bounds fail closed',async t=>{
   const directory=await fixture(t),options={entries,directory,encode:async bytes=>bytes,maxEncodedBytes:1024};
   for(const concurrency of [0,9,NaN])await assert.rejects(writeSnapshotPayloads({...options,concurrency}),/Invalid/);
   await assert.rejects(writeSnapshotPayloads({...options,maxEncodedBytes:1}),/exceeds/);
+});
+test('over-limit inventory is rejected before encoding or writing payloads',async t=>{
+  const directory=await fixture(t);
+  let encoded=0;
+  const inventory=new Array(SNAPSHOT_PAYLOAD_ENTRY_LIMIT+1).fill(entries[0]);
+  await assert.rejects(writeSnapshotPayloads({entries:inventory,directory,maxEncodedBytes:1024,
+    encode:async bytes=>{encoded++;return bytes;}}),/100001 entries \(limit 100000\)/);
+  assert.equal(encoded,0);
+  assert.deepEqual(await fs.readdir(directory),[]);
 });
 test('multiple worker failures retain input-order error precedence',async t=>{
   const directory=await fixture(t);let next=0;

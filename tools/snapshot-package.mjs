@@ -1,6 +1,6 @@
-import {PRIVATE_SNAPSHOT_INDEX_BYTES, readPrivateSnapshotIndex} from './private-snapshot-index.mjs';
+import {PRIVATE_SNAPSHOT_INDEX_BYTES, readPrivateSnapshotIndex, expandFullSnapshotIndex} from './private-snapshot-index.mjs';
 import {deriveEventRecordings} from './snapshot-event-recordings.mjs';
-import {writeSnapshotPayloads} from './snapshot-payload-writer.mjs';
+import {writeSnapshotPayloads,SNAPSHOT_PAYLOAD_ENTRY_LIMIT} from './snapshot-payload-writer.mjs';
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -221,9 +221,21 @@ async function collectJsonFiles(directory) {
 async function readIndex(directory) {
   try {
     const bytes = await readPrivateSnapshotIndex(path.join(directory, 'index.json'));
-    const index = JSON.parse(bytes.toString('utf8'));
+    const index = expandFullSnapshotIndex(JSON.parse(bytes.toString('utf8')));
   return index?.schemaVersion === 1 && index.files && typeof index.files === 'object' ? index : null;
   } catch { return null; }
+}
+
+export async function inspectSnapshotPayloadInventory(stagingDirectory) {
+  const entries=await collectJsonFiles(path.resolve(stagingDirectory));
+  const counts={};
+  let bytes=0;
+  for(const {logicalPath,bytes:payload} of entries){
+    const kind=logicalPath.split('/')[0];
+    counts[kind]=(counts[kind]??0)+1;
+    bytes+=payload.length;
+  }
+  return {entries:entries.length,limit:SNAPSHOT_PAYLOAD_ENTRY_LIMIT,decodedBytes:bytes,counts};
 }
 
 
@@ -273,7 +285,8 @@ async function matchesPublished(entries, index, directory) {
 
 async function archiveGeneration(sourceDirectory, historyDirectory, generation) {
   const indexBytes = await readPrivateSnapshotIndex(path.join(sourceDirectory, 'index.json'));
-  const index = JSON.parse(indexBytes.toString('utf8'));
+  const storedIndex = JSON.parse(indexBytes.toString('utf8'));
+  const index = expandFullSnapshotIndex(storedIndex);
   const files = {};
   const entries = Object.entries(index.files);
   // Bound file handles but overlap disk I/O. Apply each batch in index order for stable archive bytes.
@@ -291,7 +304,7 @@ async function archiveGeneration(sourceDirectory, historyDirectory, generation) 
   let bootstrapIndex;
   try { bootstrapIndex = JSON.parse(await fs.readFile(path.join(sourceDirectory, 'bootstrap-index.json'), 'utf8')); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
-  const archive = await gzipAsync(Buffer.from(JSON.stringify({ schemaVersion: 1, generation, index, files, bootstrapIndex }), 'utf8'), { level: 9, mtime: 0 });
+  const archive = await gzipAsync(Buffer.from(JSON.stringify({ schemaVersion: 1, generation, index:storedIndex, files, bootstrapIndex }), 'utf8'), { level: 9, mtime: 0 });
   await fs.mkdir(historyDirectory, { recursive: true });
   const target = path.join(historyDirectory, `generation-${generation}.snapshot.gz`);
   const temporary = `${target}.${process.pid}.tmp`;
@@ -303,19 +316,20 @@ async function archiveGeneration(sourceDirectory, historyDirectory, generation) 
 export async function restoreSnapshotArchive(archivePath, destinationDirectory) {
   const contents = JSON.parse((await gunzipAsync(await fs.readFile(archivePath))).toString('utf8'));
   if (contents.schemaVersion !== 1 || !contents.index?.files || typeof contents.index.files !== 'object') throw new Error('Invalid snapshot history archive');
+  const index = expandFullSnapshotIndex(contents.index);
   await fs.mkdir(destinationDirectory, { recursive: true });
   await fs.writeFile(path.join(destinationDirectory, 'index.json'), JSON.stringify(contents.index)+'\n');
-  if (contents.bootstrapIndex && contents.index.lookupShardsVersion === 1) await fs.writeFile(path.join(destinationDirectory, 'bootstrap-fast.json'), JSON.stringify(buildSnapshotFastIndex(contents.index)) + '\n', { flag: 'wx' });
+  if (contents.bootstrapIndex && index.lookupShardsVersion === 1) await fs.writeFile(path.join(destinationDirectory, 'bootstrap-fast.json'), JSON.stringify(buildSnapshotFastIndex(index)) + '\n', { flag: 'wx' });
   if (contents.bootstrapIndex) await fs.writeFile(path.join(destinationDirectory, 'bootstrap-index.json'), `${JSON.stringify(contents.bootstrapIndex)}\n`, { flag: 'wx' });
-  for (const item of Object.values(contents.index.files)) {
+  for (const item of Object.values(index.files)) {
     const name = path.basename(item.path);
     if (name !== item.path || !Object.hasOwn(contents.files, name)) throw new Error('Invalid payload in snapshot history archive');
     const bytes = Buffer.from(contents.files[name], 'base64');
     if (bytes.byteLength > MAX_FILE_BYTES) throw new RangeError(`${name} exceeds file limit`);
     await fs.writeFile(path.join(destinationDirectory, name), bytes, { flag: 'wx' });
   }
-  if (contents.index.lookupShardsVersion === 1) await writeSnapshotLookupShards(contents.index, destinationDirectory);
-  return contents.index;
+  if (index.lookupShardsVersion === 1) await writeSnapshotLookupShards(index, destinationDirectory);
+  return index;
 }
 
 function sameCandidate(stat, identity) {
@@ -390,10 +404,13 @@ async function renameGeneration(source, destination, identity, expected) {
   }
 }
 
-export async function publishSnapshot({ root, stagingDirectory, historyDirectory = path.join(root, 'local-reports', 'snapshot-history'), now = Date.now }) {
+export async function publishSnapshot({ root, stagingDirectory, historyDirectory = path.join(root, 'local-reports', 'snapshot-history'), now = Date.now, compactFullIndex = false }) {
   if (!root || !stagingDirectory) throw new TypeError('root and stagingDirectory are required');
+  if (typeof compactFullIndex !== 'boolean') throw new TypeError('compactFullIndex must be boolean');
   const absoluteRoot = path.resolve(root);
   const entries = await collectJsonFiles(path.resolve(stagingDirectory));
+  if (entries.length > SNAPSHOT_PAYLOAD_ENTRY_LIMIT)
+    throw new RangeError(`Snapshot payload inventory has ${entries.length} entries (limit ${SNAPSHOT_PAYLOAD_ENTRY_LIMIT})`);
   const contentDigest = sha256(Buffer.from(entries.map(({ logicalPath, bytes }) => `${logicalPath}\0${sha256(bytes)}`).join('\n')));
   const pointerPath = path.join(absoluteRoot, 'snapshot-current.json');
   let current = null;
@@ -419,7 +436,10 @@ export async function publishSnapshot({ root, stagingDirectory, historyDirectory
   const indexHeader = { schemaVersion: 1, generation, publishedAt, encoding: 'gzip-xor-a7-v1', lookupShardsVersion: 1 };
   const sampleHash = '0'.repeat(64);
   const files = Object.fromEntries(entries.map(({logicalPath,bytes})=>[logicalPath,{path:sampleHash+'.bin',sha256:sampleHash,decodedBytes:bytes.length}]));
-  const indexSize = Buffer.byteLength(JSON.stringify({...indexHeader,files})+'\n');
+  const indexText = index => JSON.stringify(compactFullIndex
+    ? {...index,compactIndexVersion:1,partial:false,files:Object.fromEntries(Object.entries(index.files).map(([name,item])=>[name,[item.sha256,item.decodedBytes]]))}
+    : index)+'\n';
+  const indexSize = Buffer.byteLength(indexText({...indexHeader,files}));
   if(indexSize>PRIVATE_SNAPSHOT_INDEX_BYTES)throw new RangeError('index.json exceeds '+PRIVATE_SNAPSHOT_INDEX_BYTES+' bytes');
   const expected = new Map();
   const remember = (name, bytes) => expected.set(name, {bytes: bytes.byteLength, sha256: sha256(bytes)});
@@ -438,7 +458,7 @@ export async function publishSnapshot({ root, stagingDirectory, historyDirectory
     for (const [bucket, shard] of buildSnapshotLookupShards(index)) {
       remember(`lookup-shards/${bucket}.json`, Buffer.from(JSON.stringify(shard) + '\n'));
     }
-    const indexBytes = Buffer.from(`${JSON.stringify(index)}\n`, 'utf8');
+    const indexBytes = Buffer.from(indexText(index), 'utf8');
     if(indexBytes.byteLength!==indexSize)throw new RangeError('Preflight snapshot index size changed');
     await fs.writeFile(path.join(stagingPublish, 'index.json'), indexBytes, { flag: 'wx' });
     remember('index.json', indexBytes);
