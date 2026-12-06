@@ -2,15 +2,32 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 537,
+    "number": 539,
     "version": "0.6.3",
-    "revision": 445,
+    "revision": 446,
     "notes": [
-      "Settings now separates Ranked and Display options. The Community search preference is available in Ranked Settings and below the Community track list.",
-      "Switch Community versions with Shift + Left Arrow or Right Arrow, or Shift + A or D."
+      "Ranked snapshot 100 adds 1,709 verified results and updates 392 faster personal bests across 49 tracks.",
+      "Overall rankings, event standings, profiles, and Workshop data carry forward unchanged."
     ]
   },
   "entries": [
+    {
+      "number": null,
+      "title": "Publish verified PolyTrack Ranked snapshot generation 100",
+      "commit": "84f6a6c217952df62eaaa7984523ede210bdb560",
+      "committedAt": "2026-12-06T08:43:54.000Z",
+      "notes": []
+    },
+    {
+      "number": 537,
+      "title": "Ranked Settings and Community Shortcuts",
+      "commit": "881486b37f793f249434a12a402d5bdf2856a483",
+      "committedAt": "2026-12-05T01:49:17.000Z",
+      "notes": [
+        "Settings now separates Ranked and Display options. The Community search preference is available in Ranked Settings and below the Community track list.",
+        "Switch Community versions with Shift + Left Arrow or Right Arrow, or Shift + A or D."
+      ]
+    },
     {
       "number": 536,
       "title": "Remember Community Track Search",
@@ -168,24 +185,6 @@ const historyData = {
       "committedAt": "2026-12-02T00:23:40.000Z",
       "notes": [
         "Updated the current Weekly and Pickle Virus event information. Standings and points are unchanged."
-      ]
-    },
-    {
-      "number": 517,
-      "title": "Faster Leaderboard First Page",
-      "commit": "63b9e453c4a0d9275842c692b967bc1fc2f9aed1",
-      "committedAt": "2026-12-02T00:17:27.000Z",
-      "notes": [
-        "Reduced processing work when opening the first page of a ranked leaderboard. Standings and scoring are unchanged."
-      ]
-    },
-    {
-      "number": 514,
-      "title": "Ranking Movement Arrows",
-      "commit": "e8053dbb2e4a364a7e7c75482f9cb48df0afbdca",
-      "committedAt": "2026-11-29T23:08:22.000Z",
-      "notes": [
-        "Made ranking movement arrows easier to read on desktop and mobile. Scoring and standings are unchanged."
       ]
     }
   ],
