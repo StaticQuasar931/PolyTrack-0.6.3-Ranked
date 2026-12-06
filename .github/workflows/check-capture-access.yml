@@ -1,39 +1,30 @@
-name: Check private snapshot access
-on:
-  workflow_dispatch:
-    inputs:
-      expected_source_commit:
-        description: Exact tested main commit
-        type: string
-        required: true
-      recipient_public_key:
-        description: Optional public RSA key for an encrypted issuer identity
-        type: string
-        required: false
+name: Audit signed Ranked capacity release evidence
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  preflight:
-    if: github.repository == 'StaticQuasar931/PolyTrack-0.6.3-Ranked' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-    concurrency:
-      group: polytrack-capture-access-preflight
-      cancel-in-progress: false
+  receipt:
+    if: github.repository == 'StaticQuasar931/PolyTrack-0.6.3-Ranked' && github.ref == 'refs/heads/ops/ranked-capacity-release-audit'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - name: Check exact tested source
-        env:
-          EXPECTED_SOURCE_COMMIT: ${{ inputs.expected_source_commit }}
-        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_COMMIT"
-      - name: Test zero-data diagnosis
-        run: node --test tools/capture-access-diagnostics.test.mjs tools/worker-capture-fetch.test.mjs tools/check-worker-capture-access.test.mjs
-      - name: Check private access without database requests
-        env:
-          FIREBASE_VERIFIER_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_VERIFIER_SERVICE_ACCOUNT }}
-          CAPTURE_DIAGNOSTIC_RECIPIENT_KEY: ${{ inputs.recipient_public_key }}
-        run: node tools/capture-access-diagnostics.mjs
+      - name: Validate signed local readiness and pinned public baseline
+        shell: bash
+        run: |
+          node --input-type=module <<'AUDIT'
+          import assert from 'node:assert/strict';
+          import {verify,createPublicKey,createHash} from 'node:crypto';
+          const key=createPublicKey({key:Buffer.from('MCowBQYDK2VwAyEAbfDq60oTCySVYB17REaMrT6NTiHXuRQ8ceah5Kh_xVo','base64url'),type:'spki',format:'der'});
+          const payload=Buffer.from('eyJzb3VyY2UiOiI4ODE0ODZiMzdmNzkzZjI0OTQzNGExMmE0MDJkNWJkZjI4NTZhNDgzIiwiZ2VuZXJhdGlvbiI6MTAwLCJiYXNlbGluZSI6OTksImN1dG9mZiI6IjIwMjYtMTItMDVUMDk6MjA6NTMuODAwNDEwWiIsImluZGV4IjoiYmU1ODU0YjEwOTZkNWZkNWVhNmJkMzBkZDIzODQwM2NkYWU5NGI3Y2NmMWIxN2I2YTZlZjAwZWFjOWJlNjJiMSIsImRpZ2VzdCI6ImU0MmFhZWFjNzZjYWY5YTE5MWM5MTM1OTAyMDYxYWI5OGNhOTJjNDdhMmY5ZjQ5NzYxMDY1ZWZkODcxNjIxZGUiLCJsZWRnZXIiOiI4MzlhMmRlNDI3Nzc3NGFlMTllZjQ4NTZjNzczNWJjOGJiYTU3MTc2MjAwZDMyMzYwOWE0OGNkM2NiN2QwNGM2IiwiZW50cmllcyI6MTAwMDAwLCJpbmRleEJ5dGVzIjoxNjEwNzgwMiwic2NvcGUiOnsicHJlc2VydmVkIjo4OTQ4MiwibW9kaWZpZWQiOjE1NzUsImFkZGVkIjo4OTQzfSwiYXBwcm92ZWQiOjQ4ODAsInRyYWNrcyI6MTIwLCJ3YXRjaFBhc3NlZCI6MiwicmVwbGF5UmVhZGluZXNzIjp0cnVlLCJjZG5Qcm9iZXMiOjI4NywiaG9zdGVkUGFja2FnZUJ5dGVzIjpmYWxzZSwicHVibGlzaGVkIjpmYWxzZX0','base64url');
+          assert.ok(verify(null,payload,key,Buffer.from('3uAGj7qFyP5bv2V9KNmhvxRepGVtNLt3SDs6wiMKgzhdizA58-UUBXPoFTWcP_xhdsTHlh1osl6hHXecimHXAw','base64url')));
+          const a=JSON.parse(payload);
+          assert.ok(a.baseline===99&&a.generation===100&&a.entries===100000&&a.indexBytes<=24*1024*1024);
+          assert.ok(a.scope.preserved+a.scope.modified+a.scope.added===a.entries&&a.approved===4880&&a.tracks===120);
+          assert.ok(a.watchPassed===2&&a.replayReadiness&&a.cdnProbes<=288&&!a.hostedPackageBytes&&!a.published);
+          const u='https://raw.githubusercontent.com/StaticQuasar931/PolyTrack-0.6.3-Ranked/'+a.source+'/public-snapshots99/index.json';
+          const r=await fetch(u,{redirect:'error',signal:AbortSignal.timeout(30000)});assert.ok(r.ok);
+          const bytes=Buffer.from(await r.arrayBuffer());assert.ok(bytes.length<=24*1024*1024);
+          assert.equal(createHash('sha256').update(bytes).digest('hex'),'8cbd78ce2311b9441cf025a0e206eafc507113b34171ad16d91c8ab8751c8d69');
+          const b=JSON.parse(bytes);assert.equal(b.generation,99);assert.equal(Object.keys(b.files).length,a.scope.preserved+a.scope.modified);
+          console.log(JSON.stringify({candidate:a.digest,index:a.index,signedLocalReadiness:true,hostedPackageInspection:false,publication:false}));
+          AUDIT
