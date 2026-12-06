@@ -1,1 +1,1 @@
-{"publicKey":"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA5gR479Dng2T9NB2yFs5TydCaYVGYXjga759+oHLvP2Q=\n-----END PUBLIC KEY-----\n"}
+{"publicKey":"-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA4mYoHLFR9wFy0O6yVD4i05ixsWP4uVMIvGGL4U16/WM=\n-----END PUBLIC KEY-----\n","expected":{"candidate":"a88e158e3ca92fd4945de93e5430a2857ea6c2683d3a57fad6486edba4eb606d","files":348,"verifiedBindings":287,"remaining":5875,"priorVerifiedPreserved":25492,"priorVerifiedImproved":52,"interim":true}}
