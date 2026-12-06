@@ -1,39 +1,33 @@
-name: Check private snapshot access
+name: Verify private Ranked checkpoint and interim receipt
 on:
   workflow_dispatch:
     inputs:
-      expected_source_commit:
-        description: Exact tested main commit
-        type: string
+      attestation:
+        description: Signed sanitized local verification receipt
         required: true
-      recipient_public_key:
-        description: Optional public RSA key for an encrypted issuer identity
         type: string
-        required: false
+      signature:
+        description: Receipt signature
+        required: true
+        type: string
 permissions:
   contents: read
+  actions: read
 jobs:
-  preflight:
-    if: github.repository == 'StaticQuasar931/PolyTrack-0.6.3-Ranked' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-    concurrency:
-      group: polytrack-capture-access-preflight
-      cancel-in-progress: false
+  verify:
+    if: github.repository == 'StaticQuasar931/PolyTrack-0.6.3-Ranked' && github.ref == 'refs/heads/ops/ranked-incremental-review' && github.run_attempt == 1
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
-          node-version: 24
-          package-manager-cache: false
-      - name: Check exact tested source
+          persist-credentials: false
+          sparse-checkout: tools
+      - name: Check encrypted input and signed candidate binding
         env:
-          EXPECTED_SOURCE_COMMIT: ${{ inputs.expected_source_commit }}
-        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_COMMIT"
-      - name: Test zero-data diagnosis
-        run: node --test tools/capture-access-diagnostics.test.mjs tools/worker-capture-fetch.test.mjs tools/check-worker-capture-access.test.mjs
-      - name: Check private access without database requests
-        env:
-          FIREBASE_VERIFIER_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_VERIFIER_SERVICE_ACCOUNT }}
-          CAPTURE_DIAGNOSTIC_RECIPIENT_KEY: ${{ inputs.recipient_public_key }}
-        run: node tools/capture-access-diagnostics.mjs
+          GH_READ_TOKEN: ${{ github.token }}
+          ATTESTATION: ${{ inputs.attestation }}
+          SIGNATURE: ${{ inputs.signature }}
+        run: node tools/verify-private-incremental-attestation.mjs
+      - name: Test incremental page guard
+        run: node --test tools/check-incremental-page.test.mjs
