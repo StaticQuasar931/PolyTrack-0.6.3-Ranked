@@ -32,4 +32,5 @@ jobs:
       - name: Test incremental page guard
         run: node --test tools/check-incremental-page.test.mjs
       - name: Require publisher readiness
-        run: node -e "if (require('./tools/private-incremental-attestor.json').expected.releaseGatePassed !== true) throw Error('Publication blocked: production ledger and publisher readiness not established')"
+        run: |
+          node -e "if (require('./tools/private-incremental-attestor.json').expected.releaseGatePassed !== true) throw Error('Publication blocked: production ledger and publisher readiness not established')"
