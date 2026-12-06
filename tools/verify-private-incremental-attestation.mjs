@@ -14,6 +14,7 @@ check(a.candidate===trust.expected.candidate&&
  a.source==='881486b37f793f249434a12a402d5bdf2856a483'&&a.baseline===99&&a.cutoff==='2026-12-05T09:20:53.800410Z'&&
  a.scanManifest==='133e4cd297d6b9c5310fc4b62b3e5ee07c458a680b7dd493dd18f5e8759f8486'&&a.rows===6243&&
  a.files===trust.expected.files&&a.verifiedBindings===trust.expected.verifiedBindings&&a.remaining===trust.expected.remaining&&a.priorVerifiedPreserved===trust.expected.priorVerifiedPreserved&&a.priorVerifiedImproved===trust.expected.priorVerifiedImproved&&a.interim===trust.expected.interim&&a.published===false,'Candidate scope differs');
+for(const [key,value] of Object.entries(trust.expected))check(JSON.stringify(a[key])===JSON.stringify(value),'Signed final field differs: '+key);
 const headers={Authorization:'Bearer '+process.env.GH_READ_TOKEN,Accept:'application/vnd.github+json'};
 const get=async p=>{
  const r=await fetch(base+p,{headers,signal:AbortSignal.timeout(20000)});
@@ -26,4 +27,4 @@ check(run.conclusion==='success'&&run.head_sha==='3234074a69feadfdb365fb38c9deaa
 const zip=Buffer.from(await (await get('/actions/artifacts/15926485652/zip')).arrayBuffer());
 check(sha(zip)===expected,'Encrypted handoff ZIP digest mismatch');
 console.log(JSON.stringify({candidate:a.candidate,cutoff:a.cutoff,baseline:a.baseline,captureRows:a.rows,
- encryptedZipVerified:true,signedLocalReplayBindings:a.verifiedBindings,hostedNativeVerification:false,remaining:a.remaining,priorVerifiedPreserved:a.priorVerifiedPreserved,priorVerifiedImproved:a.priorVerifiedImproved,interim:a.interim,publicationAuthority:false}));
+ encryptedZipVerified:true,signedLocalReplayBindings:a.verifiedBindings,hostedNativeVerification:false,remaining:a.remaining,interim:a.interim,completion:a.completion,releaseGatePassed:a.releaseGatePassed,publicationAuthority:false}));

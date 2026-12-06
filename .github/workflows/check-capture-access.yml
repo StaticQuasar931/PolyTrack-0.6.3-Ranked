@@ -1,4 +1,4 @@
-name: Verify private Ranked checkpoint and interim receipt
+name: Audit final Ranked replay checkpoint
 on:
   workflow_dispatch:
     inputs:
@@ -31,3 +31,5 @@ jobs:
         run: node tools/verify-private-incremental-attestation.mjs
       - name: Test incremental page guard
         run: node --test tools/check-incremental-page.test.mjs
+      - name: Require publisher readiness
+        run: node -e "if (require('./tools/private-incremental-attestor.json').expected.releaseGatePassed !== true) throw Error('Publication blocked: production ledger and publisher readiness not established')"
