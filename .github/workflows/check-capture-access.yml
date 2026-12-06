@@ -1,39 +1,102 @@
-name: Check private snapshot access
+name: Verify one private Ranked native shard
 on:
   workflow_dispatch:
     inputs:
-      expected_source_commit:
-        description: Exact tested main commit
-        type: string
+      input_sha256:
+        description: Digest of the private compressed input
         required: true
-      recipient_public_key:
-        description: Optional public RSA key for an encrypted issuer identity
         type: string
-        required: false
 permissions:
   contents: read
 jobs:
-  preflight:
-    if: github.repository == 'StaticQuasar931/PolyTrack-0.6.3-Ranked' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-    concurrency:
-      group: polytrack-capture-access-preflight
-      cancel-in-progress: false
+  native:
+    if: github.repository == 'StaticQuasar931/PolyTrack-0.6.3-Ranked' && github.ref == 'refs/heads/ops/ranked-hosted-native-batch' && github.run_attempt == 1
+    environment: ranked-native-batch-private
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
+    concurrency:
+      group: ranked-private-native-pilot
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/public-snapshots*/
+            !/verification-ledger/
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Check exact tested source
+      - name: Prepare pinned browser and exact historical engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD^)" = "881486b37f793f249434a12a402d5bdf2856a483"
+          node tools/verifier/materialize-reviewed-main.mjs --disposable-worktree "$GITHUB_WORKSPACE"
+          npm ci --prefix tools/verifier --ignore-scripts --no-audit --no-fund
+          (cd tools/verifier && npx --no-install playwright install --with-deps chromium)
+          BROWSER="$(cd tools/verifier && node -e "process.stdout.write(require('playwright').chromium.executablePath())")"
+          printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile polytrack-verifier "%s" flags=(unconfined) {\n  userns,\n}\n' "$BROWSER" | sudo tee /etc/apparmor.d/polytrack-verifier >/dev/null
+          sudo apparmor_parser -r /etc/apparmor.d/polytrack-verifier
+      - name: Authenticate exactly the published proof ledger
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          node --input-type=module <<'LEDGER'
+          import fs from 'node:fs/promises';
+          import path from 'node:path';
+          import {createHash} from 'node:crypto';
+          import {readLedger} from './tools/native-verification-ledger.mjs';
+          const base='https://raw.githubusercontent.com/StaticQuasar931/PolyTrack-0.6.3-Ranked/881486b37f793f249434a12a402d5bdf2856a483/verification-ledger/';
+          const pin='5022665632c5e0cd78379007bce57118850ec721684ca6e4b15a086d5271c587';
+          const root=path.join(process.env.RUNNER_TEMP,'ranked-native-pilot','verification-ledger');
+          await fs.mkdir(path.join(root,'shards'),{recursive:true,mode:0o700});
+          async function read(name,digest,size){
+            const r=await fetch(base+name,{redirect:'error',signal:AbortSignal.timeout(15000)});
+            if(!r.ok)throw Error('Pinned ledger asset unavailable');
+            const data=Buffer.from(await r.arrayBuffer());
+            if(data.length>2097152||size&&data.length!==size||createHash('sha256').update(data).digest('hex')!==digest)throw Error('Pinned ledger asset differs');
+            await fs.writeFile(path.join(root,name),data,{flag:'wx',mode:0o600});
+            return data;
+          }
+          const manifest=JSON.parse(await read('manifest.json',pin));
+          if(manifest.shards.length!==20)throw Error('Unexpected pinned ledger size');
+          for(let i=0;i<manifest.shards.length;i+=4)await Promise.all(manifest.shards.slice(i,i+4).map(s=>{
+            if(!/^[a-f0-9]{64}$/.test(s.hash))throw Error('Invalid shard name');
+            return read('shards/'+s.hash+'.json',s.hash,s.bytes);
+          }));
+          if(readLedger({root,expectedManifestHash:pin}).entries.length!==31472)throw Error('Prior proof count differs');
+          LEDGER
+      - name: Generate real canonical native verdicts and checkpoint
+        shell: bash
         env:
-          EXPECTED_SOURCE_COMMIT: ${{ inputs.expected_source_commit }}
-        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_COMMIT"
-      - name: Test zero-data diagnosis
-        run: node --test tools/capture-access-diagnostics.test.mjs tools/worker-capture-fetch.test.mjs tools/check-worker-capture-access.test.mjs
-      - name: Check private access without database requests
+          RANKED_PILOT_INPUT: ${{ secrets.RANKED_NATIVE_INPUT }}
+          INPUT_DIGEST: ${{ inputs.input_sha256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          node tools/ranked-hosted-native-pilot.mjs run "$GITHUB_WORKSPACE" "$RUNNER_TEMP/ranked-native-pilot" "$INPUT_DIGEST"
+      - name: Restart from checkpoint with native dispatch disabled
+        shell: bash
         env:
-          FIREBASE_VERIFIER_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_VERIFIER_SERVICE_ACCOUNT }}
-          CAPTURE_DIAGNOSTIC_RECIPIENT_KEY: ${{ inputs.recipient_public_key }}
-        run: node tools/capture-access-diagnostics.mjs
+          RANKED_PILOT_INPUT: ${{ secrets.RANKED_NATIVE_INPUT }}
+          INPUT_DIGEST: ${{ inputs.input_sha256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          node tools/ranked-hosted-native-pilot.mjs resume "$GITHUB_WORKSPACE" "$RUNNER_TEMP/ranked-native-pilot" "$INPUT_DIGEST"
+      - name: Retain only encrypted proof receipts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ranked-private-native-checkpoint
+          retention-days: 3
+          if-no-files-found: warn
+          path: ${{ runner.temp }}/ranked-native-pilot/sealed/*.ptpilot
