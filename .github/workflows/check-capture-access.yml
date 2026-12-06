@@ -1,39 +1,125 @@
-name: Check private snapshot access
+name: Capture Gen 100 follow-up privately
 on:
   workflow_dispatch:
-    inputs:
-      expected_source_commit:
-        description: Exact tested main commit
-        type: string
-        required: true
-      recipient_public_key:
-        description: Optional public RSA key for an encrypted issuer identity
-        type: string
-        required: false
 permissions:
   contents: read
 jobs:
-  preflight:
-    if: github.repository == 'StaticQuasar931/PolyTrack-0.6.3-Ranked' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+  capture:
+    if: github.repository == 'StaticQuasar931/PolyTrack-0.6.3-Ranked' && github.ref == 'refs/heads/ops/gen100-followup-capture' && github.run_attempt == 1
     concurrency:
-      group: polytrack-capture-access-preflight
+      group: public-repository-captures-${{ github.repository }}
       cancel-in-progress: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
-          node-version: 24
-          package-manager-cache: false
-      - name: Check exact tested source
+          ref: b69fe71e1c96c7b23abadceb2c132025b70d13cc
+          persist-credentials: false
+          sparse-checkout: tools
+      - name: Capture pinned cutoff with a hard budget and encrypt each checkpoint
         env:
-          EXPECTED_SOURCE_COMMIT: ${{ inputs.expected_source_commit }}
-        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_COMMIT"
-      - name: Test zero-data diagnosis
-        run: node --test tools/capture-access-diagnostics.test.mjs tools/worker-capture-fetch.test.mjs tools/check-worker-capture-access.test.mjs
-      - name: Check private access without database requests
-        env:
-          FIREBASE_VERIFIER_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_VERIFIER_SERVICE_ACCOUNT }}
-          CAPTURE_DIAGNOSTIC_RECIPIENT_KEY: ${{ inputs.recipient_public_key }}
-        run: node tools/capture-access-diagnostics.mjs
+          SOURCE_ACCOUNT: ${{ secrets.FIREBASE_VERIFIER_SERVICE_ACCOUNT }}
+          RECOVERY_PUBLIC_KEY: ${{ vars.POLYTRACK_CAPTURE_RECOVERY_PUBLIC_KEY }}
+          QUOTA_EVIDENCE: '{"checkedAt":"2026-12-06T09:16:30Z","reads":2000,"writes":600}'
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs/promises';
+          import path from 'node:path';
+          import {createHash,sign} from 'node:crypto';
+          import {encryptCaptureRecovery,validateRecoveryRecipient} from './tools/capture-recovery.mjs';
+          const source='b69fe71e1c96c7b23abadceb2c132025b70d13cc', baseline=100;
+          const prior='2026-12-05T09:20:53.800410Z';
+          const quota=JSON.parse(process.env.QUOTA_EVIDENCE||'{}');
+          const age=Date.now()-Date.parse(quota.checkedAt);
+          assert.ok(age>=0&&age<=25*60000&&quota.reads===2000&&quota.writes===600,'Quota evidence missing or expired');
+          const max=20000;
+          assert.ok(quota.reads+2000+3000+max<50000,'Player reserve would be breached');
+          const key=process.env.RECOVERY_PUBLIC_KEY;
+          validateRecoveryRecipient(key);
+          const account=JSON.parse(process.env.SOURCE_ACCOUNT||'{}');
+          assert.ok(account.project_id==='polytrack-052'&&account.type==='service_account','Wrong source credential');
+          const cutoff=new Date(Date.now()-5000).toISOString(), stop=Date.now()+12*60000;
+          const enc=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
+          const now=Math.floor(Date.now()/1000);
+          const jwt=enc({alg:'RS256',typ:'JWT'})+'.'+enc({iss:account.client_email,scope:'https://www.googleapis.com/auth/datastore',aud:'https://oauth2.googleapis.com/token',iat:now,exp:now+900});
+          const oauth=await fetch('https://oauth2.googleapis.com/token',{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion:jwt+'.'+sign('RSA-SHA256',Buffer.from(jwt),account.private_key).toString('base64url')})});
+          assert.ok(oauth.ok,'Read credential rejected');
+          const {access_token:token}=await oauth.json();
+          assert.ok(token,'Read token missing');
+          const dest=path.join(process.env.RUNNER_TEMP,'sealed-followup');
+          await fs.mkdir(dest,{mode:0o700});
+          const base='projects/polytrack-052/databases/(default)/documents/';
+          const integerValue=String(Date.parse(prior));
+          const specs=[
+           ['workshop','0.6.3_workshop_styles','__name__',null,8],
+           ['event-periods','0.6.2_event_periods','__name__',null,4],
+           ['event-boards','0.6.2_event_public','__name__',null,4],
+           ['event-archives','0.6.2_event_archives','__name__',null,4],
+           ['event-runs','0.6.2_event_runs','receivedAt',{integerValue},10],
+           ['profiles','0.6.2_profiles_public','updatedAt',{integerValue},10],
+           ['normal-additions','0.6.2_race_results','ingestedAt',{timestampValue:prior},55],
+          ];
+          let reservation=0;
+          const counts={};
+          let failures=0;
+          for(const [scope,collection,field,lower,pageCap] of specs){
+           const spool=await fs.mkdtemp(path.join(process.env.RUNNER_TEMP,scope+'-'));
+           let cursor=null,pages=[],rows=0,terminal=false,segment=0,reason=null;
+           const seal=async()=>{
+            if(!pages.length)return;
+            await fs.writeFile(path.join(spool,'watermark.json'),JSON.stringify({scope,source,baseline,prior,cutoff,terminal,rows,reservation,writes:0,pages,cursor,reason}),{mode:0o600,flush:true});
+            const file=path.join(dest,scope+'-'+segment+++'.ptenc');
+            const sealed=await encryptCaptureRecovery({directory:spool,outputFile:file,recipientPublicKey:key,sourceCommit:source,attempt:'routine-capture',phase:'failure-state'});
+            console.log(JSON.stringify({scope,segment,rows,terminal,reservation,ciphertextSha256:sealed.ciphertextSha256}));
+            for(const p of pages)await fs.unlink(path.join(spool,p.file));
+            await fs.unlink(path.join(spool,'watermark.json'));pages=[];
+           };
+           try{
+            for(let i=0;i<pageCap&&Date.now()<stop&&reservation+201<=max;i++){
+             const orderBy=(field==='__name__'?[field]:[field,'__name__']).map(fieldPath=>({field:{fieldPath},direction:'ASCENDING'}));
+             const structuredQuery={from:[{collectionId:collection}],orderBy,limit:100,
+              ...(lower?{where:{fieldFilter:{field:{fieldPath:field},op:'GREATER_THAN',value:lower}}}:{}),
+              ...(cursor?{startAt:{values:cursor,before:false}}:{})};
+             reservation+=201;
+             const res=await fetch('https://firestore.googleapis.com/v1/'+base.slice(0,-1)+':runQuery',{method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({readTime:cutoff,structuredQuery})});
+             assert.ok(res.ok,scope+' query HTTP '+res.status);
+             const raw=await res.text();assert.ok(Buffer.byteLength(raw)<=32*1024*1024,'Oversize page');
+             const messages=JSON.parse(raw);
+             const absTime=value=>typeof value==='string'?value.replace(/(?:.(d+))?Z$/,(_all,f='')=>'.'+f.padEnd(9,'0')+'Z'):null;
+             assert.ok(Array.isArray(messages)&&messages.length&&messages.every(x=>!x.error&&!x.skippedResults&&absTime(x.readTime)===absTime(cutoff)),'Read point changed');
+             const docs=messages.filter(x=>x.document).map(x=>x.document);
+             assert.ok(docs.length<=100&&docs.every(d=>d.name?.startsWith(base+collection+'/')&&!d.name.slice((base+collection+'/').length).includes('/')),'Invalid collection page');
+             const last=docs.at(-1);
+             if(last){
+              const next=field==='__name__'?[{referenceValue:last.name}]:[last.fields?.[field],{referenceValue:last.name}];
+              assert.ok(next.every(Boolean)&&JSON.stringify(next)!==JSON.stringify(cursor),'Paging cursor did not advance');
+              cursor=next;
+             }
+             const file='page-'+i+'.json';
+             await fs.writeFile(path.join(spool,file),raw,{flag:'wx',mode:0o600,flush:true});
+             rows+=docs.length;terminal=docs.length<100;
+             pages.push({file,rows:docs.length,sha256:createHash('sha256').update(raw).digest('hex'),cursor});
+             if(pages.length===4||terminal)await seal();
+             if(terminal)break;
+            }
+           }catch(error){reason=error instanceof Error?error.message:'Capture error';failures++;console.error(scope+': '+reason);}
+           finally{await seal();}
+           counts[scope]={rows,terminal,checkpoints:segment,reason};
+          }
+          console.log(JSON.stringify({baseline,source,cutoff,prior,readReservations:reservation,firestoreWrites:0,counts,publish:false}));
+          if(failures||Object.values(counts).some(x=>!x.terminal))process.exitCode=1;
+          NODE
+      - name: Keep only encrypted checkpoints
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: encrypted-gen100-followup-${{ github.run_id }}
+          path: ${{ runner.temp }}/sealed-followup/*.ptenc
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error
