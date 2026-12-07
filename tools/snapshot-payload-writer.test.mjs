@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {writeSnapshotPayloads,SNAPSHOT_PAYLOAD_ENTRY_LIMIT} from './snapshot-payload-writer.mjs';
+import {writeSnapshotPayloads,SNAPSHOT_PAYLOAD_ENTRY_LIMIT,COMPACT_SNAPSHOT_PAYLOAD_ENTRY_LIMIT} from './snapshot-payload-writer.mjs';
 import {encodeSnapshot} from './snapshot-package.mjs';
 
 async function fixture(t){
@@ -44,6 +44,14 @@ test('over-limit inventory is rejected before encoding or writing payloads',asyn
   await assert.rejects(writeSnapshotPayloads({entries:inventory,directory,maxEncodedBytes:1024,
     encode:async bytes=>{encoded++;return bytes;}}),/100001 entries \(limit 100000\)/);
   assert.equal(encoded,0);
+  assert.deepEqual(await fs.readdir(directory),[]);
+});
+test('compact inventory has a separate explicit bound without relaxing ordinary builds',async t=>{
+  const directory=await fixture(t);
+  const options={directory,maxEncodedBytes:1024,concurrency:1,compactFullIndex:true};
+  const encode=async()=>{throw Error('reached the encoder');};
+  await assert.rejects(writeSnapshotPayloads({...options,entries:Array(SNAPSHOT_PAYLOAD_ENTRY_LIMIT+1).fill(entries[0]),encode}),/reached the encoder/);
+  await assert.rejects(writeSnapshotPayloads({...options,entries:Array(COMPACT_SNAPSHOT_PAYLOAD_ENTRY_LIMIT+1).fill(entries[0]),encode}),/110001 entries \(limit 110000\)/);
   assert.deepEqual(await fs.readdir(directory),[]);
 });
 test('multiple worker failures retain input-order error precedence',async t=>{

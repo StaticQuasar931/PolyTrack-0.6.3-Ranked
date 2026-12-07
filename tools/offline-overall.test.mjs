@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {buildOfflineOverall} from './offline-overall.mjs';
 import {computeOverall, rankTrustedTrackEntries, packPlannerResults} from '../workers/ranked/src/index.js';
-import {decodeProjectionResults, decodeOverallProjectionBundle} from './overall-projection-bundle.mjs';
+import {decodeProjectionResults, decodeOverallProjectionBundle, readOverallProjectionBundle} from './overall-projection-bundle.mjs';
 import {createPublicSnapshotReader} from './public-snapshot-client.mjs';
 import {authenticatedOverallTrackBackup, publicTrackBackup} from './public-snapshot-backup.mjs';
 
@@ -309,7 +309,13 @@ test('private Overall accepts above 16 MB but rejects above 32 MB and companions
   });
   companion.expectedTrackIds = companion.tracks.map(b => b.trackId);
   companion.previousOverall.trackCatalog = companion.tracks.map(b => ({trackId: b.trackId, updatedAt: b.updatedAt}));
-  await assert.rejects(buildOfflineOverall(companion), /Overall projection source exceeds snapshot file limit|projection-source\.json exceeds 2 MB artifact budget/);
+  const packed = await buildOfflineOverall(companion);
+  const projection = packed.files.get('projection-source.json');
+  assert.equal(projection.version,3);
+  assert.ok(packed.report.artifactBytes['projection-source.json']<=2*1024*1024);
+  const decoded=await readOverallProjectionBundle(projection,{overall:packed.files.get('overall.json')});
+  assert.equal(decoded.length,companion.tracks.length);
+  assert.equal(decoded.reduce((n,b)=>n+b.entries.length,0),90100);
 });
 
 test('chunk-local track indices are remapped to one sorted global catalog', async () => {

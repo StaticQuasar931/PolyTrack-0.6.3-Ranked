@@ -3,15 +3,17 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 
 export const SNAPSHOT_PAYLOAD_ENTRY_LIMIT = 100000;
+export const COMPACT_SNAPSHOT_PAYLOAD_ENTRY_LIMIT = 110000;
 
 // Encoding is independent per file. Preserve input order and drain every worker
 // before returning or throwing, so publication cleanup cannot race active writes.
-export async function writeSnapshotPayloads({entries,directory,encode,maxEncodedBytes,concurrency=4}){
+export async function writeSnapshotPayloads({entries,directory,encode,maxEncodedBytes,concurrency=4,compactFullIndex=false}){
   if(!Array.isArray(entries)||!path.isAbsolute(directory||'')||typeof encode!=='function'||
     !Number.isSafeInteger(maxEncodedBytes)||maxEncodedBytes<1||maxEncodedBytes>20*1024*1024||
-    !Number.isSafeInteger(concurrency)||concurrency<1||concurrency>8)throw Error('Invalid snapshot payload writer');
-  if(entries.length>SNAPSHOT_PAYLOAD_ENTRY_LIMIT)
-    throw new RangeError(`Snapshot payload inventory has ${entries.length} entries (limit ${SNAPSHOT_PAYLOAD_ENTRY_LIMIT})`);
+    !Number.isSafeInteger(concurrency)||concurrency<1||concurrency>8||typeof compactFullIndex!=='boolean')throw Error('Invalid snapshot payload writer');
+  const limit=compactFullIndex?COMPACT_SNAPSHOT_PAYLOAD_ENTRY_LIMIT:SNAPSHOT_PAYLOAD_ENTRY_LIMIT;
+  if(entries.length>limit)
+    throw new RangeError(`Snapshot payload inventory has ${entries.length} entries (limit ${limit})`);
   const output=new Array(entries.length),published=new Map(),failures=[];let next=0,stopped=false;
   const workers=await Promise.allSettled(Array.from({length:Math.min(concurrency,entries.length)},async()=>{
     let currentIndex=-1;

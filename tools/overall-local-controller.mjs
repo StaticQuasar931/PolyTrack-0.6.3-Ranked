@@ -5,7 +5,7 @@ const {projectLocalOverall,projectScopedSnapshot}=await import(projectionUrl.hre
 const bundleUrl=new URL('./overall-projection-bundle.mjs',import.meta.url);
 bundleUrl.search=new URL(import.meta.url).search;
 bundleUrl.search=new URL(import.meta.url).search;
-const {decodeOverallProjectionBundle}=await import(bundleUrl.href);
+const {readOverallProjectionBundle}=await import(bundleUrl.href);
 
 export const LOCAL_OVERALL_RECEIPTS_KEY = 'polytrack-overall-accepted-pbs-v1';
 const MAX_RECEIPTS = 128, MAX_BOARDS = MAX_OVERALL_BOARDS, MAX_BYTES = 6 * 1024 * 1024;
@@ -129,7 +129,8 @@ export function createLocalOverallController({storage, read, packageInfo, getAcc
     const source=readProjectionSource?await readProjectionSource():null;
     if(!current(ctx,token))return null;
     if(source){
-      const tracks=decodeOverallProjectionBundle(source,{overall,generation:ctx.generation});
+      const tracks=await readOverallProjectionBundle(source,{overall,generation:ctx.generation});
+      if(!current(ctx,token))return null;
       return {key:ctx.workKey,overall:{...overall,generation:ctx.generation},results:{...results,generation:ctx.generation},tracks};
     }
     const tracks = new Array(catalog.length); let cursor = 0, error = null;

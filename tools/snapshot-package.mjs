@@ -1,6 +1,6 @@
 import {PRIVATE_SNAPSHOT_INDEX_BYTES, readPrivateSnapshotIndex, expandFullSnapshotIndex} from './private-snapshot-index.mjs';
 import {deriveEventRecordings} from './snapshot-event-recordings.mjs';
-import {writeSnapshotPayloads,SNAPSHOT_PAYLOAD_ENTRY_LIMIT} from './snapshot-payload-writer.mjs';
+import {writeSnapshotPayloads,SNAPSHOT_PAYLOAD_ENTRY_LIMIT,COMPACT_SNAPSHOT_PAYLOAD_ENTRY_LIMIT} from './snapshot-payload-writer.mjs';
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -226,7 +226,8 @@ async function readIndex(directory) {
   } catch { return null; }
 }
 
-export async function inspectSnapshotPayloadInventory(stagingDirectory) {
+export async function inspectSnapshotPayloadInventory(stagingDirectory,{compactFullIndex=false}={}) {
+  if(typeof compactFullIndex!=='boolean')throw new TypeError('compactFullIndex must be boolean');
   const entries=await collectJsonFiles(path.resolve(stagingDirectory));
   const counts={};
   let bytes=0;
@@ -235,7 +236,7 @@ export async function inspectSnapshotPayloadInventory(stagingDirectory) {
     counts[kind]=(counts[kind]??0)+1;
     bytes+=payload.length;
   }
-  return {entries:entries.length,limit:SNAPSHOT_PAYLOAD_ENTRY_LIMIT,decodedBytes:bytes,counts};
+  return {entries:entries.length,limit:compactFullIndex?COMPACT_SNAPSHOT_PAYLOAD_ENTRY_LIMIT:SNAPSHOT_PAYLOAD_ENTRY_LIMIT,decodedBytes:bytes,counts};
 }
 
 
@@ -409,8 +410,9 @@ export async function publishSnapshot({ root, stagingDirectory, historyDirectory
   if (typeof compactFullIndex !== 'boolean') throw new TypeError('compactFullIndex must be boolean');
   const absoluteRoot = path.resolve(root);
   const entries = await collectJsonFiles(path.resolve(stagingDirectory));
-  if (entries.length > SNAPSHOT_PAYLOAD_ENTRY_LIMIT)
-    throw new RangeError(`Snapshot payload inventory has ${entries.length} entries (limit ${SNAPSHOT_PAYLOAD_ENTRY_LIMIT})`);
+  const inventoryLimit=compactFullIndex?COMPACT_SNAPSHOT_PAYLOAD_ENTRY_LIMIT:SNAPSHOT_PAYLOAD_ENTRY_LIMIT;
+  if (entries.length > inventoryLimit)
+    throw new RangeError(`Snapshot payload inventory has ${entries.length} entries (limit ${inventoryLimit})`);
   const contentDigest = sha256(Buffer.from(entries.map(({ logicalPath, bytes }) => `${logicalPath}\0${sha256(bytes)}`).join('\n')));
   const pointerPath = path.join(absoluteRoot, 'snapshot-current.json');
   let current = null;
@@ -447,7 +449,7 @@ export async function publishSnapshot({ root, stagingDirectory, historyDirectory
   try {
     await fs.mkdir(stagingPublish, { recursive: false });
     candidateIdentity = await fs.lstat(stagingPublish);
-    const payloads=await writeSnapshotPayloads({entries,directory:stagingPublish,maxEncodedBytes:MAX_FILE_BYTES,
+    const payloads=await writeSnapshotPayloads({entries,directory:stagingPublish,maxEncodedBytes:MAX_FILE_BYTES,compactFullIndex,
       encode:async bytes=>xorBytes(normalizeSnapshotGzip(await gzipAsync(bytes,{level:9,mtime:0})))});
     for (const {logicalPath,path:payloadName,sha256:payloadHash,decodedBytes,encodedBytes} of payloads) {
       expected.set(payloadName, {bytes: encodedBytes, sha256: payloadHash});

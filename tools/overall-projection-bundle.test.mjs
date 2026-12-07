@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {gzipSync} from 'node:zlib';
-import {createOverallProjectionBundle,decodeOverallProjectionBundle,decodeProjectionResults} from './overall-projection-bundle.mjs';
+import {createOverallProjectionBundle,decodeOverallProjectionBundle,decodeProjectionResults,readOverallProjectionBundle} from './overall-projection-bundle.mjs';
 import {projectLocalOverall} from './overall-local-projection.mjs';
 import {computeOverall,trackWeightParts,rankTrustedTrackEntries} from '../workers/ranked/src/index.js';
 const ids=['5803f9e963625804e3de3246d043dc7dde847aa32e991f7f7326b0453f1fa038','7eac4fee1111152cfba4d3737410264ca0f22c7f5a2211e79f0099589b8b48c0','148826aa16ffaa23dbc453b32cff05e025ddbce1773fc7733cc13d218926515a'];
@@ -49,6 +49,18 @@ test('version two account dictionary is lossless and rejects invalid references'
   const bad=structuredClone(compact);mutate(bad);assert.throws(()=>decodeOverallProjectionBundle(bad,options));
  }
  assert.throws(()=>decodeOverallProjectionBundle({...old,accounts},options));
+});
+
+test('packed transport retains the whole exact field and rejects corrupt or over-expanding input',async()=>{
+ const d=data(),old=await createOverallProjectionBundle(d),options={overall:d.overall,generation:'snapshot-101'};
+ const accounts=[...new Set(old.boards.flatMap(board=>board[4].map(row=>row[0])))];
+ const compact={...old,version:2,accounts,boards:old.boards.map(b=>[...b.slice(0,4),b[4].map(row=>[accounts.indexOf(row[0]),...row.slice(1)])])};
+ const encode=value=>{const raw=Buffer.from(JSON.stringify(value));return {version:3,encoding:'gzip-base64-json-v1',decodedBytes:raw.length,payload:gzipSync(raw).toString('base64')};};
+ const packed=encode(compact);
+ assert.deepEqual(await readOverallProjectionBundle({...packed,_publicBackup:true,_dataSource:'snapshot'},options),decodeOverallProjectionBundle(old,options));
+ for(const malformed of [{...packed,decodedBytes:packed.decodedBytes-1},{...packed,decodedBytes:packed.decodedBytes+1},
+  {...packed,decodedBytes:8*1024*1024+1},{...packed,payload:'!!!!'},{...packed,ownerUid:'private'},
+  encode({...compact,builtRevision:compact.builtRevision+1}),encode(old)]) await assert.rejects(readOverallProjectionBundle(malformed,options));
 });
 
 test('growing verified fields use dictionary encoding below the unchanged two MiB limit',async()=>{

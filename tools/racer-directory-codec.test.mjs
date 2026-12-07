@@ -7,7 +7,7 @@ import http from 'node:http';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 import {gzipSync} from 'node:zlib';
-import {encodeRacerDirectory,expandRacerDirectory,RACER_DIRECTORY_WIRE_BYTES,RACER_DIRECTORY_EXPANDED_BYTES} from './racer-directory-codec.mjs';
+import {encodeRacerDirectory,expandRacerDirectory,encodeCosmeticDirectory,expandCosmeticDirectory,RACER_DIRECTORY_WIRE_BYTES,RACER_DIRECTORY_EXPANDED_BYTES} from './racer-directory-codec.mjs';
 import {buildProfileSnapshotResults} from './build-profile-snapshot-results.mjs';
 import {createPublicSnapshotReader} from './public-snapshot-client.mjs';
 import {publishSnapshot,decodeSnapshot,MAX_DECODED_BYTES} from './snapshot-package.mjs';
@@ -20,7 +20,9 @@ const readerFor=(factory,wire)=>factory({baseUrl:'https://fixture.invalid/',fetc
 async function legacyFactory(){
   // Exercise the real existing reader, removing only the new expansion import/hook.
   let source=await fs.readFile(new URL('./public-snapshot-client.mjs',import.meta.url),'utf8');
-  source=source.replace("import {expandRacerDirectory} from './racer-directory-codec.mjs';",'').replace("        if(kind==='racer-directory')value=await expandRacerDirectory(value);",'');
+  source=source.replace("import {expandRacerDirectory,expandCosmeticDirectory} from './racer-directory-codec.mjs';",'')
+   .replace("        if(kind==='racer-directory')value=await expandRacerDirectory(value);",'')
+   .replace("        if(kind==='cosmetic-directory')value=await expandCosmeticDirectory(value);",'');
   source=source.replace(/from '(\.\/[^']+)'/g,(_,relative)=>`from '${new URL(relative,import.meta.url).href}'`);
   return (await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))).createPublicSnapshotReader;
 }
@@ -33,6 +35,19 @@ test('4245 full records round-trip exactly below unchanged wire limit, preservin
 });
 test('small legacy directories remain byte-for-byte shape compatible with no details',async()=>{
  const full=directory(3);assert.equal(await encodeRacerDirectory(full),full);assert.equal(await expandRacerDirectory(full),full);
+});
+test('large cosmetic directories preserve the whole public map under the same wire cap',async()=>{
+ const reference={updatedAt:123,entries:Object.fromEntries(Object.keys(directory(5200).entries).map(id=>[id,{at:123,value:{...cosmetics}}]))};
+ assert.ok(wireSize(reference)>RACER_DIRECTORY_WIRE_BYTES);
+ const wire=await encodeCosmeticDirectory(reference);
+ assert.equal(wire.schemaVersion,2);assert.ok(wireSize(wire)<RACER_DIRECTORY_WIRE_BYTES);
+ assert.deepEqual(await expandCosmeticDirectory(wire),reference);
+ assert.deepEqual((await readerFor(createPublicSnapshotReader,wire)('cosmetic-directory')).entries,reference.entries);
+ for(const bad of [{...wire,decodedBytes:wire.decodedBytes-1},{...wire,sha256:'0'.repeat(64)},{...wire,entries:{}}]){
+   await assert.rejects(expandCosmeticDirectory(bad));
+   assert.equal(await readerFor(createPublicSnapshotReader,bad)('cosmetic-directory'),null);
+ }
+ const small={updatedAt:123,entries:{}};assert.equal(await encodeCosmeticDirectory(small),small);assert.equal(await expandCosmeticDirectory(small),small);
 });
 test('actual previous reader accepts all minimal identities; new reader returns full details and caches expanded data',async()=>{
  const full=directory(),wire=await encodeRacerDirectory(full),old=await readerFor(await legacyFactory(),wire)('racer-directory');

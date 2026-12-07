@@ -3,7 +3,7 @@ import path from 'node:path';
 import {readWorkshopStyle} from './public-workshop-style.mjs';
 import {publicDisplayName} from './public-display-name.mjs';
 import {fileURLToPath} from 'node:url';
-import {encodeRacerDirectory} from './racer-directory-codec.mjs';
+import {encodeRacerDirectory,encodeCosmeticDirectory} from './racer-directory-codec.mjs';
 
 const ID=/^[a-f0-9]{64}$/;
 const fields=['trackId','rank','position','fieldSize','weight','competition','timeMs','frames','raceTimeFrames','timingVersion','pbAt','createdAt','updatedAt','runVerified','verified','verifiedState','integrityVerified','uploadId','replayHash'];
@@ -120,7 +120,7 @@ export async function buildProfileSnapshotResults(directory,{retainPublishedEven
     const body=JSON.stringify(value)+'\n';if(Buffer.byteLength(body)>2*1024*1024)throw Error('Profile results exceed client limit');
     await fs.writeFile(path.join(output,accountId+'.json'),body);
   }
-  const cosmetics=JSON.stringify({updatedAt:cosmeticUpdatedAt,entries:cosmeticEntries})+'\n';
+  const cosmetics=JSON.stringify(await encodeCosmeticDirectory({updatedAt:cosmeticUpdatedAt,entries:cosmeticEntries}))+'\n';
   if(Buffer.byteLength(cosmetics)>2*1024*1024)throw Error('Snapshot cosmetic directory exceeds client limit');
   await fs.writeFile(path.join(directory,'cosmetic-directory.json'),cosmetics);
   const totalsPath=path.join(directory,'event-totals.json');
