@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 541,
+  "number": 542,
   "version": "0.6.3",
-  "revision": 447,
+  "revision": 448,
   "notes": [
-    "Reduced the Pages deployment archive size without removing older snapshot links. Ranked standings are unchanged."
+    "Corrected the GitHub Pages deployment archive format. Ranked standings are unchanged."
   ],
-  "preparedAt": "2026-12-07T02:00:52.000Z",
-  "committedAt": "2026-12-07T02:00:52.000Z"
+  "preparedAt": "2026-12-07T02:20:24.000Z",
+  "committedAt": "2026-12-07T02:20:24.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

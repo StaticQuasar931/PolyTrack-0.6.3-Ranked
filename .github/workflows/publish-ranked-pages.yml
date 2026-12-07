@@ -113,15 +113,18 @@ jobs:
             test "$(tar -xOf "$raw" "$p" | sha256sum)" = "$(tar -xzOf "$packed" "$p" | sha256sum)"
           done
           test "$(stat -c '%s' "$packed")" -le 975000000
+          # Match the Pages uploader's single raw tar entry in the outer ZIP.
+          gzip -dc "$packed" > "$RUNNER_TEMP/artifact.tar"
+          test "$(stat -c '%s' "$RUNNER_TEMP/artifact.tar")" -eq "$(stat -c '%s' "$raw")"
           echo ready=true >> "$GITHUB_OUTPUT"
           printf 'Built %s with %s unchanged paths and %s bytes. No Firebase access.\n' "$SOURCE" "$(wc -l < "$RUNNER_TEMP/raw.paths")" "$(stat -c '%s' "$packed")" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: steps.archive.outputs.ready == 'true'
         with:
           name: github-pages
-          path: ${{ runner.temp }}/artifact.tar.gz
+          path: ${{ runner.temp }}/artifact.tar
           retention-days: 1
-          compression-level: 0
+          compression-level: 6
           if-no-files-found: error
 
   deploy:
