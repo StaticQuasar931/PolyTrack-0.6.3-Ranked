@@ -1,14 +1,14 @@
 {
-  "serverTime": "2026-12-02T15:58:09.785Z",
+  "serverTime": "2026-12-07T01:31:29.002Z",
   "current": {
-    "trackId": "b001c197c264cec633dc4a88705ab0f6c1eaaba718da43e7adfe12177c7d35b5",
-    "name": "Pickle Virus",
-    "author": "Jurre",
-    "lastModified": "2026-11-27T18:01:49.000Z",
+    "trackId": "2bd05344f88caa965de41e4288936be6eec4041899ca36fca83681a120cdfe3f",
+    "name": "fallax II",
+    "author": "Captain 🂡 Yoitozoid",
+    "lastModified": "2026-11-21T18:56:43.000Z",
     "environment": 0,
-    "endTime": "2026-12-06T20:00:00.000Z",
-    "trackUrl": "assets/f167ae2f45818095d3950feac1632ecb9990e20226aa06d35db9fb65d9ec4582.track",
-    "thumbnailUrl": "assets/077648a229188ee08f81a72138a01dea928e6b407a4ca07568bfad79141c14b9.webp",
-    "coverUrl": "assets/ff74910a62fa590912c3dfefabf12a20a3c016c128cea037c3d121d8d726731e.webp"
+    "endTime": "2026-12-13T20:00:00.000Z",
+    "trackUrl": "assets/6501ddfec12dade844fc13f7f8bd22aa42870fbdef7f127e10377add147e6bf1.track",
+    "thumbnailUrl": "assets/d30ee71ca309f8d76f343f836b0addee068f0d4f329dbe9e5e7f863d950f3fdd.webp",
+    "coverUrl": "assets/7051ead13b45fc7bf1d810badedb08dd2a28da6824fff135037359ff81e7efa1.webp"
   }
 }

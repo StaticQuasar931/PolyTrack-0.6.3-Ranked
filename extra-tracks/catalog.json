@@ -6085,5 +6085,29 @@
     "codeModifiedAt": "2026-11-27T18:01:49.000Z",
     "sizeBytes": 86370,
     "category": "Kodub weekly"
+  },
+  {
+    "id": "kodub-2bd05344f88caa965de41e4288936be6eec4041899ca36fca83681a120cdfe3f",
+    "trackId": "2bd05344f88caa965de41e4288936be6eec4041899ca36fca83681a120cdfe3f",
+    "name": "fallax II",
+    "author": "Captain 🂡 Yoitozoid",
+    "source": "Kodub weekly",
+    "sourceUrl": "https://www.kodub.com/apps/polytrack",
+    "tags": [
+      "kodub-weekly"
+    ],
+    "tier": "Community",
+    "archiveImport": true,
+    "trackPath": "events/kodub/assets/6501ddfec12dade844fc13f7f8bd22aa42870fbdef7f127e10377add147e6bf1.track",
+    "thumbnailUrl": "events/kodub/assets/d30ee71ca309f8d76f343f836b0addee068f0d4f329dbe9e5e7f863d950f3fdd.webp",
+    "description": "Official Kodub weekly selection. Captured weekly end: 2026-12-13T20:00:00.000Z. Start date not asserted.",
+    "weeklyEndsAt": "2026-12-13T20:00:00.000Z",
+    "dateProvenance": "events/kodub/selections.json",
+    "codeHash": "6501ddfec12dade844fc13f7f8bd22aa42870fbdef7f127e10377add147e6bf1",
+    "codeName": "fallax II",
+    "codeAuthor": "Captain 🂡 Yoitozoid",
+    "codeModifiedAt": "2026-11-21T18:56:43.000Z",
+    "sizeBytes": 49418,
+    "category": "Kodub weekly"
   }
 ]
