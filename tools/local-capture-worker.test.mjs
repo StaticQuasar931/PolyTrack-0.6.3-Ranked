@@ -83,7 +83,8 @@ test('local canonical capture disables the later duplicate replay-export branch'
   assert.equal((source.match(/await captureLocalCompleteSources\(/g)||[]).length,1);
   assert.equal(caller.includes('await captureLocalCompleteSources('),false,'no duplicate full scan in backup callback');
   const updater=await fs.readFile(new URL('./update-public-snapshot.mjs',import.meta.url),'utf8');
-  assert.match(updater,/export async function updatePublicSnapshot\(\{[^\n]*fullPublic = false, refreshReplays = false/);
+  assert.match(updater,/export function updatePublicSnapshot\(options\)\s*\{\s*return runSnapshot\(options\);\s*\}/);
+  assert.match(updater,/async function runSnapshot\(\{[^}]*\bfullPublic\s*=\s*false\s*,\s*refreshReplays\s*=\s*false\b/);
   const capture=updater.indexOf('backupResult=await capture('),exports=updater.indexOf('if (!offline && (fullPublic || refreshReplays))'),checkpoint=updater.indexOf('await captureCheckpoint(');
   assert(capture>=0&&exports>capture&&checkpoint>exports,'the disabled export branch follows complete canonical capture');
 });

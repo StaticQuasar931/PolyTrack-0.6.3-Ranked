@@ -2,15 +2,24 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 539,
+    "number": 541,
     "version": "0.6.3",
-    "revision": 446,
+    "revision": 447,
     "notes": [
-      "Ranked snapshot 100 adds 1,709 verified results and updates 392 faster personal bests across 49 tracks.",
-      "Overall rankings, event standings, profiles, and Workshop data carry forward unchanged."
+      "Reduced the Pages deployment archive size without removing older snapshot links. Ranked standings are unchanged."
     ]
   },
   "entries": [
+    {
+      "number": 539,
+      "title": "Verified Ranked Snapshot 100",
+      "commit": "b69fe71e1c96c7b23abadceb2c132025b70d13cc",
+      "committedAt": "2026-12-06T08:59:21.000Z",
+      "notes": [
+        "Ranked snapshot 100 adds 1,709 verified results and updates 392 faster personal bests across 49 tracks.",
+        "Overall rankings, event standings, profiles, and Workshop data carry forward unchanged."
+      ]
+    },
     {
       "number": null,
       "title": "Publish verified PolyTrack Ranked snapshot generation 100",
@@ -176,15 +185,6 @@ const historyData = {
       "committedAt": "2026-12-02T00:42:06.000Z",
       "notes": [
         "Stopped partial saved track results from appearing as the track player total."
-      ]
-    },
-    {
-      "number": 518,
-      "title": "Current Events Metadata",
-      "commit": "46ef6b4730aaffcf32a96ff66a9be60e6b785950",
-      "committedAt": "2026-12-02T00:23:40.000Z",
-      "notes": [
-        "Updated the current Weekly and Pickle Virus event information. Standings and points are unchanged."
       ]
     }
   ],

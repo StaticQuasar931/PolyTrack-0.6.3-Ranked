@@ -1,0 +1,147 @@
+name: Publish grouped Ranked Pages archive
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      expected_source_commit:
+        description: Expected exact main commit to publish
+        required: true
+        type: string
+      rehearse_deployed_source:
+        description: Rebuild an already-served source during the approved Pages cutover
+        default: false
+        type: boolean
+  # Bot commits made with GITHUB_TOKEN do not emit a downstream push run.
+  workflow_run:
+    workflows:
+      - Capture snapshots and verify replays
+      - Sync Kodub weekly fallback
+      - Manually sync public event catalog and bounded snapshots
+      - Authorized one-time snapshot repair
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ranked-pages-production-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.repository == 'StaticQuasar931/PolyTrack-0.6.3-Ranked' && github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository))
+    permissions:
+      contents: read
+      deployments: read
+      pages: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      source: ${{ steps.source.outputs.sha }}
+      ready: ${{ steps.archive.outputs.ready }}
+    steps:
+      - name: Pin current main and skip an already-deployed source
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ inputs.expected_source_commit || (github.event_name == 'push' && github.sha) || '' }}
+          REHEARSE_DEPLOYED: ${{ github.event_name == 'workflow_dispatch' && inputs.rehearse_deployed_source }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mode="$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)"
+          if [ "$mode" != workflow ]; then
+            echo 'Legacy Pages remains configured; no custom deployment.'
+            echo skip=true >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          [[ "$current" =~ ^[a-f0-9]{40}$ ]]
+          if [ -n "$EXPECTED" ] && [ "$EXPECTED" != "$current" ]; then
+            echo 'Requested source was superseded; no build.'
+            echo skip=true >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "sha=$current" >> "$GITHUB_OUTPUT"
+          if [ "$REHEARSE_DEPLOYED" = true ]; then
+            test "$EXPECTED" = "$current"
+            exit 0
+          fi
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=github-pages&sha=$current&per_page=20" --jq '.[].id'); do
+            state="$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses?per_page=1" --jq '.[0].state')"
+            if [ "$state" = success ]; then
+              echo skip=true >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        if: steps.source.outputs.skip != 'true'
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout: tools
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        if: steps.source.outputs.skip != 'true'
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Verify and archive the exact tracked public tree
+        id: archive
+        if: steps.source.outputs.skip != 'true'
+        env:
+          SOURCE: ${{ steps.source.outputs.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          generation="$(git show HEAD:snapshot-current.json | jq -r .currentdir)"
+          [[ "$generation" =~ ^public-snapshots[1-9][0-9]*$ ]]
+          git show HEAD:index.html | grep -F "name=\"polytrack-snapshot\" content=\"./$generation/\"" >/dev/null
+          git show HEAD:tools/overall-rank-history.json | jq -e --arg dir "$generation" '.directory == $dir' >/dev/null
+          raw="$RUNNER_TEMP/pages-control.tar"
+          packed="$RUNNER_TEMP/artifact.tar.gz"
+          git archive --format=tar --output="$raw" HEAD
+          node tools/group-pages-tar.mjs "$raw" "$packed"
+          tar -tf "$raw" | LC_ALL=C sort > "$RUNNER_TEMP/raw.paths"
+          tar -tzf "$packed" | LC_ALL=C sort > "$RUNNER_TEMP/packed.paths"
+          cmp "$RUNNER_TEMP/raw.paths" "$RUNNER_TEMP/packed.paths"
+          for p in index.html snapshot-current.json "$generation/index.json" "$generation/bootstrap-fast.json"; do
+            test "$(tar -xOf "$raw" "$p" | sha256sum)" = "$(tar -xzOf "$packed" "$p" | sha256sum)"
+          done
+          test "$(stat -c '%s' "$packed")" -le 975000000
+          echo ready=true >> "$GITHUB_OUTPUT"
+          printf 'Built %s with %s unchanged paths and %s bytes. No Firebase access.\n' "$SOURCE" "$(wc -l < "$RUNNER_TEMP/raw.paths")" "$(stat -c '%s' "$packed")" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: steps.archive.outputs.ready == 'true'
+        with:
+          name: github-pages
+          path: ${{ runner.temp }}/artifact.tar.gz
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+  deploy:
+    needs: package
+    if: needs.package.outputs.ready == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Refuse a superseded archive before changing live Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ needs.package.outputs.source }}
+        run: test "$SOURCE" = "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+      - name: Deploy verified archive
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
+        id: deployment

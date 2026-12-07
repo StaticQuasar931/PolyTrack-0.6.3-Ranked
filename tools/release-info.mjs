@@ -1,13 +1,12 @@
 const releaseInfo = {
-  "number": 539,
+  "number": 541,
   "version": "0.6.3",
-  "revision": 446,
+  "revision": 447,
   "notes": [
-    "Ranked snapshot 100 adds 1,709 verified results and updates 392 faster personal bests across 49 tracks.",
-    "Overall rankings, event standings, profiles, and Workshop data carry forward unchanged."
+    "Reduced the Pages deployment archive size without removing older snapshot links. Ranked standings are unchanged."
   ],
-  "preparedAt": "2026-12-06T08:59:21.000Z",
-  "committedAt": "2026-12-06T08:59:21.000Z"
+  "preparedAt": "2026-12-07T02:00:52.000Z",
+  "committedAt": "2026-12-07T02:00:52.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
