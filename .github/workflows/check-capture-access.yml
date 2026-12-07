@@ -1,39 +1,42 @@
-name: Check private snapshot access
+name: Rehearse grouped Pages archive without deploying
 on:
   workflow_dispatch:
-    inputs:
-      expected_source_commit:
-        description: Exact tested main commit
-        type: string
-        required: true
-      recipient_public_key:
-        description: Optional public RSA key for an encrypted issuer identity
-        type: string
-        required: false
+
 permissions:
   contents: read
+
 jobs:
-  preflight:
-    if: github.repository == 'StaticQuasar931/PolyTrack-0.6.3-Ranked' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-    concurrency:
-      group: polytrack-capture-access-preflight
-      cancel-in-progress: false
+  archive:
+    if: github.repository == 'StaticQuasar931/PolyTrack-0.6.3-Ranked' && github.ref == 'refs/heads/ops/ranked-pages-grouped-preflight'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout: tools
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Check exact tested source
-        env:
-          EXPECTED_SOURCE_COMMIT: ${{ inputs.expected_source_commit }}
-        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_COMMIT"
-      - name: Test zero-data diagnosis
-        run: node --test tools/capture-access-diagnostics.test.mjs tools/worker-capture-fetch.test.mjs tools/check-worker-capture-access.test.mjs
-      - name: Check private access without database requests
-        env:
-          FIREBASE_VERIFIER_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_VERIFIER_SERVICE_ACCOUNT }}
-          CAPTURE_DIAGNOSTIC_RECIPIENT_KEY: ${{ inputs.recipient_public_key }}
-        run: node tools/capture-access-diagnostics.mjs
+      - name: Archive the exact already-live Gen 100 source only
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE=bbc7db32ef5f7e59a9a57ee39a6675fae9d5e228
+          test "$(git rev-parse HEAD^)" = "$SOURCE"
+          test "$(git show "$SOURCE:snapshot-current.json" | jq -r .currentdir)" = public-snapshots100
+          raw="$RUNNER_TEMP/current-control.tar"
+          packed="$RUNNER_TEMP/current-grouped.tar.gz"
+          git archive --format=tar --output="$raw" "$SOURCE"
+          node tools/group-pages-tar.mjs "$raw" "$packed"
+          tar -tf "$raw" | LC_ALL=C sort > "$RUNNER_TEMP/a.paths"
+          tar -tzf "$packed" | LC_ALL=C sort > "$RUNNER_TEMP/b.paths"
+          cmp "$RUNNER_TEMP/a.paths" "$RUNNER_TEMP/b.paths"
+          for p in index.html snapshot-current.json public-snapshots100/index.json public-snapshots99/index.json public-snapshots91/index.json; do
+            test "$(tar -xOf "$raw" "$p" | sha256sum)" = "$(tar -xzOf "$packed" "$p" | sha256sum)"
+          done
+          bytes="$(stat -c '%s' "$packed")"
+          test "$bytes" -le 700000000
+          printf 'Existing source %s: %s identical paths, %s grouped bytes. No deployment or Firebase access.\n' "$SOURCE" "$(wc -l < "$RUNNER_TEMP/a.paths")" "$bytes" | tee -a "$GITHUB_STEP_SUMMARY"
