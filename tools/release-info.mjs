@@ -1,12 +1,13 @@
 const releaseInfo = {
-  "number": 542,
+  "number": 543,
   "version": "0.6.3",
-  "revision": 448,
+  "revision": 449,
   "notes": [
-    "Corrected the GitHub Pages deployment archive format. Ranked standings are unchanged."
+    "Ranked snapshot 101 adds 2,912 verified results and 513 faster personal bests across 189 tracks.",
+    "Overall standings were recalculated and profiles now include current equipped Workshop car parts. Event standings and Event RP carry forward unchanged."
   ],
-  "preparedAt": "2026-12-07T02:20:24.000Z",
-  "committedAt": "2026-12-07T02:20:24.000Z"
+  "preparedAt": "2026-12-07T02:23:51.000Z",
+  "committedAt": "2026-12-07T02:23:51.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

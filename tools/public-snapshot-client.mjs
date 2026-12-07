@@ -1,5 +1,5 @@
 import {snapshotPublicationTime} from './snapshot-publication.mjs';
-import {expandRacerDirectory} from './racer-directory-codec.mjs';
+import {expandRacerDirectory,expandCosmeticDirectory} from './racer-directory-codec.mjs';
 import {documentSnapshotPayloadShards,parseSnapshotPayloadShards,snapshotPayloadBase} from './snapshot-payload-shards.mjs';
 export {readSnapshotPublicationMeta} from './snapshot-publication.mjs';
 import {preparePublicRecordingPlayback} from './public-replay-playback.mjs';
@@ -7,7 +7,8 @@ import {matchingTrackStatistics,snapshotConfirmationTime} from './snapshot-confi
 import {normalEventRecordingState,eventRecordingCandidateMatches,eventRecordingToNormal} from './event-recording-binding.mjs';
 import {publicEventPlaybackForPublication as publicEventPlaybackProjection} from './public-event-playback.mjs?v=185';
 const G99_OVERALL_PIN={"version":1,"generation":99,"indexHash":"8cbd78ce2311b9441cf025a0e206eafc507113b34171ad16d91c8ab8751c8d69","key":{"algorithmVersion":"participation-v8-s1","pagingVersion":1,"schemaVersion":6,"updatedAt":1795949840382,"sourceRevision":5975,"revision":5975,"capturedAt":"2026-11-22T22:38:32.235Z","pageSize":100,"pageCount":52,"publishedEntries":5127,"totalEntries":5127,"sourceComplete":true,"ranksExact":true,"totalEntriesExact":true},"rankedCount":2572,"minRankedTracks":3,"previewDigest":"9cd7f0b25cf3541f92066e104317843f1f517a58f5a01e0aa38a602afe2019fd","pageDigests":["b29306288ce050f6996fe56558174d4e4f9054c9d38753b324f701f3677f9a2e","f75f4caba515652628f5ab77087e1d52ba2b69d35d53b4a7ba5c777983b2c940","fde84373cde9d5fab9f8ba82e93f86fb9a7b78ff3536f6cfd8b4e68358a012ae","6deda4dd96901827b047d1cbb96fd2117431d07ff750bba62e23c23f692a7986","6f3c98065f45c8f6d330ceae600633cc33d9acbc832ca5f94739b4b272d9916c","e1c8f526f2f4bc0aa9cb3d347341a09457cbabfba2b39f7661ebfd2a18536090","d7c3354243a38078338f8f873eb04c07447591bc3d4b29bf80eeade6e2122d5e","5abc6063ccc891d7ef539e6e6c3767b543349e03f1de0789ab973cc9408983d8","be2bdd2fb769c4f3d8df5aa79aa63bec10b5f19463f7a1f29f444bab5586fabe","653ce6fc7c2d1f0df16b8929db4738b0daff9615740d70339dc772e2184cedb0","c035e824bca0d70c222d66e337d7a0502ec11095859690364346d345915e51d8","d2d587620fab2f25098def7f5c32a6100e1f953e0eabeb26f22f4271984c5d49","d9d22c4b7f9ceaa996cd1e81b9dfc9788429cc5965720997ef620d2c40ecd10f","539db07e932b724a61406ed579be4e56e51ee923e50242fd055a14b5fde1480a","dec9682f29f57b0e8474098635e11fe9ecb8a8142d42650232f88cb217b32ec9","e082f2d5e06dd5ebe6b8c7faaace1c392f2051d671889eb480ad6c2b4cea2ad8","411e5836c0155c92273aab3ba38f6f7774689caf623ae315935223bed352b1e5","6314baaee9638ba3f9cff373db4c38ad16f2b9e642e0b3571d3b446921615afe","5abf5f9ebec48427eb179a91f9cdb94f86adf65854c6c7436c81773a51e64549","05cdfb45e3b07cb6e7f944c36f717e6a49923cd77463caf7c22426b7f2fca79c","a54f9869fb3f7a59b553af52970bf1afd683c5b7f37134754e833739fd63ff6e","2cd44c346acf45836125ec7ed4b4f4d0cc76fda87b01311028b97f5728b6e4ea","223f3a7408301f22439e41dc1cd698d0bf832f8a1362a4d2c2ca7ba71c717481","715ecc06559d99139811aa3fd929c9ebf6eb261c6fe0119ed5c45511771adfd0","0e779a142dff3f5b9c6d897eac8c5e575f5704f5676d60f2cad579577eef957d","25251d2a8bcb1275f052a64df5fbbf3f3cf55b4f0719973416e29ce8a7cdb577"]};
-const verifiedG99Overall=Symbol();
+const G101_OVERALL_PIN={"version":1,"generation":101,"indexHash":"f086803301cbd2a1253ca8a5a5885829fad2da6b71f83c669ad401f26a884cef","key":{"algorithmVersion":"participation-v8-s1","pagingVersion":1,"schemaVersion":6,"updatedAt":1796609093200,"sourceRevision":5976,"revision":5976,"capturedAt":"2026-11-22T22:38:32.235Z","pageSize":100,"pageCount":66,"publishedEntries":6593,"totalEntries":6593,"sourceComplete":true,"ranksExact":true,"totalEntriesExact":true},"rankedCount":3194,"minRankedTracks":3,"previewDigest":"02e7021574c7d3e8c4738c3e7e749c33694844775785c866682f2ff625bf3be8","pageDigests":["c48df4d9e9350f36d5a9f9375d683cf0031c7724b288460120bbae6425122d0a","41bbda67d7b85fdcc4195fb8922ef312f35fa2ba97d2186b496a28e96a02e0bd","0e423f73d06bb5622d3b8880094ec96847fbc57e96905da2fed0ff981e6831ba","d540774e378c07630e8eaac14ccac27d3fe37d8b2e04e50a833d8578c43e56a9","bee53cee10b5c58ca3ad91aa640623952fbdbfc35dcdca1a9f2495f8dcbad8e7","4d773bc2806b47c40090f04a21f1f8dfc5092dfc1de13c18212bbbd3f88e66f8","79094fa10976b4980aaa46ec357f4f3178f5161b83c411a0bfccab00be204d29","2526686265dd27b543bd9bfb82772c18b099df745d54da22f861c4ad1117590c","ac46fe43ac5ae0749647911888901ef7691c9d2429ccac8d113eed2f46f64077","1299600d5bc42dca22282ccb30e0dd773124f5e5a52e05de1c42b8110605e823","af46253058e5dc5275139415b9b594217cf93de8664e278801d46d114b5a1679","9aa87eded1323a321e08bdc9cabaf43adc961bffbb8b662955a797dc4bd924d9","0bac35c55fc0ffb66e0cb23cb18c70f9d33cdf054be93a981c1cfa9137417f27","65867320f951ab1020209cc7979f29f0cb681450c467f3d954e107c531968321","9b713cde40f1a304a8b4efc9bbe95d91999b773842d43802024d32f18dcf88e2","c4b7b17e53c68c4b41feca6e8d7f9e3896f29fb09bcc398ad8eb4a919e8336d4","d1a32b6ebe5f5e62422cafb1a5c027cfde9efee078a295f3b60401407cd4a8fa","0440df9d417be875b00a2ef0b435ba60c429f4b4afdac42e5154b35c898752ea","0165692b6dabfa0be1ec455e65fac75973e28c336db4ddbf1549f609bd5de2b6","77749582c7fe4b6d784ea2d4509d22f43671394dde4e086e12af2e7e3bbc0c75","fae3edfca8c5c22660383fa3945c2ba72d3e255dc32b873cadec5b3e37d76b06","42ba77769cca7ec37689d890f99171a103a749a23910cc04dbc0efa9f596cf16","cf2237bf9fd5bbba03f721fc66827a31919027978cace88356b7f5f6c9aa6a11","f1cd91273508ab4030a64b4ed78245eb85a35d1bc00f7fba7fa07e1d4a85a8c3","2055693e03e5055aeb6cfa33ee6b269d90b2255df13b3da39e03c74438f790db","909aefe490849f85b1098085eb3239bdd98fde2d5f20612c62de752a36ff4ea6","d782dfbfb56ba6b2005bff2df95bb8302ccfe9c0e58d4a4b1c6c1dd7f87ba65e","c56fd5bedf1eb145e20d493be33f87efcc56272209d70c3498628ed40f9a8078","025fb0e72e4198c2a9a4e9f9c7997f3e7e99346bd06b0206c1c5f14adc6cc894","600d54ff6c96682850173e921733cff93d99ee6a8b66f0782dcaf0448594c261","f4121e971cceef29acaa2ca475270dc2d8badc688a7d0b59922bc64de74005cc","b65ab7d042e212a8b721eb4a7fa2c439891b4315fbe48a4452dae00dcfb1b871","6d3ae3855cb11f9e1fa2034abe98eb3f03fd93fef098dbd766bc67893c542a58","16eb040afe17448c9fb5277ca18dd2030a26a63a8ec335425503d892c1185853","cf2a9241bc078546493afc5a11e15fb5c1e2f5345bce4d241ced6b01b6ee1be4","ccbf1dd5d4528f272ceb9486e92805d5ee2e39c8d4afe417cb0cc81b2eac852c","faf26a71b37d113fa939c995ab6f26aff259e73df65e42221632205c6813df0a","54224dc46167ff8e2ca71dd1e459e95558ca29fe0cbfb44d146bd2a0d0d53d79","ddbf3937d9e7369f7e054adb40cbeff5a96ec63970b55282b76b04a22660c095","96024c6c1aa3e96abcb1484124e529a088edb1c362a13760e11e421476f443a7","1b1249908025af8b3b760052e8b1ccf55324889b9eaebc2a3736c8b2be829145","753cc47eae127a26683eac0eebd078efb25d412c57676fba7bcf8069a8ef3985","e212cbc4b5b4930f3b1b7018cec7f4664fcb9d24013caf149be9fb87933c17b6","efcce36ab44f2b5f0760d5afbd5d80fa04fbb5306f863bead7a6ea0c311f437c","37dc4878493e009a5231430dc90cbe4cb1f91bd32b3aef64ea4a644f0df0b26f","837ee086eb9661f9718cee0fcebfd7fa6f2298a10bc0047a75ce786888c013f9","8a0faddd8234d64a3f5b65c4170667be5797d8170d5330f3c1fd3bbbf4d31699","71487c46b22663c2ad4344f846c766a4b119464bbbaa20f1a1cd344036ec5ad6","117573ded682189c2311ddab3f39b35fe7baa28ec68fcac038f4504883234dfc","74a347349c0522f3713dc2b6af7656ae9afd3d00978639613f642246be2ce37d","f7cdabe13c4734f65174c61fad5efa38b2993379440496c54ae965bceb406682","912edc12de43964c405aa78d938df975d2e85eff32975f5865c8eceeb51c4336","a21c9cbdcb8a4ea4c12a3c0f7809db74b930e2783537457762516e31874dab58","1a8469bafa34f16b0a669ab84be1f9f3ac7598bb2b6e042a8a07dc059c0f5961","e4a091433feedfd9a046fd83a74f02f7d8ac1b11f41d2c591903c2d71894b812","07d9026e28e3fb801485c02a0a86b93380741ef1bb1e62a41b2920d31d9e2450","e91d40137b81d1bfdec9d640af04c13a6095fede0695160a67873e49475bb579","30f46d74015834c552946df6489889a5ee67ecf14466df33fe6ac5e303b9a797","0f34c7499981e44850342565fcb962d6af245d8100bfadd9e3bce24e7d8837f5","590c2349849e86e8160c3f407f03ab6187c0bcab251461c6187e7dc3fb31a58e","737068a191976bb2dca62961da3d61a2c3c4764a666d0b3eada60f36d5fdc9c2","53ad2bdfd5c960ffa1e7862621abf5b6902eb187758ed5318902425dd6c5dfd1","a2cab4549060e517636595066bd6c72f6c8c707213d11ed849b060cce0eb0995","782dd038368f051f943009b1f2946ba700045ec4919f091154bd792407e81f7f","612f1776c860a4964a95389f7fa9b403822413addde6d5562c0769a55a299691","994d535e8ce59809ae41745968f4a115fda3f56409a9818fef5f231a16e1bc35"]};
+const verifiedPinnedOverall=Symbol();
 const officialG99Roots=new Set([
   'https://staticquasar931.github.io/PolyTrack-0.6.3-Ranked/public-snapshots99/',
   'https://cdn.jsdelivr.net/gh/StaticQuasar931/PolyTrack-0.6.3-Ranked@76b06631c38e3c60e79f7c0fdc7bb16b65c9004b/public-snapshots99/'
@@ -331,7 +332,9 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
         if(body!==null&&body.length>2*1024*1024)throw Error('Public backup exceeds size limit');
         let value=materialized||JSON.parse(body);
         if(kind==='racer-directory')value=await expandRacerDirectory(value);
-        if(!value||typeof value!=='object'||Array.isArray(value)||(!['event-replay','event-playback','snapshot-meta','manifest','track-statistics','snapshot-paging'].includes(kind)&&!Number.isFinite(value.updatedAt)))throw Error('Invalid public backup');
+        if(kind==='cosmetic-directory')value=await expandCosmeticDirectory(value);
+        const packedProjection=packed&&kind==='overall-projection'&&value?.version===3&&value.encoding==='gzip-base64-json-v1';
+        if(!value||typeof value!=='object'||Array.isArray(value)||(!packedProjection&&!['event-replay','event-playback','snapshot-meta','manifest','track-statistics','snapshot-paging'].includes(kind)&&!Number.isFinite(value.updatedAt)))throw Error('Invalid public backup');
         if(kind==='event-playback'){
           const board=await readAtGeneration('event',id,'',requestedGeneration);
           const entry=board?.pendingPlaybacks?.find(row=>row.runId===accountId);
@@ -344,8 +347,9 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
         if(kind==='track'&&value.trackId!==id)throw Error('Public track identity mismatch');
         if(kind==='track-preview'||kind==='track-page')validateTrackSlice(value,kind,id,accountId);
         let certifiedOverallPayload=false;
-        if(proof?.sha256&&packed&&/\/public-snapshots99\/$/.test(packageBase.pathname)){
-          const pin=G99_OVERALL_PIN;
+        const pin=/\/public-snapshots99\/$/.test(packageBase.pathname)?G99_OVERALL_PIN:
+          /\/public-snapshots101\/$/.test(packageBase.pathname)?G101_OVERALL_PIN:null;
+        if(proof?.sha256&&packed&&pin){
           if(kind==='overall-preview'){
             if(proof.sha256===pin.previewDigest&&value.rankedWindow===undefined&&
               Object.keys(pin.key).every(field=>value[field]===pin.key[field])){
@@ -361,13 +365,27 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
         if(kind==='event'&&value.id!==id)throw Error('Public event identity mismatch');
         if(kind==='profile'&&value.accountId!==id)throw Error('Public profile identity mismatch');
         if(kind==='cosmetic-directory'&&(!value.entries||typeof value.entries!=='object'||Array.isArray(value.entries)||Object.entries(value.entries).some(([id,row])=>!/^[a-f0-9]{64}$/.test(id)||!row?.value||typeof row.value!=='object'||Array.isArray(row.value))))throw Error('Invalid snapshot cosmetics');
-        if(kind==='racer-directory'&&(!value.entries||typeof value.entries!=='object'||Array.isArray(value.entries)||Object.entries(value.entries).some(([id,row])=>!/^[a-f0-9]{64}$/.test(id)||!row||typeof row!=='object'||Array.isArray(row)||!Number.isFinite(row.updatedAt)||Object.keys(row).some(key=>!['updatedAt','name','nickname','countryCode','carStyle','carId','carColors','profileCosmetics','cosmeticContext'].includes(key))||Object.hasOwn(row,'cosmeticContext')&&!validCosmeticContext(row.cosmeticContext))))throw Error('Invalid snapshot racer directory');
+        if(kind==='racer-directory'){
+          const entries=value.entries;
+          if(!entries||typeof entries!=='object'||Array.isArray(entries))throw Error('Invalid snapshot racer directory');
+          const equipped=[];
+          for(const [id,row] of Object.entries(entries)){
+            if(!/^[a-f0-9]{64}$/.test(id)||!row||typeof row!=='object'||Array.isArray(row)||!Number.isFinite(row.updatedAt)||
+               Object.keys(row).some(key=>!['updatedAt','name','nickname','countryCode','carStyle','carId','carColors','profileCosmetics','cosmeticContext','workshopStyle'].includes(key))||
+               Object.hasOwn(row,'cosmeticContext')&&!validCosmeticContext(row.cosmeticContext))throw Error('Invalid snapshot racer directory');
+            if(Object.hasOwn(row,'workshopStyle'))equipped.push(row.workshopStyle);
+          }
+          if(equipped.length){
+            const {readWorkshopStyle}=await import('./public-workshop-style.mjs');
+            if(equipped.some(style=>readWorkshopStyle(style)===undefined))throw Error('Invalid snapshot equipped Workshop style');
+          }
+        }
         if(kind==='profile-results'&&(value.accountId!==id||!Array.isArray(value.results)||value.results.length>2000||value.results.some(row=>!/^[a-f0-9]{64}$/.test(row?.trackId||''))))throw Error('Public profile results identity mismatch');
         if(kind==='recording'&&(typeof value.recording!=='string'||value.recording.length>850000||!Number.isSafeInteger(value.frames)||value.frames<1))throw Error('Invalid public recording');
         if(kind==='archive-month'&&(!Array.isArray(value.periods)||value.periods.length>500||value.periods.some(p=>typeof p?.id!=='string'||!Number.isSafeInteger(p.startsAt)||new Date(p.startsAt).toISOString().slice(0,7)!==id)))throw Error('Invalid archive month');
         if(kind==='event-replay'&&(value.periodId!==id||value.accountId!==accountId||typeof value.replay!=='string'||value.replay.length>65536))throw Error('Public replay identity mismatch');
         const result={...value,_publicBackup:true,_dataSource:'snapshot',...(packagePublishedAt&&(trackBoard||overallBoard||['event','event-totals','snapshot-meta'].includes(kind))?{_snapshotPackageAt:packagePublishedAt}:{})};
-        if(certifiedOverallPayload)result[verifiedG99Overall]=true;
+        if(certifiedOverallPayload)result[verifiedPinnedOverall]=true;
         if(trackBoard||overallBoard||kind==='event'||kind==='event-totals'){
            if(trackBoard)knownTrack=saved.get('track-statistics.json')?.value?.tracks?.[id]||knownTrack;
            const previewStatistics=knownPreview&&knownPreview.trackId===id&&
@@ -428,6 +446,8 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
     if(!context||typeof context!=='object'||Array.isArray(context))return false;
     const counts=['rank','raceCount','pbCount','trackWins','extraCount','totalPlaytimeMs'];
     return Object.entries(context).every(([key,value])=>counts.includes(key)?Number.isSafeInteger(value)&&value>=0:
+      key==='medals'?value&&typeof value==='object'&&!Array.isArray(value)&&Object.entries(value).every(([tier,total])=>
+        ['gold','silver','bronze'].includes(tier)&&Number.isSafeInteger(total)&&total>=0):
       key==='badges'?value&&typeof value==='object'&&!Array.isArray(value)&&Object.entries(value).every(([badge,enabled])=>badge==='betaTester'&&typeof enabled==='boolean'):
       key==='cosmeticUnlocks'?Array.isArray(value)&&value.length<=32&&value.every(unlock=>typeof unlock==='string'&&unlock.trim()===unlock&&/^[A-Za-z][A-Za-z0-9_-]{0,63}:[A-Za-z0-9_-]{1,64}$/.test(unlock)):false);
   }
@@ -602,7 +622,7 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
     const rows=[];
     for(const [i,slice] of pages.entries()){
       const bound=preview.pageBounds[first+i];
-      if(!slice||preview[verifiedG99Overall]&&!slice[verifiedG99Overall]||['publishedEntries','totalEntries','totalEntriesExact','sourceComplete','ranksExact','pageSize','pageCount',
+      if(!slice||preview[verifiedPinnedOverall]&&!slice[verifiedPinnedOverall]||['publishedEntries','totalEntries','totalEntriesExact','sourceComplete','ranksExact','pageSize','pageCount',
         'pagingVersion','capturedAt','updatedAt','revision','sourceRevision','algorithmVersion','schemaVersion'].some(key=>slice[key]!==preview[key])||
         Object.entries(bound).some(([key,value])=>slice.bounds[key]!==value))return null;
       rows.push(...slice.entries);
@@ -620,13 +640,13 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
     const epoch=generation,current=()=>epoch===generation;
     try{
       const preview=await readAtGeneration('overall-preview','','',epoch);
-      if(!current()||!preview?.[verifiedG99Overall])return null;
+      if(!current()||!preview?.[verifiedPinnedOverall])return null;
       const {lookupPublishedOverallRank}=await import('./overall-exact-rank-lookup.mjs?v=436');
       if(!current())return null;
       return await lookupPublishedOverallRank({rank,preview,isCurrent:current,maxMatches,readPage:async page=>{
         if(!current())return null;
         const slice=await readAtGeneration('overall-page',String(page),'',epoch);
-        return current()&&slice?.[verifiedG99Overall]?slice:null;
+        return current()&&slice?.[verifiedPinnedOverall]?slice:null;
       }});
     }catch{return null;}
   };

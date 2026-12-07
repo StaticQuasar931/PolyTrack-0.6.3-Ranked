@@ -49,3 +49,30 @@ export async function expandRacerDirectory(value){
   }))throw Error('Racer directory legacy identity mismatch');
   return full;
 }
+
+export async function encodeCosmeticDirectory(value){
+  const plain=bytes(value);
+  if(plain.length+1<=RACER_DIRECTORY_WIRE_BYTES)return value;
+  if(plain.length>RACER_DIRECTORY_EXPANDED_BYTES)throw Error('Cosmetic directory exceeds expanded limit');
+  const compressed=await bounded(new Blob([plain]).stream().pipeThrough(new CompressionStream('gzip')),RACER_DIRECTORY_WIRE_BYTES);
+  let binary='';for(let at=0;at<compressed.length;at+=32768)binary+=String.fromCharCode(...compressed.subarray(at,at+32768));
+  const wire={schemaVersion:2,encoding:'gzip-base64-v1',decodedBytes:plain.length,sha256:await hash(plain),data:btoa(binary)};
+  if(bytes(wire).length+1>RACER_DIRECTORY_WIRE_BYTES)throw Error('Snapshot cosmetic directory exceeds client limit');
+  return wire;
+}
+
+export async function expandCosmeticDirectory(value){
+  if(!object(value)||value.schemaVersion!==2)return value;
+  if(bytes(value).length+1>RACER_DIRECTORY_WIRE_BYTES||value.encoding!=='gzip-base64-v1'||
+    !Object.keys(value).every(k=>['schemaVersion','encoding','decodedBytes','sha256','data'].includes(k))||
+    !Number.isSafeInteger(value.decodedBytes)||value.decodedBytes<1||value.decodedBytes>RACER_DIRECTORY_EXPANDED_BYTES||
+    !/^[a-f0-9]{64}$/.test(value.sha256||'')||typeof value.data!=='string'||value.data.length>RACER_DIRECTORY_WIRE_BYTES||
+    value.data.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(value.data))throw Error('Invalid cosmetic directory transport');
+  const compressed=Uint8Array.from(atob(value.data),char=>char.charCodeAt(0));
+  const plain=await bounded(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip')),value.decodedBytes);
+  if(plain.length!==value.decodedBytes||await hash(plain)!==value.sha256)throw Error('Cosmetic directory integrity mismatch');
+  const full=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(plain));
+  if(!object(full)||!object(full.entries)||!Number.isSafeInteger(full.updatedAt)||full.updatedAt<0||
+    !Object.keys(full).every(k=>['entries','updatedAt'].includes(k)))throw Error('Invalid expanded cosmetic directory');
+  return full;
+}

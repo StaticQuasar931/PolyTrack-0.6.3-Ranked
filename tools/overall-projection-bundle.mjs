@@ -7,16 +7,23 @@ const positive=value=>Number.isSafeInteger(value)&&value>0;
 const count=value=>Number.isSafeInteger(value)&&value>=0;
 const only=(value,keys)=>value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).every(key=>keys.includes(key));
 const FIELDS=['accountId','timeMs','pbAt','weight','runVerified','integrityVerified','pbCount','totalPlaytimeMs','accountCreatedAt'];
+const FILE_LIMIT=2*1024*1024;
+const PROJECTION_EXPANSION_LIMIT=8*1024*1024;
+const TRANSPORT=['_publicBackup','_dataSource','_snapshotCapturedAt'];
 
-// Scoring inputs only. No replay bytes, private source metadata, identities or cosmetics.
-export function decodeOverallProjectionBundle(bundle,{overall,generation}={}){
+function stripTransport(bundle){
   if(bundle&&typeof bundle==='object'&&!Array.isArray(bundle)){
-    const transport=['_publicBackup','_dataSource','_snapshotCapturedAt'];
     if(Object.hasOwn(bundle,'_publicBackup')&&bundle._publicBackup!==true||
       Object.hasOwn(bundle,'_dataSource')&&!['snapshot','cached'].includes(bundle._dataSource)||
       Object.hasOwn(bundle,'_snapshotCapturedAt')&&!positive(bundle._snapshotCapturedAt))throw Error('Invalid projection transport metadata');
-    bundle=Object.fromEntries(Object.entries(bundle).filter(([key])=>!transport.includes(key)));
+    return Object.fromEntries(Object.entries(bundle).filter(([key])=>!TRANSPORT.includes(key)));
   }
+  return bundle;
+}
+
+// Scoring inputs only. No replay bytes, private source metadata, identities or cosmetics.
+export function decodeOverallProjectionBundle(bundle,{overall,generation}={}){
+  bundle=stripTransport(bundle);
   const compact=bundle?.version===2;
   if(!only(bundle,['version',...BINDINGS,'boards',...(compact?['accounts']:[])])||![1,2].includes(bundle.version)||
       !BINDINGS.every(key=>bundle[key]===overall?.[key])||!positive(bundle.sourceRevision)||
@@ -49,6 +56,27 @@ export function decodeOverallProjectionBundle(bundle,{overall,generation}={}){
   });
 }
 
+export async function readOverallProjectionBundle(value,options={}){
+  if(value?.version!==3)return decodeOverallProjectionBundle(value,options);
+  const bundle=stripTransport(value);
+  if(!only(bundle,['version','encoding','decodedBytes','payload'])||bundle.encoding!=='gzip-base64-json-v1'||
+    !positive(bundle.decodedBytes)||bundle.decodedBytes>PROJECTION_EXPANSION_LIMIT||typeof bundle.payload!=='string'||
+    bundle.payload.length>FILE_LIMIT||bundle.payload.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(bundle.payload))throw Error('Invalid packed Overall projection');
+  const compressed=Uint8Array.from(atob(bundle.payload),char=>char.charCodeAt(0));
+  const reader=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+  const decoded=new Uint8Array(bundle.decodedBytes);
+  let offset=0;
+  try{
+    for(;;){const {value,done}=await reader.read();if(done)break;
+      if(offset+value.byteLength>decoded.byteLength)throw Error('Packed Overall projection exceeds declared size');
+      decoded.set(value,offset);offset+=value.byteLength;}
+  }finally{await reader.cancel().catch(()=>{});}
+  if(offset!==decoded.byteLength)throw Error('Packed Overall projection size mismatch');
+  const plain=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(decoded));
+  if(plain?.version!==2)throw Error('Invalid inner Overall projection');
+  return decodeOverallProjectionBundle(plain,options);
+}
+
 export async function decodeProjectionResults(packed){
   if(packed?.resultBundleVersion!==1||packed.resultBundleEncoding!=='gzip-base64-json-v1'||
       packed.resultBundleComplete!==true||typeof packed.resultBundle!=='string'||packed.resultBundle.length>1400000)throw Error('Invalid projection result bundle');
@@ -71,7 +99,7 @@ export async function createOverallProjectionBundle({overall,results,tracks}={})
       [row.accountId||row.userId,row.timeMs,row.pbAt??0,row.weight,row.runVerified,row.integrityVerified,
         row.pbCount??0,row.totalPlaytimeMs??0,row.accountCreatedAt??0])];
   })};
-  if(new TextEncoder().encode(JSON.stringify(bundle)).length>2*1024*1024){
+  if(new TextEncoder().encode(JSON.stringify(bundle)+'\n').length>FILE_LIMIT){
     const accounts=[],indices=new Map();
     const boards=bundle.boards.map(board=>[...board.slice(0,4),board[4].map(tuple=>{
       if(!indices.has(tuple[0])){indices.set(tuple[0],accounts.length);accounts.push(tuple[0]);}
@@ -79,8 +107,17 @@ export async function createOverallProjectionBundle({overall,results,tracks}={})
     })]);
     bundle={...bundle,version:2,accounts,boards};
   }
-  if(new TextEncoder().encode(JSON.stringify(bundle)).length>2*1024*1024)throw Error('Overall projection source exceeds snapshot file limit');
-  const generation='bound-source-check',boards=decodeOverallProjectionBundle(bundle,{overall,generation});
+  const bytes=new TextEncoder().encode(JSON.stringify(bundle));
+  if(bytes.byteLength+1>FILE_LIMIT){
+    if(bytes.byteLength>PROJECTION_EXPANSION_LIMIT)throw Error('Overall projection source exceeds its expansion limit');
+    const stream=new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'));
+    const compressed=new Uint8Array(await new Response(stream).arrayBuffer());
+    let binary='';
+    for(let i=0;i<compressed.length;i+=16384)binary+=String.fromCharCode(...compressed.subarray(i,i+16384));
+    bundle={version:3,encoding:'gzip-base64-json-v1',decodedBytes:bytes.byteLength,payload:btoa(binary)};
+    if(new TextEncoder().encode(JSON.stringify(bundle)+'\n').length>FILE_LIMIT)throw Error('Packed Overall projection exceeds snapshot file limit');
+  }
+  const generation='bound-source-check',boards=await readOverallProjectionBundle(bundle,{overall,generation});
   const decoded=await decodeProjectionResults(results);
   const check=projectLocalOverall({accountId:overall.entries?.[0]?.userId||overall.entries?.[0]?.accountId,
     generation,overall:{...overall,generation},results:{...decoded,generation},tracks:boards,acceptedPbs:[]});

@@ -2,14 +2,24 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 542,
+    "number": 543,
     "version": "0.6.3",
-    "revision": 448,
+    "revision": 449,
     "notes": [
-      "Corrected the GitHub Pages deployment archive format. Ranked standings are unchanged."
+      "Ranked snapshot 101 adds 2,912 verified results and 513 faster personal bests across 189 tracks.",
+      "Overall standings were recalculated and profiles now include current equipped Workshop car parts. Event standings and Event RP carry forward unchanged."
     ]
   },
   "entries": [
+    {
+      "number": 542,
+      "title": "Fix Ranked Pages Archive Format",
+      "commit": "b36bc6cb14e1451e8b5452dc5c305271b0c7957e",
+      "committedAt": "2026-12-07T02:20:24.000Z",
+      "notes": [
+        "Corrected the GitHub Pages deployment archive format. Ranked standings are unchanged."
+      ]
+    },
     {
       "number": 541,
       "title": "Preserve Snapshot Links in Smaller Pages Builds",
@@ -176,15 +186,6 @@ const historyData = {
       "committedAt": "2026-12-02T02:09:05.000Z",
       "notes": [
         "Race a nearby verified rival from the track screen. The new button shows how much faster their time is than your best."
-      ]
-    },
-    {
-      "number": 520,
-      "title": "Rolling Hills Event Points",
-      "commit": "a5c487930e3c1047d334d1d9d5aa11a563878580",
-      "committedAt": "2026-12-02T01:06:07.000Z",
-      "notes": [
-        "Restored 184 missing Rolling Hills Racer awards. Eligible verified best runs receive at least 1 Event RP. Other event results and Overall ranks are unchanged."
       ]
     }
   ],
