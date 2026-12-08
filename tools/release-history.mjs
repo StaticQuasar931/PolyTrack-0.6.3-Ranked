@@ -2,14 +2,23 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 544,
+    "number": 545,
     "version": "0.6.3",
-    "revision": 450,
+    "revision": 451,
     "notes": [
-      "New Ranked personal bests keep their saved replay without showing a place until the published board confirms the exact run."
+      "Workshop attachments no longer issue unsupported material warnings. Their appearance and replay behavior are unchanged."
     ]
   },
   "entries": [
+    {
+      "number": 544,
+      "title": "Show Only Confirmed Ranked Finish Placements",
+      "commit": "067ec9b8a9f8f07f80350addc895e2713159040b",
+      "committedAt": "2026-12-08T22:55:06.000Z",
+      "notes": [
+        "New Ranked personal bests keep their saved replay without showing a place until the published board confirms the exact run."
+      ]
+    },
     {
       "number": 543,
       "title": "Publish Gen 101 Ranked Results and Workshop Styles",
@@ -177,15 +186,6 @@ const historyData = {
       "committedAt": "2026-12-02T08:26:57.000Z",
       "notes": [
         "Press R to Race Rival when the button is available. The button returns to its original navy style with a clear focus outline."
-      ]
-    },
-    {
-      "number": 522,
-      "title": "Make Race Rival Easier to Spot",
-      "commit": "ad13e20d3eb5a0d0de69b5f56a2ca0fdd691c100",
-      "committedAt": "2026-12-02T07:50:02.000Z",
-      "notes": [
-        "The Race Rival button now stands out when it is available, with clearer keyboard focus."
       ]
     }
   ],
