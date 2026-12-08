@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 544,
+  "number": 545,
   "version": "0.6.3",
-  "revision": 450,
+  "revision": 451,
   "notes": [
-    "New Ranked personal bests keep their saved replay without showing a place until the published board confirms the exact run."
+    "Workshop attachments no longer issue unsupported material warnings. Their appearance and replay behavior are unchanged."
   ],
-  "preparedAt": "2026-12-08T22:49:44.000Z",
-  "committedAt": "2026-12-08T22:55:06.000Z"
+  "preparedAt": "2026-12-08T23:45:32.000Z",
+  "committedAt": "2026-12-08T23:47:27.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
