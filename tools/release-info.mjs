@@ -1,13 +1,12 @@
 const releaseInfo = {
-  "number": 543,
+  "number": 544,
   "version": "0.6.3",
-  "revision": 449,
+  "revision": 450,
   "notes": [
-    "Ranked snapshot 101 adds 2,912 verified results and 513 faster personal bests across 189 tracks.",
-    "Overall standings were recalculated and profiles now include current equipped Workshop car parts. Event standings and Event RP carry forward unchanged."
+    "New Ranked personal bests keep their saved replay without showing a place until the published board confirms the exact run."
   ],
-  "preparedAt": "2026-12-07T02:23:51.000Z",
-  "committedAt": "2026-12-07T02:23:51.000Z"
+  "preparedAt": "2026-12-08T22:49:44.000Z",
+  "committedAt": "2026-12-08T22:55:06.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
