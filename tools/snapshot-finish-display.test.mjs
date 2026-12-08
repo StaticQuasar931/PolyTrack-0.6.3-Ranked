@@ -5,37 +5,66 @@ import vm from 'node:vm';
 
 const source=fs.readFileSync(new URL('../polytrack_062_patch.js',import.meta.url),'utf8').replace(/\r\n/g,'\n');
 function section(start,end){const i=source.indexOf(start);assert.ok(i>=0);const j=source.indexOf(end,i);assert.ok(j>i);return source.slice(i,j);}
-function finishContext(rows,local=[]){
-  const accountId='me';
-  const context=vm.createContext({Date,Math,Number,String,Boolean,Array,Map,
-    trackId:'summer1',hinted:{accountId},guestAccountId:accountId,body:'',urlObj:new URL('https://example.test/leaderboard'),
-    eventUi:null,getTrackEntries:async()=>rows,readTrackSnapshotCache:()=>({entries:rows,complete:true}),
-    accountIdFromPayload:async()=>accountId,log:()=>{},ensurePersonalFilters:async()=>{},
-    applyPersonalFilters:entries=>({rows:entries}),canonicalRaceTimeMs:row=>row?.timeMs||0,
-    readLocalRaceRows:()=>local,safeRecordingId:id=>id,buildRecordingId:()=>99,nextUploadId:()=>99,
-    mirrorRaceResult:async()=>{local.push({accountId,trackId:'summer1',timeMs:55,frames:55,uploadId:99});return {accountId,timeMs:55,uploadId:99};}});
+function finishContext(rows,local=[],options={}){
+  const accountId='me',trackId='summer1',hash='a'.repeat(64),saved=[];
+  const board={entries:rows,complete:true,totalEntries:rows.length,source:'public-backup',snapshotGeneration:101,...options.board};
+  const context=vm.createContext({Date,Math,Number,String,Boolean,Array,Map,trackId,
+    body:JSON.stringify({recording:'recorded-run'}),urlObj:new URL('https://example.test/leaderboard'),
+    publicSnapshotGeneration:101,nativeRecordingEpoch:3,rankedTrackNavigationEpoch:4,
+    window:{firebase:{auth:()=>({currentUser:{uid:'uid-a'}})}},
+    activeRankedAccountId:()=>context.viewer,viewer:accountId,eventUi:options.eventUi||null,
+    readTrackSnapshotCache:()=>options.missing?null:board,parsePayload:JSON.parse,normalizeReplayPayloadString:x=>x,
+    sha256Hex:async()=>{options.duringHash?.(context);return options.hash??hash;},log:()=>{},
+    canonicalRaceTimeMs:row=>row?.timeMs||0,readLocalRaceRows:()=>local,safeRecordingId:id=>id,buildRecordingId:()=>99,nextUploadId:()=>98,
+    mirrorRaceResult:async(url,body)=>{const result={accountId,trackId,timeMs:55,frames:55,uploadId:99,...options.result};
+      saved.push(JSON.parse(body).recording);options.duringSave?.(context);return result;}});
+  context.saved=saved;
   vm.runInContext(section('  function localTrackDisplayEntries(', '  function computeTrackTopEntries('),context);
-  const start=source.indexOf('        const preEntries = readTrackSnapshotCache(trackId)?.entries||[];');
+  vm.runInContext(section('  async function confirmedNativeFinishPosition(', '  function makeLeaderboardPayload('),context);
+  const start=source.indexOf('        const scope={viewer:activeRankedAccountId()');
   const end=source.indexOf('\n      }\n      hinted.userTokenHash',start);
   assert.ok(start>0&&end>start);
   vm.runInContext('async function finish(){'+source.slice(start,end)+'\n}',context);
   return context;
 }
+const confirmed={accountId:'me',trackId:'summer1',timeMs:55,frames:55,rank:1,
+  replayHash:'a'.repeat(64),runVerified:true,integrityVerified:true};
+test('first finish saves the exact replay but no rank from absent, empty, stale, partial or device-only boards',async()=>{
+  const variants=[
+    [[],{missing:true}],[[],{}],[[confirmed],{board:{complete:false}}],
+    [[confirmed],{board:{snapshotGeneration:100}}],[[confirmed],{board:{source:'local'}}],
+    [[confirmed],{board:{totalEntries:2}}],[[{...confirmed,localPending:true}],{}],
+    [[{...confirmed,runVerified:false}],{}],[[{...confirmed,integrityVerified:false}],{}],
+    [[{...confirmed,accountId:'other',name:'Same Name'}],{}],[[{...confirmed,trackId:'summer2'}],{}]
+  ];
+  for(const [rows,options] of variants){
+    const context=finishContext(rows,[],options);
+    assert.equal(await context.finish(),99);
+    assert.deepEqual(context.saved,['recorded-run']);
+  }
+});
+test('true snapshot first place and authoritative ties retain their published ranks',async()=>{
+  const one=await finishContext([confirmed]).finish();
+  assert.equal(one.newPosition,1);assert.equal(one.previousPosition,1);
+  const tied=[{...confirmed,accountId:'winner',timeMs:44,frames:44},{...confirmed,rank:2},
+    {...confirmed,accountId:'other',rank:2}];
+  const result=await finishContext(tied).finish();
+  assert.equal(result.newPosition,2);assert.equal(result.previousPosition,2);
+});
+test('wrong replay, denied upload, track change, generation rollover and account swaps cannot animate place',async()=>{
+  const variants=[
+    {hash:'b'.repeat(64)},{result:{permissionDenied:true,uploadId:99},hash:'b'.repeat(64)},
+    {result:{cancelled:true}},{result:{frames:56}},
+    {duringSave:context=>{context.viewer='other';}},
+    {duringSave:context=>{context.rankedTrackNavigationEpoch++;}},
+    {duringHash:context=>{context.publicSnapshotGeneration++;}},
+    {duringHash:context=>{context.window.firebase.auth=()=>({currentUser:{uid:'uid-b'}});}}
+  ];
+  for(const options of variants){const context=finishContext([confirmed],[],options);
+    assert.equal(await context.finish(),99);assert.deepEqual(context.saved,['recorded-run']);}
+  assert.doesNotMatch(source,/uploadId:nextUploadId\(\),previousPosition:1,newPosition:1/);
+});
 
-test('first snapshot finish supplies native animation from last place to new position',async()=>{
-  const rows=Array.from({length:200},(_,i)=>({accountId:'r'+i,timeMs:(i+1)*10,rank:i+1}));
-  const result=await finishContext(rows).finish();
-  assert.equal(result.previousPosition,200);assert.equal(result.newPosition,6);
-});
-test('repeat local PB animates from previous local position, not snapshot last place',async()=>{
-  const rows=Array.from({length:20},(_,i)=>({accountId:'r'+i,timeMs:(i+1)*10,rank:i+1}));
-  const result=await finishContext(rows,[{accountId:'me',trackId:'summer1',timeMs:95,frames:95,uploadId:98}]).finish();
-  assert.equal(result.previousPosition,10);assert.equal(result.newPosition,6);
-});
-test('empty known leaderboard finishes at first without invalid positions',async()=>{
-  const result=await finishContext([]).finish();
-  assert.equal(result.previousPosition,1);assert.equal(result.newPosition,1);
-});
 test('published verified PB is retained until a genuinely faster local PB exists',()=>{
   const design={version:7,theme:'crimson'};
   const published={accountId:'me',timeMs:55,frames:55,runVerified:true,profileCosmetics:design};
@@ -85,7 +114,7 @@ test('native snapshot and local rows identify only the current racer as self',()
 test('missing cosmetic lookup preserves native verified state; local PB stays pending',()=>{
   const make=(verified,status)=>{const classes=new Set(verified?['verified']:['pending']);const label={textContent:''};const icon={getAttribute:()=>'',hidden:false};return {dataset:status?{sqRunStatus:status}:{},childNodes:[],classList:{contains:x=>classes.has(x),toggle:(x,on)=>on?classes.add(x):classes.delete(x)},querySelector:x=>x==='img'?icon:label,getAttribute:()=>'',setAttribute:()=>{},label,classes};};
   const verified=make(true),local=make(false,'local'),waiting=make(false);
-  const context=vm.createContext({document:{querySelectorAll:()=>[verified,local,waiting]},Node:{TEXT_NODE:3},Array});
+  const context=vm.createContext({document:{querySelectorAll:()=>[verified,local,waiting]},updateNearbyGhostButton:()=>{},Node:{TEXT_NODE:3},Array});
   vm.runInContext(section('  function syncIntegrityStateLabels(', '\n  let nativeDecorationLookupCache'),context);
   context.syncIntegrityStateLabels();
   assert.equal(verified.classes.has('verified'),true);assert.equal(verified.label.textContent,'');
@@ -99,7 +128,7 @@ test('verification labels put the local PB date first and verification status la
   classList:{contains:()=>false,toggle:()=>{}},querySelector:selector=>selector==='img'?null:{textContent:''},
   getAttribute(name){return this.attributes[name];},setAttribute(name,value){this.attributes[name]=value;}
  }));
- const context=vm.createContext({document:{querySelectorAll:()=>states},Node:{TEXT_NODE:3},Date});
+ const context=vm.createContext({document:{querySelectorAll:()=>states},updateNearbyGhostButton:()=>{},Node:{TEXT_NODE:3},Date});
  vm.runInContext(section('  function syncIntegrityStateLabels(', '\n  let nativeDecorationLookupCache'),context);
  context.syncIntegrityStateLabels();
  const exact=new Date(at).toLocaleString(undefined,{year:'numeric',month:'2-digit',day:'2-digit',hour:'numeric',minute:'2-digit'});
