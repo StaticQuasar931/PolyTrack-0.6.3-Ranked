@@ -2,14 +2,23 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 545,
+    "number": 546,
     "version": "0.6.3",
-    "revision": 451,
+    "revision": 452,
     "notes": [
-      "Workshop attachments no longer issue unsupported material warnings. Their appearance and replay behavior are unchanged."
+      "Verified Race ghosts show their own published Workshop parts. A Race response from before an account switch can no longer launch a race for the returning account."
     ]
   },
   "entries": [
+    {
+      "number": 545,
+      "title": "Fix Workshop Attachment Material Warnings",
+      "commit": "a112589d129d9660fecf7906106125e94770f4bc",
+      "committedAt": "2026-12-08T23:47:27.000Z",
+      "notes": [
+        "Workshop attachments no longer issue unsupported material warnings. Their appearance and replay behavior are unchanged."
+      ]
+    },
     {
       "number": 544,
       "title": "Show Only Confirmed Ranked Finish Placements",
@@ -177,15 +186,6 @@ const historyData = {
       "committedAt": "2026-12-02T11:27:54.000Z",
       "notes": [
         "Overall standings load more racers as you browse. Exact rank searches on supported snapshots no longer have to load every page. The standings themselves have not changed."
-      ]
-    },
-    {
-      "number": 523,
-      "title": "Add the Race Rival Shortcut",
-      "commit": "a05e074b282de8ef46fffaa2b0fd0ca287e0bb0e",
-      "committedAt": "2026-12-02T08:26:57.000Z",
-      "notes": [
-        "Press R to Race Rival when the button is available. The button returns to its original navy style with a clear focus outline."
       ]
     }
   ],

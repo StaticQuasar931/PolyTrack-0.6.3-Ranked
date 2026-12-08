@@ -19,7 +19,7 @@ export function installNativeCarHooks({window,require:load,runtime,getAccountId}
   }
   const metrics={styleWrites:0,saveEvents:0,authorizedSaves:0};
   const matrixOwners=new WeakMap(),renderers=new WeakSet(),parked=new WeakSet(),candidates=new Map(),restores=[];
-  const replayOwners=new WeakMap(),replayCars=new WeakSet();let responseOwners=null, localReplay=null;
+  const replayOwners=new WeakMap(),replayStyles=new WeakMap(),replayCars=new WeakMap();let responseOwners=null,responseStyle=null,localReplay=null;
   let saveIntent=null,profileStore=null,boundRoot=null,queued=false,dead=false,lastToken=null,identityChanged=false;
   const safe=fn=>{try{return fn();}catch{return null;}};
   const wrap=(target,key,after)=>{
@@ -75,15 +75,27 @@ export function installNativeCarHooks({window,require:load,runtime,getAccountId}
   }
   wrap(Recording,'deserialize',(_type,args,recording)=>{
     const owner = responseOwners ? responseOwners.get(args[0]) : localReplayOwner(args[0]);
-    if(owner&&recording)replayOwners.set(recording,owner);
+    if(owner&&recording){
+      replayOwners.set(recording,owner);
+      const style=safe(()=>responseStyle?.(owner,args[0]));
+      if(style)replayStyles.set(recording,style);
+    }
   });
   wrap(Renderer.prototype,'addMaterial',renderer=>register(renderer));
-  wrap(Car.prototype,'setCarStyle',car=>{const recording=car.getRecording(),owner=preparedEventReplayOwner(recording)??replayOwners.get(recording),entry=owner&&exact(car);if(entry&&!replayCars.has(car)){
-      replayCars.add(car);parked.add(car);runtime.created({car,chassis:entry.node,renderer:entry.renderer,three,replayOwner:owner,getReplayStyle:()=>profileStore?.getCurrentUserProfile()?.carStyle});
-    }const root=document.querySelector('.customization-ui');if(root){let list=candidates.get(root);if(!list)candidates.set(root,list=new Set());list.add(car);schedule();}});
+  wrap(Car.prototype,'setCarStyle',car=>{
+    const recording=car.getRecording(),owner=preparedEventReplayOwner(recording)??replayOwners.get(recording),entry=owner&&exact(car);
+    const previous=replayCars.get(car);
+    if(previous&&previous!==recording){replayCars.delete(car);runtime.carDisposed(car);}
+    if(entry&&previous!==recording){
+      replayCars.set(car,recording);parked.add(car);
+      const appearance=safe(()=>{const visual=replayStyles.get(recording);return visual?.isCurrent()?visual:null;});
+      runtime.created({car,chassis:entry.node,renderer:entry.renderer,three,replayOwner:owner,publishedReplayStyle:appearance,getReplayStyle:()=>profileStore?.getCurrentUserProfile()?.carStyle});
+    }
+    const root=document.querySelector('.customization-ui');if(root){let list=candidates.get(root);if(!list)candidates.set(root,list=new Set());list.add(car);schedule();}
+  });
   wrap(Car.prototype,'setVisible',car=>{parked.add(car);schedule();});
   wrap(Car.prototype,'addFinishCallback',car=>{const entry=exact(car);if(entry)runtime.created({car,chassis:entry.node,renderer:entry.renderer,three,controlled:true});});
-  wrap(Car.prototype,'dispose',car=>{runtime.carDisposed(car);for(const list of candidates.values())list.delete(car);});
+  wrap(Car.prototype,'dispose',car=>{replayCars.delete(car);runtime.carDisposed(car);for(const list of candidates.values())list.delete(car);});
   wrap(Profile.prototype,'getCurrentUserProfile',(store,args,result)=>{profileStore=store;if(result?.token!==lastToken){if(lastToken!==null)runtime.accountChanged?.();lastToken=result?.token;identityChanged=true;schedule();}});
   wrap(Profile.prototype,'setCarStyle',store=>{metrics.styleWrites++;profileStore=store;const intent=saveIntent;saveIntent=null;if(intent&&boundRoot===intent.root&&boundRoot?.isConnected&&store.getCurrentUserProfile()?.token===intent.token&&window.performance.now()<=intent.until){metrics.authorizedSaves++;runtime.saved(boundRoot);}});
   function isExplicitSave(event){
@@ -104,6 +116,6 @@ export function installNativeCarHooks({window,require:load,runtime,getAccountId}
   document.addEventListener('click',scopeLocalReplay,true);
   document.addEventListener('click',explicitSave,true);document.addEventListener('keydown',explicitSave,true);
   const observer=new window.MutationObserver(schedule);observer.observe(document.body,{childList:true,subtree:true});
-  const api=Object.freeze({withReplayOwners(rows,callback){const prior=responseOwners;responseOwners=replayOwnerScope(rows);try{return callback();}finally{responseOwners=prior;}},stats:()=>({...metrics}),dispose(){if(dead)return;dead=true;observer.disconnect();document.removeEventListener('click',scopeLocalReplay,true);document.removeEventListener('click',explicitSave,true);document.removeEventListener('keydown',explicitSave,true);if(boundRoot)runtime.close(boundRoot);for(const restore of restores.reverse())restore();candidates.clear();profileStore=null;lastToken=null;if(window.__polytrackNativeCarVisualHooks===api)delete window.__polytrackNativeCarVisualHooks;}});
+  const api=Object.freeze({withReplayOwners(rows,callback,getPublishedStyle){const prior=responseOwners,priorStyle=responseStyle;responseOwners=replayOwnerScope(rows);responseStyle=getPublishedStyle;try{return callback();}finally{responseOwners=prior;responseStyle=priorStyle;}},stats:()=>({...metrics}),dispose(){if(dead)return;dead=true;observer.disconnect();document.removeEventListener('click',scopeLocalReplay,true);document.removeEventListener('click',explicitSave,true);document.removeEventListener('keydown',explicitSave,true);if(boundRoot)runtime.close(boundRoot);for(const restore of restores.reverse())restore();candidates.clear();profileStore=null;lastToken=null;if(window.__polytrackNativeCarVisualHooks===api)delete window.__polytrackNativeCarVisualHooks;}});
   window.__polytrackNativeCarVisualHooks=api;return api;
 }

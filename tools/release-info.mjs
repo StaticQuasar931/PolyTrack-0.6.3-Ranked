@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 545,
+  "number": 546,
   "version": "0.6.3",
-  "revision": 451,
+  "revision": 452,
   "notes": [
-    "Workshop attachments no longer issue unsupported material warnings. Their appearance and replay behavior are unchanged."
+    "Verified Race ghosts show their own published Workshop parts. A Race response from before an account switch can no longer launch a race for the returning account."
   ],
-  "preparedAt": "2026-12-08T23:45:32.000Z",
-  "committedAt": "2026-12-08T23:47:27.000Z"
+  "preparedAt": "2026-12-09T00:22:42.000Z",
+  "committedAt": "2026-12-09T00:22:42.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

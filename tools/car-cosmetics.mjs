@@ -2,7 +2,7 @@ const {CAR_COSMETIC_CATALOG : C,normalizeCarSelection,validCarSelection,authoriz
 const {carStickerIcon,carAttachmentParts}=await import(new URL('./car-cosmetics-geometry.mjs'+new URL(import.meta.url).search,import.meta.url).href);
 const {createCarAppearanceLayers}=await import(new URL('./car-cosmetics-materials.mjs'+new URL(import.meta.url).search,import.meta.url).href);
 const {workshopStickerOffer}=await import(new URL('./workshop-sticker-shop-catalog.mjs'+new URL(import.meta.url).search,import.meta.url).href);
-const {encodeWorkshopStyle}=await import(new URL('./public-workshop-style.mjs'+new URL(import.meta.url).search,import.meta.url).href);
+const {encodeWorkshopStyle,workshopThumbnailSelection}=await import(new URL('./public-workshop-style.mjs'+new URL(import.meta.url).search,import.meta.url).href);
 export const CAR_PAINTS=C.paints;
 export const CAR_ACCESSORIES=Object.freeze(C.accessories.map(({id,label})=>Object.freeze([id,label])));
 const KEY='polytrack-car-cosmetics-v1:',keys=['accessory','finish','emblem','front','rear','sticker'];
@@ -190,11 +190,26 @@ export function installCarCosmetics({window,getAccountId,getDensity=()=> 'low',c
   void identify(s).catch(()=>{s.status.textContent='Local profile unavailable. Nothing saved.';});
  }
  function carDisposed(car){const r=cars.get(car);if(r){cars.delete(car);r.controller.dispose();}}
- function created(cap){if(disposed||(cap?.controlled!==true&&!cap?.replayOwner)||!cap.car||!cap.chassis)return;carDisposed(cap.car);if(cars.size>=4)return;const id=safe(getAccountId);if(!validId(id)||cap.replayOwner&&cap.replayOwner!==id)return;if(cap.replayOwner){const current=safe(cap.getReplayStyle);if(current)cap.car.setCarStyle(current);}const saved=readCarCosmetic(storage,id),state={selection:authorizedStyle(saved,id)},controller=appearanceController(cap,()=>state.selection,density,onAppearance);if(!controller.refresh()){controller.dispose();return;}cars.set(cap.car,Object.assign(state,{id,saved,controller}));}
+ function created(cap){
+  if(disposed||(cap?.controlled!==true&&!cap?.replayOwner)||!cap.car||!cap.chassis)return;
+  carDisposed(cap.car);
+  const id=safe(getAccountId),remote=!!cap.replayOwner&&cap.replayOwner!==id;
+  if((remote&&[...cars.values()].filter(row=>row.remote).length>=10)||(!remote&&(!validId(id)||[...cars.values()].filter(row=>!row.remote).length>=4)))return;
+  // Only the ranked replay bridge supplies a published selection. Never read local
+  // saved choices or replace recorded native paint for an opponent.
+  const published=remote?cap.publishedReplayStyle:null;
+  const selection=remote?workshopThumbnailSelection(published?.wire,published?.context):null;
+  if(remote&&!selection)return;
+  if(cap.replayOwner&&!remote){const current=safe(cap.getReplayStyle);if(current)cap.car.setCarStyle(current);}
+  const saved=remote?null:readCarCosmetic(storage,id),state={selection:remote?selection:authorizedStyle(saved,id)};
+  const controller=appearanceController(cap,()=>state.selection,density,onAppearance);
+  if(!controller.refresh()){controller.dispose();return;}
+  cars.set(cap.car,Object.assign(state,{id,saved,controller,remote}));
+ }
  function refreshEntitlements(){
   for(const s of garages.values())refresh(s);
   const id=safe(getAccountId);
-  for(const [car,r] of cars){if(r.id!==id){carDisposed(car);continue;}r.selection=authorizedStyle(r.saved,id);r.controller.refresh();}
+  for(const [car,r] of cars){if(r.id!==id){carDisposed(car);continue;}if(!r.remote)r.selection=authorizedStyle(r.saved,id);r.controller.refresh();}
  }
  let lastDensity=density();const qualityObserver=new window.MutationObserver(()=>{const next=density();if(next===lastDensity)return;lastDensity=next;for(const s of garages.values())refresh(s);for(const r of cars.values())r.controller.refresh();});qualityObserver.observe(document.documentElement,{attributes:true,attributeFilter:['class']});
  const undo=e=>{if(!(e.ctrlKey||e.metaKey)||e.shiftKey||e.altKey||e.key.toLowerCase()!=='z'||e.target?.closest?.('input,textarea,[contenteditable=true]'))return;const s=[...garages.values()].find(s=>s.expanded&&s.undo.length);if(!s)return;e.preventDefault();e.stopImmediatePropagation();s.selection=s.undo.pop();refresh(s);s.status.textContent='Preview undone. Saved selection is unchanged.';};document.addEventListener('keydown',undo,true);
