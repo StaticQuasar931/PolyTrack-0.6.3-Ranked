@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 546,
+  "number": 547,
   "version": "0.6.3",
-  "revision": 452,
+  "revision": 453,
   "notes": [
-    "Verified Race ghosts show their own published Workshop parts. A Race response from before an account switch can no longer launch a race for the returning account."
+    "Verified Race ghosts show their own published Workshop parts on the CDN game build as well as on GitHub Pages. This update repairs the deployment check without changing replay behavior."
   ],
-  "preparedAt": "2026-12-09T00:22:42.000Z",
-  "committedAt": "2026-12-09T00:22:42.000Z"
+  "preparedAt": "2026-12-09T00:46:49.000Z",
+  "committedAt": "2026-12-09T00:46:49.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

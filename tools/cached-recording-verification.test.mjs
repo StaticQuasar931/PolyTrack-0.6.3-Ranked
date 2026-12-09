@@ -22,7 +22,8 @@ const validator = block('  async function validateNativePartialReplay(', '  func
 const originalSync = block('  function syncCachedRecordingVerification(entries){', '  function addLocalRaceRow(');
 const proposedSync = originalSync;
 const certifiedReader = block('  function activeCertifiedReplayBoard(track){', '  function rememberCertifiedReplayEntries(');
-const reservedIds = block('  const exactSelfBoards=', "  document.addEventListener('click',selectExactSelf,");
+const reservedIds = source.match(/^  const exactSelfBoards=[^\r\n]+;$/m)?.[0];
+assert.ok(reservedIds, 'Native exact-self replay state declaration is required');
 const proofEngines = block('  const nativeProofEngines=', '  let armedNativePb=');
 
 function runtime() {

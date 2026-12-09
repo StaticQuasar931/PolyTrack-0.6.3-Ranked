@@ -1,14 +1,23 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 546,
+    "number": 547,
     "version": "0.6.3",
-    "revision": 452,
+    "revision": 453,
     "notes": [
-      "Verified Race ghosts show their own published Workshop parts. A Race response from before an account switch can no longer launch a race for the returning account."
+      "Verified Race ghosts show their own published Workshop parts on the CDN game build as well as on GitHub Pages. This update repairs the deployment check without changing replay behavior."
     ]
   },
   "entries": [
+    {
+      "number": 546,
+      "title": "Keep Workshop Cosmetics on the Right Race Ghosts",
+      "commit": "492cd04a524b2e58eb60a7a6d926929c5a2b6e2a",
+      "committedAt": "2026-12-09T00:22:42.000Z",
+      "notes": [
+        "Verified Race ghosts show their own published Workshop parts. A Race response from before an account switch can no longer launch a race for the returning account."
+      ]
+    },
     {
       "number": 545,
       "title": "Fix Workshop Attachment Material Warnings",
@@ -176,15 +185,6 @@
       "committedAt": "2026-12-02T12:14:54.000Z",
       "notes": [
         "Official Track leaderboards show the first page without waiting for the full board. Browse more pages when you need them, or Watch a saved replay. The snapshot and race results are unchanged."
-      ]
-    },
-    {
-      "number": 524,
-      "title": "Load Overall standings on demand",
-      "commit": "8d5abe1d12ce6eb464628cec61951913bb51814d",
-      "committedAt": "2026-12-02T11:27:54.000Z",
-      "notes": [
-        "Overall standings load more racers as you browse. Exact rank searches on supported snapshots no longer have to load every page. The standings themselves have not changed."
       ]
     }
   ],
