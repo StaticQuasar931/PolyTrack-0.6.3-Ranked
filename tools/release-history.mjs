@@ -2,14 +2,32 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 545,
+    "number": 547,
     "version": "0.6.3",
-    "revision": 451,
+    "revision": 453,
     "notes": [
-      "Workshop attachments no longer issue unsupported material warnings. Their appearance and replay behavior are unchanged."
+      "Verified Race ghosts show their own published Workshop parts on the CDN game build as well as on GitHub Pages. This update repairs the deployment check without changing replay behavior."
     ]
   },
   "entries": [
+    {
+      "number": 546,
+      "title": "Keep Workshop Cosmetics on the Right Race Ghosts",
+      "commit": "492cd04a524b2e58eb60a7a6d926929c5a2b6e2a",
+      "committedAt": "2026-12-09T00:22:42.000Z",
+      "notes": [
+        "Verified Race ghosts show their own published Workshop parts. A Race response from before an account switch can no longer launch a race for the returning account."
+      ]
+    },
+    {
+      "number": 545,
+      "title": "Fix Workshop Attachment Material Warnings",
+      "commit": "a112589d129d9660fecf7906106125e94770f4bc",
+      "committedAt": "2026-12-08T23:47:27.000Z",
+      "notes": [
+        "Workshop attachments no longer issue unsupported material warnings. Their appearance and replay behavior are unchanged."
+      ]
+    },
     {
       "number": 544,
       "title": "Show Only Confirmed Ranked Finish Placements",
@@ -168,24 +186,6 @@ const historyData = {
       "committedAt": "2026-12-02T12:14:54.000Z",
       "notes": [
         "Official Track leaderboards show the first page without waiting for the full board. Browse more pages when you need them, or Watch a saved replay. The snapshot and race results are unchanged."
-      ]
-    },
-    {
-      "number": 524,
-      "title": "Load Overall standings on demand",
-      "commit": "8d5abe1d12ce6eb464628cec61951913bb51814d",
-      "committedAt": "2026-12-02T11:27:54.000Z",
-      "notes": [
-        "Overall standings load more racers as you browse. Exact rank searches on supported snapshots no longer have to load every page. The standings themselves have not changed."
-      ]
-    },
-    {
-      "number": 523,
-      "title": "Add the Race Rival Shortcut",
-      "commit": "a05e074b282de8ef46fffaa2b0fd0ca287e0bb0e",
-      "committedAt": "2026-12-02T08:26:57.000Z",
-      "notes": [
-        "Press R to Race Rival when the button is available. The button returns to its original navy style with a clear focus outline."
       ]
     }
   ],

@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 545,
+  "number": 547,
   "version": "0.6.3",
-  "revision": 451,
+  "revision": 453,
   "notes": [
-    "Workshop attachments no longer issue unsupported material warnings. Their appearance and replay behavior are unchanged."
+    "Verified Race ghosts show their own published Workshop parts on the CDN game build as well as on GitHub Pages. This update repairs the deployment check without changing replay behavior."
   ],
-  "preparedAt": "2026-12-08T23:45:32.000Z",
-  "committedAt": "2026-12-08T23:47:27.000Z"
+  "preparedAt": "2026-12-09T00:46:49.000Z",
+  "committedAt": "2026-12-09T00:46:49.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
