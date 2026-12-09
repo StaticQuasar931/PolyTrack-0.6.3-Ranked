@@ -2,14 +2,23 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 547,
+    "number": 548,
     "version": "0.6.3",
-    "revision": 453,
+    "revision": 454,
     "notes": [
-      "Verified Race ghosts show their own published Workshop parts on the CDN game build as well as on GitHub Pages. This update repairs the deployment check without changing replay behavior."
+      "Finished runs keep their recorded Workshop stickers in results Watch and saved replays, including after Next Track."
     ]
   },
   "entries": [
+    {
+      "number": 547,
+      "title": "Restore CDN Deployment for the Race Ghost Fix",
+      "commit": "5932a20294afe21ae9acd0a0ccd9fdfceea18001",
+      "committedAt": "2026-12-09T00:46:49.000Z",
+      "notes": [
+        "Verified Race ghosts show their own published Workshop parts on the CDN game build as well as on GitHub Pages. This update repairs the deployment check without changing replay behavior."
+      ]
+    },
     {
       "number": 546,
       "title": "Keep Workshop Cosmetics on the Right Race Ghosts",
@@ -178,15 +187,6 @@ const historyData = {
       "commit": "343c04573c48cebfdd797753c6ab1f76f6242b3b",
       "committedAt": "2026-12-02T12:32:34.000Z",
       "notes": []
-    },
-    {
-      "number": 525,
-      "title": "Load official track standings on demand",
-      "commit": "2a929877dfa7e9fb0ca43c8cae1edb49c2d95661",
-      "committedAt": "2026-12-02T12:14:54.000Z",
-      "notes": [
-        "Official Track leaderboards show the first page without waiting for the full board. Browse more pages when you need them, or Watch a saved replay. The snapshot and race results are unchanged."
-      ]
     }
   ],
   "coverage": {
