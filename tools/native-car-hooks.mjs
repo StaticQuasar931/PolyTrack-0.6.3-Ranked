@@ -1,5 +1,9 @@
 import {preparedEventReplayOwner} from '../events/native-replay.mjs';
 
+const pbKey=/^polytrack_v5_prod_record_(\d+)_(?:default|undeterministic)_[a-f0-9]{64}$/;
+const accountHash=/^[a-f0-9]{64}$/;
+const appearanceKey=key=>'polytrack-workshop-pb-appearance-v1:'+key;
+
 // Keep replay ownership scoped to one native response. Conflicting or unknown
 // ownership for identical bytes must never style an opponent with local choices.
 export function replayOwnerScope(rows){
@@ -19,7 +23,7 @@ export function installNativeCarHooks({window,require:load,runtime,getAccountId}
   }
   const metrics={styleWrites:0,saveEvents:0,authorizedSaves:0};
   const matrixOwners=new WeakMap(),renderers=new WeakSet(),parked=new WeakSet(),candidates=new Map(),restores=[];
-  const replayOwners=new WeakMap(),replayStyles=new WeakMap(),replayCars=new WeakMap();let responseOwners=null,responseStyle=null,localReplay=null;
+  const replayOwners=new WeakMap(),replayStyles=new WeakMap(),replayCars=new WeakMap(),finishedReplays=new WeakMap(),savedReplays=new WeakMap();let responseOwners=null,responseStyle=null,localReplay=null;
   let saveIntent=null,profileStore=null,boundRoot=null,queued=false,dead=false,lastToken=null,identityChanged=false;
   const safe=fn=>{try{return fn();}catch{return null;}};
   const wrap=(target,key,after)=>{
@@ -62,19 +66,47 @@ export function installNativeCarHooks({window,require:load,runtime,getAccountId}
     // Browsers can flush microtasks between listeners of the same click.
     window.setTimeout(() => {if (localReplay === scope) localReplay = null;},0);
   };
-  function localReplayOwner(bytes) {
+  const sha256=load(1312).sha256;
+  function nativeIdentity(key,tokenHash){
+    const slot=pbKey.exec(key)?.[1],accountId=safe(getAccountId);
+    if(!slot||!accountHash.test(accountId||'')||!accountHash.test(tokenHash||'')||
+      String(profileStore?.profileSlot)!==slot||safe(()=>profileStore.getCurrentUserProfile().tokenHash)!==tokenHash)return null;
+    return accountId;
+  }
+  function savePbAppearance(key,row,recording){
+    const capture=finishedReplays.get(recording);
+    if(!capture||capture.accountId!==nativeIdentity(key,row.tokenHash)||capture.tokenHash!==row.tokenHash||
+      !Number.isSafeInteger(row.frames)||row.frames<1)return;
+    window.localStorage.setItem(appearanceKey(key),JSON.stringify({
+      key,accountId:capture.accountId,tokenHash:row.tokenHash,frames:row.frames,
+      digest:sha256(row.recording),selection:capture.selection
+    }));
+  }
+  function loadPbAppearance(key,row,recording){
+    // Tag the native PB even without metadata so legacy rows never use today's Workshop style.
+    savedReplays.set(recording,{});
+    if(!pbKey.test(key))return;
+    const stored=JSON.parse(window.localStorage.getItem(appearanceKey(key)));
+    if(stored?.key!==key||!accountHash.test(stored.accountId||'')||stored.tokenHash!==row.tokenHash||stored.frames!==row.frames||
+      stored.digest!==sha256(row.recording)||!stored.selection||typeof stored.selection!=='object'||
+      Array.isArray(stored.selection))return;
+    savedReplays.set(recording,{key,accountId:stored.accountId,tokenHash:row.tokenHash,selection:stored.selection});
+  }
+  function bindLocalReplay(bytes,recording) {
     if (!localReplay || !profileStore) return null;
     const owner = safe(getAccountId);
     const slot = profileStore.profileSlot, tokenHash = safe(() => profileStore.getCurrentUserProfile().tokenHash);
     if (!/^[a-f0-9]{64}$/.test(owner || '') || !Number.isSafeInteger(slot) || slot < 0 || !tokenHash) return null;
     for (const mode of ['default','undeterministic']) {
-      const row = safe(() => JSON.parse(window.localStorage.getItem('polytrack_v5_prod_record_'+slot+'_'+mode+'_'+localReplay.trackId)));
-      if (row?.tokenHash === tokenHash && row.recording === bytes) return owner;
+      const key='polytrack_v5_prod_record_'+slot+'_'+mode+'_'+localReplay.trackId;
+      const row=safe(()=>JSON.parse(window.localStorage.getItem(key)));
+      if(row?.tokenHash===tokenHash&&row.recording===bytes){loadPbAppearance(key,row,recording);return;}
     }
     return null;
   }
   wrap(Recording,'deserialize',(_type,args,recording)=>{
-    const owner = responseOwners ? responseOwners.get(args[0]) : localReplayOwner(args[0]);
+    if(recording&&!responseOwners)bindLocalReplay(args[0],recording);
+    const owner=responseOwners?.get(args[0]);
     if(owner&&recording){
       replayOwners.set(recording,owner);
       const style=safe(()=>responseStyle?.(owner,args[0]));
@@ -83,18 +115,37 @@ export function installNativeCarHooks({window,require:load,runtime,getAccountId}
   });
   wrap(Renderer.prototype,'addMaterial',renderer=>register(renderer));
   wrap(Car.prototype,'setCarStyle',car=>{
-    const recording=car.getRecording(),owner=preparedEventReplayOwner(recording)??replayOwners.get(recording),entry=owner&&exact(car);
+    const recording=car.getRecording(),confirmedOwner=preparedEventReplayOwner(recording)??replayOwners.get(recording);
+    const saved=savedReplays.get(recording),captured=saved??finishedReplays.get(recording);
+    const finished=captured?.accountId&&(!confirmedOwner||confirmedOwner===captured.accountId)&&
+      captured.accountId===(saved?nativeIdentity(saved.key,saved.tokenHash):safe(getAccountId))?captured:null;
+    const owner=finished?.accountId??(!saved?confirmedOwner:null),entry=owner&&exact(car);
     const previous=replayCars.get(car);
     if(previous&&previous!==recording){replayCars.delete(car);runtime.carDisposed(car);}
     if(entry&&previous!==recording){
       replayCars.set(car,recording);parked.add(car);
       const appearance=safe(()=>{const visual=replayStyles.get(recording);return visual?.isCurrent()?visual:null;});
-      runtime.created({car,chassis:entry.node,renderer:entry.renderer,three,replayOwner:owner,publishedReplayStyle:appearance,getReplayStyle:()=>profileStore?.getCurrentUserProfile()?.carStyle});
+      runtime.created({car,chassis:entry.node,renderer:entry.renderer,three,replayOwner:owner,publishedReplayStyle:appearance,recordedAppearance:finished?.selection,getReplayStyle:()=>profileStore?.getCurrentUserProfile()?.carStyle});
     }
     const root=document.querySelector('.customization-ui');if(root){let list=candidates.get(root);if(!list)candidates.set(root,list=new Set());list.add(car);schedule();}
   });
   wrap(Car.prototype,'setVisible',car=>{parked.add(car);schedule();});
-  wrap(Car.prototype,'addFinishCallback',car=>{const entry=exact(car);if(entry)runtime.created({car,chassis:entry.node,renderer:entry.renderer,three,controlled:true});});
+  const finishDescriptor=Object.getOwnPropertyDescriptor(Car.prototype,'addFinishCallback'),nativeFinish=finishDescriptor.value;
+  const bindNativeFinish=function(callback,...rest){
+    const car=this,entry=exact(car);
+    const result=nativeFinish.call(car,function(...args){
+      safe(()=>{
+        const visual=runtime.captureFinishedAppearance?.(car),recording=car.getRecording();
+        const tokenHash=profileStore?.getCurrentUserProfile()?.tokenHash;
+        if(visual&&recording&&typeof recording==='object')finishedReplays.set(recording,{...visual,tokenHash});
+      });
+      return callback.apply(this,args);
+    },...rest);
+    if(entry)runtime.created({car,chassis:entry.node,renderer:entry.renderer,three,controlled:true});
+    return result;
+  };
+  Object.defineProperty(Car.prototype,'addFinishCallback',{...finishDescriptor,value:bindNativeFinish});
+  restores.push(()=>{if(Car.prototype.addFinishCallback===bindNativeFinish)Object.defineProperty(Car.prototype,'addFinishCallback',finishDescriptor);});
   wrap(Car.prototype,'dispose',car=>{replayCars.delete(car);runtime.carDisposed(car);for(const list of candidates.values())list.delete(car);});
   wrap(Profile.prototype,'getCurrentUserProfile',(store,args,result)=>{profileStore=store;if(result?.token!==lastToken){if(lastToken!==null)runtime.accountChanged?.();lastToken=result?.token;identityChanged=true;schedule();}});
   wrap(Profile.prototype,'setCarStyle',store=>{metrics.styleWrites++;profileStore=store;const intent=saveIntent;saveIntent=null;if(intent&&boundRoot===intent.root&&boundRoot?.isConnected&&store.getCurrentUserProfile()?.token===intent.token&&window.performance.now()<=intent.until){metrics.authorizedSaves++;runtime.saved(boundRoot);}});
@@ -116,6 +167,6 @@ export function installNativeCarHooks({window,require:load,runtime,getAccountId}
   document.addEventListener('click',scopeLocalReplay,true);
   document.addEventListener('click',explicitSave,true);document.addEventListener('keydown',explicitSave,true);
   const observer=new window.MutationObserver(schedule);observer.observe(document.body,{childList:true,subtree:true});
-  const api=Object.freeze({withReplayOwners(rows,callback,getPublishedStyle){const prior=responseOwners,priorStyle=responseStyle;responseOwners=replayOwnerScope(rows);responseStyle=getPublishedStyle;try{return callback();}finally{responseOwners=prior;responseStyle=priorStyle;}},stats:()=>({...metrics}),dispose(){if(dead)return;dead=true;observer.disconnect();document.removeEventListener('click',scopeLocalReplay,true);document.removeEventListener('click',explicitSave,true);document.removeEventListener('keydown',explicitSave,true);if(boundRoot)runtime.close(boundRoot);for(const restore of restores.reverse())restore();candidates.clear();profileStore=null;lastToken=null;if(window.__polytrackNativeCarVisualHooks===api)delete window.__polytrackNativeCarVisualHooks;}});
+  const api=Object.freeze({savePbAppearance,loadPbAppearance,withReplayOwners(rows,callback,getPublishedStyle){const prior=responseOwners,priorStyle=responseStyle;responseOwners=replayOwnerScope(rows);responseStyle=getPublishedStyle;try{return callback();}finally{responseOwners=prior;responseStyle=priorStyle;}},stats:()=>({...metrics}),dispose(){if(dead)return;dead=true;observer.disconnect();document.removeEventListener('click',scopeLocalReplay,true);document.removeEventListener('click',explicitSave,true);document.removeEventListener('keydown',explicitSave,true);if(boundRoot)runtime.close(boundRoot);for(const restore of restores.reverse())restore();candidates.clear();profileStore=null;lastToken=null;if(window.__polytrackNativeCarVisualHooks===api)delete window.__polytrackNativeCarVisualHooks;}});
   window.__polytrackNativeCarVisualHooks=api;return api;
 }
