@@ -1747,3 +1747,65 @@ body.sq-event-active .sq-event-personal,body.sq-event-active .sq-event-personal>
  grid-column: 1 / -1 !important;
 }
 #ui .track-selection-ui .sq-featured-events :is(.cover, .thumbnail, .sq-event-thumb img) { object-fit: contain !important; }
+
+/* Companion cards share the engine's scaled coordinate system. Give the
+   record, course and reset text real line boxes on short landscape screens. */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 1100px) {
+ #ui .track-selection-ui .tracks-container > .wrapper:has(> .community-track-versions) > .sq-featured-events {
+  --event-card-height: max(220px, calc(156px / var(--ui-scale-factor, 1)));
+  --event-title: calc(14px / var(--ui-scale-factor, 1));
+  --event-text: calc(11px / var(--ui-scale-factor, 1));
+ }
+ #ui .track-selection-ui .sq-featured-events > .sq-permanent-track > .button,
+ #ui .track-selection-ui .sq-featured-events > .sq-event-track-buttons > .sq-event-card {
+  grid-template-rows: 1.25em minmax(2.8em, auto) minmax(0, 1fr) max(30px, 2em) minmax(3.7em, auto) !important;
+  gap: .15em !important;
+  font-size: var(--event-text) !important;
+  padding: .4em !important;
+ }
+ #ui .track-selection-ui .sq-featured-events > .sq-permanent-track > .button::before,
+ #ui .track-selection-ui .sq-featured-events > .sq-event-track-buttons > .sq-event-card > small,
+ #ui .track-selection-ui .sq-featured-events > .sq-event-track-buttons > .sq-event-card > span:last-child > :is(small, span:not(.sq-event-card-details)),
+ #ui .track-selection-ui .sq-featured-events > .sq-permanent-track > .button > .sq-permanent-note,
+ #ui .track-selection-ui .sq-featured-events > .sq-event-track-buttons > .sq-event-card > span:last-child > .sq-event-card-details,
+ #ui .track-selection-ui .sq-featured-events > .sq-event-track-buttons > .sq-event-card > span:last-child > .sq-event-card-details > :is(small,.sq-event-reward),
+ #ui .track-selection-ui .sq-featured-events .sq-event-card .sq-event-record > :is(.sq-event-empty,.sq-record-placement,small),
+ #ui .track-selection-ui .sq-featured-events .record .player-count {
+  font-size: var(--event-text) !important;
+  line-height: 1.1 !important;
+  max-height: none !important;
+ }
+ #ui .track-selection-ui .sq-featured-events > .sq-permanent-track > .button > .track-title p,
+ #ui .track-selection-ui .sq-featured-events > .sq-event-track-buttons > .sq-event-card > strong,
+ #ui .track-selection-ui .sq-featured-events > .sq-event-track-buttons > .sq-event-card > span:last-child > strong,
+ #ui .track-selection-ui .sq-featured-events .sq-event-card .sq-event-record,
+ #ui .track-selection-ui .sq-featured-events .sq-event-card .sq-event-record > time,
+ #ui .track-selection-ui .sq-featured-events > .sq-permanent-track > .button > .record {
+  font-size: var(--event-title) !important;
+  max-height: none !important;
+  line-height: 1.1 !important;
+ }
+ /* Loading, offline and empty cards have no event id or reward block. */
+ #ui .track-selection-ui .sq-featured-events > .sq-event-track-buttons > .sq-event-card:not([data-event-id]):not(:has(.sq-event-card-details)) {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  gap: .5em !important;
+ }
+ #ui .track-selection-ui .sq-featured-events .sq-event-card .sq-event-thumb:empty {
+  display: none !important;
+ }
+ #ui .track-selection-ui .sq-featured-events .sq-event-card .sq-event-record {
+  height: auto !important;
+  min-height: 1.5em !important;
+  max-height: none !important;
+ }
+ #ui .track-selection-ui .sq-featured-events .sq-event-card .sq-event-record > time {
+  flex: none;
+ }
+ #ui .track-selection-ui .sq-featured-events .sq-event-card .sq-event-record > small {
+  width: auto !important;
+  white-space: normal !important;
+  text-align: right;
+ }
+}
