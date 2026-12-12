@@ -73,7 +73,7 @@
     moderators: '0.6.2_moderators'
   });
 
-  const eventsModuleUrl=new URL('./events/client.mjs?v=465',document.currentScript?.src||location.href).href;
+  const eventsModuleUrl=new URL('./events/client.mjs?v=466',document.currentScript?.src||location.href).href;
   let nativePartialReplaySelection=null,nativePartialReplayRevision=0;
   const exactSelfBoards=new WeakMap(),exactSelfIds=new Map();
   let nativeGhostRaceClick=null,ghostLaunch=null;
@@ -93,10 +93,10 @@
   },true);
   document.addEventListener('click',selectExactSelf,true);
   document.addEventListener('click',nativePartialReplayStartupClick,true);
-  const nativePartialReplayReady=import(new URL('../tools/partial-replay-selection.mjs?v=465',eventsModuleUrl).href)
+  const nativePartialReplayReady=import(new URL('../tools/partial-replay-selection.mjs?v=466',eventsModuleUrl).href)
     .then(installNativePartialReplayFallback).catch(error=>{console.warn('Native partial replay controls unavailable',error);return null;});
   let helpControlsModule=null,releaseInfoModule=null,installedRevisionNotice=null,siteUpdateHandle=null,siteUpdateMenuState=null;
-  const helpControlsPromise=Promise.all([import(new URL('../tools/help-controls.mjs?v=465',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=465',eventsModuleUrl).href),import(new URL('../tools/site-update-menu-state.mjs?v=418',eventsModuleUrl).href)]).then(([module,release,menuState])=>{
+  const helpControlsPromise=Promise.all([import(new URL('../tools/help-controls.mjs?v=466',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=466',eventsModuleUrl).href),import(new URL('../tools/site-update-menu-state.mjs?v=418',eventsModuleUrl).href)]).then(([module,release,menuState])=>{
       siteUpdateMenuState=menuState;releaseInfoModule=release;return helpControlsModule=module;}).catch(()=>null);
   const rankedFiltersModuleUrl=new URL('../tools/ranked-filters.mjs',eventsModuleUrl).href;
   const extraTracksBaseUrl=new URL('../extra-tracks/',eventsModuleUrl);
@@ -896,7 +896,7 @@
   function ensureNativeCarVisuals(){
     if(nativeCarVisualsRequest||!document.getElementById('screen'))return;
     const require=__pt062WebpackRequire();if(!require)return;
-    nativeCarVisualsRequest=Promise.all([import('./tools/car-cosmetics.mjs?v=465'),import('./tools/native-car-hooks.mjs?v=465'),import('./tools/car-cosmetics-catalog.mjs?v=465'),import('./tools/car-earned-policy.mjs?v='+extraCatalogRevision),import('./tools/profile-shop-owned-cache.mjs?v='+extraCatalogRevision)]).then(([visuals,hooks,catalog,earned,cache])=>{
+    nativeCarVisualsRequest=Promise.all([import('./tools/car-cosmetics.mjs?v=466'),import('./tools/native-car-hooks.mjs?v=466'),import('./tools/car-cosmetics-catalog.mjs?v=466'),import('./tools/car-earned-policy.mjs?v='+extraCatalogRevision),import('./tools/profile-shop-owned-cache.mjs?v='+extraCatalogRevision)]).then(([visuals,hooks,catalog,earned,cache])=>{
       let storage;try{storage=window.localStorage;}catch{}
       const workshopOwned=cache.createProfileShopOwnedCache(storage);
       const runtime=visuals.installCarCosmetics({window,getAccountId:activeRankedAccountId,canEquip:earned.createCarEquipPolicy({getAccountId:activeRankedAccountId,isFree:catalog.isFreeWorkshopChoice,ownsForUi:(id,key)=>workshopOwned.owns(id,workshopAuth?.currentUser?.uid,key),getPublishedProfile:id=>readOverallSnapshotCache()?.entries?.find(row=>cleanUserId(row.userId||row.accountId||'')===id),getPublishedRank:id=>{const snap=readOverallSnapshotCache();if(snap?.ranksExact!==true)return null;return snap.entries.find(row=>cleanUserId(row.userId||row.accountId||'')===id)?.rank??null;}}),getDensity:()=>document.documentElement.classList.contains('sq-plain-racer-themes')?'low':'medium',onSaved:publishWorkshopSelection,onAppearance:()=>document.getElementById('overallProfileContent')?.__profileShopRefreshPreview?.()});
@@ -2482,7 +2482,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
       if(!localInsights){
         const module=await importPracticeStartupModule('./tools/local-insights.mjs?v=418');
         localInsights=module.createLocalInsights({storage,revision:418});
-        if(window.__polytrackAnalyticsAllowed===true)void import('./tools/usage-analytics.mjs?v=465').then(module=>{workerUsageCounters=module.createWorkerUsageCounters({window});module.installUsageAnalytics({document,window,revision:465,readUsage:()=>localInsights?.usageSnapshot(),readWorkerUsage:()=>workerUsageCounters?.snapshot()});}).catch(()=>{});
+        if(window.__polytrackAnalyticsAllowed===true)void import('./tools/usage-analytics.mjs?v=466').then(module=>{workerUsageCounters=module.createWorkerUsageCounters({window});module.installUsageAnalytics({document,window,revision:466,readUsage:()=>localInsights?.usageSnapshot(),readWorkerUsage:()=>workerUsageCounters?.snapshot()});}).catch(()=>{});
         void import('./tools/control-usage.mjs?v=418').then(module=>module.installControlUsage({document,record:(menu,control)=>localInsights?.control(menu,control)})).catch(()=>{});
       }
       const profileModule=await importPracticeStartupModule('./tools/practice-profile.mjs?v=418');renderPracticeProfile=profileModule.renderPracticeProfile;installPracticeProfileControls=profileModule.installPracticeProfileControls;capturePracticeProfileView=profileModule.capturePracticeProfileView;restorePracticeProfileView=profileModule.restorePracticeProfileView;
@@ -4560,7 +4560,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     // Events have separate cards; never decorate the ordinary version of a track.
     document.querySelectorAll('.sq-weekly-title').forEach(title=>title.classList.remove('sq-weekly-title'));
   }
-  const recordPlacementModuleUrl=new URL('../tools/record-placement.mjs?v=465',eventsModuleUrl).href;
+  const recordPlacementModuleUrl=new URL('../tools/record-placement.mjs?v=466',eventsModuleUrl).href;
   let recordPlacementUi=null,recordPlacementUiPromise=null,recordPlacementWarningShown=false;
   let recordPlacementOverallKey='',recordPlacementOverallPlacements=null,recordPlacementOverallSnapshot=null;
   let placementSnapshotGeneration=-1;
@@ -10800,7 +10800,7 @@ function prepareOverallFirstPreview(value,normalize,{model,schema,averageFinish,
     if(Date.now()<localOverallInitRetryAt)return null;
     if(!localOverallControllerPromise)localOverallControllerPromise=(async()=>{
       const readerPromise=publicSnapshotReaderPromise||readPublicSnapshotBackup('snapshot-meta').then(()=>publicSnapshotReaderPromise);
-      const [module,reader]=await Promise.all([import('./tools/overall-local-controller.mjs?v=465'),readerPromise]);
+      const [module,reader]=await Promise.all([import('./tools/overall-local-controller.mjs?v=466'),readerPromise]);
       if(!reader?.packageInfo)throw Error('Static package information is unavailable');
       localOverallReader=reader;localOverallObservedAccount=activeRankedAccountId();
       localOverallController=module.createLocalOverallController({storage:localStorage,read:(...args)=>reader(...args),
@@ -10879,7 +10879,7 @@ function prepareOverallFirstPreview(value,normalize,{model,schema,averageFinish,
     return false;
   }
   async function readPublicSnapshotBackup(kind,id='',accountId='',{refresh=false}={}){
-    if(!publicSnapshotReaderPromise)publicSnapshotReaderPromise=import('./tools/public-snapshot-client.mjs?v=465').then(async module=>{
+    if(!publicSnapshotReaderPromise)publicSnapshotReaderPromise=import('./tools/public-snapshot-client.mjs?v=466').then(async module=>{
       const recoveryModule=await import('./tools/snapshot-metadata-recovery.mjs?v=418');
       const reader=module.createPublicSnapshotReader({baseUrl:new URL(document.querySelector('meta[name="polytrack-snapshot"]')?.content||'./public-snapshots/',document.baseURI),packed:Boolean(document.querySelector('meta[name="polytrack-snapshot"]')),bootstrap:true,optimizedIndex:true,publication:module.readSnapshotPublicationMeta(document),prepareRecording:ptPrepareGatedRecording,beforeGenerationChange:allowSnapshotGenerationChange,onPlaybackFailure:detail=>{noteDeveloperEvent('replay',detail.code);console.warn('[PolyTrack replay] '+detail.code+': Saved replay unavailable. Check for a newer snapshot or try again.');},onRead:metric=>noteDeveloperEvent(metric.source==='memory'?'cache':'snapshot',String(metric.kind).toUpperCase(),metric.durationMs,metric.source==='failed'?0:200),onGenerationChange:()=>{
         nativeRecordingEpoch++;nativeRecordingMemory.clear();nativeRecordingRequests.clear();nativeRecordingRetryAt.clear();
@@ -11421,17 +11421,17 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
     };
   }
 
-  async function confirmedNativeFinishPosition(trackId, result, body, scope, supplied){
+  async function confirmedNativeFinishPosition(trackId, result, body, scope, supplied, certified){
     const snapshotVersion=trackCacheGeneration;
     const current=()=>scope.authUid&&finishVisitCurrent(scope)&&snapshotVersion===trackCacheGeneration&&scope.generation>0&&scope.generation===publicSnapshotGeneration;
     if(!current()||!result||result.cancelled||scope.viewer!==result.accountId||result.trackId!==trackId)return null;
     const board=supplied||readTrackSnapshotCache(trackId);
-    if(board?.source!=='public-backup'||board.snapshotGeneration!==scope.generation||board.complete!==true||board.filtered||board.totalEntriesExact===false||
-      board.totalEntries!==board.entries.length)return null;
-    const own=board.entries.filter(row=>(row.accountId||row.userId)===result.accountId);
+    if(!certified&&(board?.source!=='public-backup'||board.snapshotGeneration!==scope.generation||board.complete!==true||board.filtered||board.totalEntriesExact===false||
+      board.ranksExact===false||board.sourceComplete===false||!Array.isArray(board.entries)||board.totalEntries!==board.entries.length))return null;
+    const own=certified?[certified.entry]:board.entries.filter(row=>(row.accountId||row.userId)===result.accountId);
     const entry=own[0];
-    if(own.length!==1||entry.trackId!==trackId||entry.runVerified!==true||entry.integrityVerified!==true||
-      entry.localPending===true||!Number.isSafeInteger(entry.rank)||entry.rank<1||entry.rank>board.totalEntries||
+    if(own.length!==1||!entry||(entry.accountId||entry.userId)!==result.accountId||entry.trackId!==trackId||entry.runVerified!==true||entry.integrityVerified!==true||
+      entry.localPending===true||!Number.isSafeInteger(entry.rank)||entry.rank<1||entry.rank>(certified?.total??board.totalEntries)||
       entry.frames!==result.frames||canonicalRaceTimeMs(entry)!==result.timeMs||!/^[a-f0-9]{64}$/.test(entry.replayHash||''))return null;
     const replay=normalizeReplayPayloadString(parsePayload(body)?.recording||'');
     if(!replay||await sha256Hex(replay)!==entry.replayHash||!current())return null;
@@ -11452,7 +11452,7 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
 
   function finishComparison(trackId,result,scope,board){
     if(!scope.generation||scope.generation!==publicSnapshotGeneration||board?.source!=='public-backup'||
-      board.snapshotGeneration!==scope.generation||board.complete!==true||board.filtered||board.totalEntriesExact===false||!board.totalEntries||
+      board.snapshotGeneration!==scope.generation||board.complete!==true||board.filtered||board.totalEntriesExact===false||board.ranksExact===false||board.sourceComplete===false||!board.totalEntries||
       board.totalEntries!==board.entries?.length||!Number.isSafeInteger(result.timeMs)||result.timeMs<1)return null;
     // As in visibleTrackEntries, ties use the account ID and hidden opponents still count.
     let faster=0;
@@ -11468,76 +11468,200 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
     return faster+1;
   }
 
+  // The directory only chooses a search window. Require the certified reader's
+  // full-field total, own lookup and actual neighbors on both sides of the PB.
+  async function certifiedFinishPlace(reader,trackId,result,pin,current){
+    // Only an unavailable certified reader allows a self-contained page fallback.
+    if(!reader?.certifiedNativeTrackWindow)return;
+    const {accountId,timeMs}=result;
+    let total,own;
+    const rows=new Map();
+    async function get(offset,limit){
+      if(!current())return false;
+      const part=await reader.certifiedNativeTrackWindow({trackId,accountId,offset,limit,onlyVerified:false});
+      if(!part)return;
+      if(!current()||part.package?.epoch!==pin.epoch||part.package.baseUrl!==pin.baseUrl||
+        !Number.isSafeInteger(part.total)||part.total<1||part.total>10000||!Object.hasOwn(part,'own')||
+        part.own!==null&&(!Number.isSafeInteger(part.own?.position)||part.own.position<1||part.own.position>part.total)||
+        part.rows?.length!==Math.min(limit,part.total-offset)||!part.rows.length)return false;
+      if(total===undefined){total=part.total;own=part.own;}
+      if(part.total!==total||part.own?.position!==own?.position||part.own?.id!==own?.id||
+        part.own?.frames!==own?.frames)return false;
+      for(const [i,row] of part.rows.entries()){
+        const rank=offset+i+1,id=row.accountId||row.userId;
+        if(row.trackId!==trackId||!id||row.rank!==rank||row.globalRank!==rank||row.fieldSize!==total||
+          row.localPending||!(row.timingVersion>=2)||canonicalRaceTimeMs(row)!==row.timeMs||
+          !Number.isSafeInteger(row.timeMs)||row.timeMs<1||(id===accountId)!==(rank===own?.position))return false;
+        const prev=rows.get(rank-1);
+        if(prev&&(prev.timeMs>row.timeMs||prev.timeMs===row.timeMs&&
+          String(prev.accountId||prev.userId).localeCompare(id)>=0))return false;
+        rows.set(rank,row);
+      }
+      return true;
+    }
+    const initial=await get(0,20);
+    if(initial===undefined)return;
+    if(!initial)return null;
+    if(own){
+      if(!rows.has(own.position)&&!await get(own.position-1,1))return null;
+      const mine=rows.get(own.position);
+      if(!mine)return null;
+      if(mine.timeMs<timeMs)return {faster:true};
+      if(mine.timeMs===timeMs)return {entry:mine,total};
+    }
+    const ahead=row=>row.timeMs<timeMs||row.timeMs===timeMs&&
+      String(row.accountId||row.userId).localeCompare(accountId)<0;
+    let rank=1;
+    while(rows.has(rank)&&ahead(rows.get(rank)))rank++;
+    if(!rows.has(rank)&&rank<=total){
+      if(typeof reader!=='function'||!current())return null;
+      const manifest=await reader('track-manifest',trackId);
+      if(!current()||manifest?.trackId!==trackId||manifest.sourceComplete!==true||!manifest.ranksExact||
+        !manifest.totalEntriesExact||manifest.totalEntries!==total||manifest.pageSize!==100||
+        !Array.isArray(manifest.pageBounds)||manifest.pageBounds.length!==Math.ceil(total/100))return null;
+      const target=manifest.pageBounds.find(bound=>bound.maxTimeMs>=timeMs)||manifest.pageBounds.at(-1);
+      if(!Number.isSafeInteger(target?.offset)||target.offset<0||target.offset>=total||target.offset%100)return null;
+      // Include complete equal-time groups that cross a page break. Stop at a
+      // bounded number of reads rather than scanning a pathological tie.
+      rank=target.offset+1;
+      for(let i=0;i<3&&rank<=total;i++){
+        if(!await get(rank-1,100))return null;
+        while(rows.has(rank)&&ahead(rows.get(rank)))rank++;
+        if(rank>total||rows.has(rank))break;
+      }
+      if(rank>1&&!rows.has(rank-1)&&!await get(rank-2,1))return null;
+    }
+    if(rank>1&&!ahead(rows.get(rank-1))||rank<=total&&(!rows.has(rank)||ahead(rows.get(rank)))||
+      own&&rank>own.position)return null;
+    return {place:rank};
+  }
+
+  const finishPositionOwner=new WeakMap();
+  function resetFinishPosition(host,label){
+    const line=host.querySelector('.current'),slot=line?.querySelector?.('.position');
+    if(slot&&finishPositionOwner.get(slot)===label){
+      line.classList.remove('show-position');
+      slot.textContent='';
+      finishPositionOwner.delete(slot);
+      label.removeAttribute?.('aria-label');
+      label.title='';
+    }
+  }
+  function paintFinishPosition(host,label,place,published){
+    const line=host.querySelector('.current'),slot=line?.querySelector?.('.position');
+    const description=published?'Published #'+place:'Would place #'+place+' on the published board';
+    if(!slot){label.textContent=description;return;}
+    // Preserve the game's slide-in and number size without returning an
+    // unconfirmed position to the native score or upload APIs.
+    finishPositionOwner.set(slot,label);
+    slot.textContent='#'+place;
+    line.classList.add('show-position');
+    label.textContent=published?'Published':'Provisional';
+    label.setAttribute('aria-label',description);
+    label.title=description;
+  }
+
   let finishVisit=0;
   function showFinishComparison(trackId,result,scope,body){
     if(!result||result.cancelled||!scope.viewer||scope.viewer!==result.accountId||trackId!==result.trackId||
       !Number.isSafeInteger(result.timeMs)||result.timeMs<1)return;
     const started=Date.now();
-    let host,label,revision=-1,checkedPage=false,comparisonPage;
+    let host,label,revision=-1,attempts=0,retryAt=0,evidence;
     const valid=()=>finishVisitCurrent(scope)&&(!scope.generation||scope.generation===publicSnapshotGeneration);
-    async function refresh(){
-      if(!valid()||host&&!host.isConnected){label?.remove();return;}
-      const node=document.querySelector('.time-announcer-ui');
-      if(scope.screen&&scope.screen!==node){label?.remove();return;}
+    function matchesFinish(node){
       const time=node?.querySelector('.current > .time')?.textContent.trim().match(/^(\d+):(\d\d)[.,](\d{3})$/);
-      if(!time||!node.querySelector('.record.personal-best:not(.hidden)')||
-        Number(time[1])*60000+Number(time[2])*1000+Number(time[3])!==result.timeMs){
+      return time&&node.querySelector('.record.personal-best:not(.hidden)')&&
+        Number(time[1])*60000+Number(time[2])*1000+Number(time[3])===result.timeMs&&
+        (scope.unranked||!isEventFinish(trackId,scope.viewer));
+    }
+    const mounted=()=>valid()&&host?.isConnected&&host===document.querySelector('.time-announcer-ui')&&matchesFinish(host);
+    function clear(){
+      if(!label)return;
+      resetFinishPosition(host,label);
+      label.remove();
+    }
+    async function refresh(){
+      if(!valid()||host&&!host.isConnected){clear();return;}
+      const node=document.querySelector('.time-announcer-ui');
+      if(scope.screen&&scope.screen!==node){clear();return;}
+      if(!matchesFinish(node)){
         if(!host&&Date.now()-started<5000)setTimeout(tick,120);
-        else label?.remove();
+        else clear();
         return;
       }
-      if(host&&host!==node){label?.remove();return;}
+      if(host&&host!==node){clear();return;}
       if(!host){
         host=node;
         label=document.createElement('div');
         label.className='ranked-finish-comparison';
         label.setAttribute('role','status');
-        label.style.cssText='background:#1d2a55;padding:0.28em 0.8em;align-self:center;font-size:clamp(14px,2.6vh,22px);text-align:center;color:white;text-shadow:1px 2px 2px #11294a;pointer-events:none';
+        label.style.cssText='padding:0.2em 0.6em;font-size:clamp(13px,2.3vh,20px);text-align:center;color:var(--text-color,#fff);background:var(--surface-secondary-color,#1d2a55);text-shadow:1px 1px 2px #11294a;pointer-events:none';
         host.querySelector('.current').after(label);
       }
       if(!scope.generation&&publicSnapshotGeneration){scope.generation=publicSnapshotGeneration;revision=-1;}
-      if(revision!==trackCacheGeneration){
+      if(evidence&&!evidence.current()){clear();return;}
+      if(revision!==trackCacheGeneration||retryAt&&Date.now()>=retryAt){
         revision=trackCacheGeneration;
-        if(scope.unranked){label.textContent="Unranked track: no published placement";setTimeout(tick,500);return;}
-        if(!scope.authUid){label.textContent="Signed out: no confirmed placement";setTimeout(tick,500);return;}
+        if(scope.unranked){label.textContent='Unranked track: no published placement';setTimeout(tick,500);return;}
         if(result.cacheVerified){label.textContent='Faster personal best already saved';setTimeout(tick,500);return;}
         let board=readTrackSnapshotCache(trackId);
-        // Immediate Play can skip the native list. Only compare a self-contained
-        // published page, never the device row or the first slice of a large field.
-        if((!board||board.source==='local')&&!checkedPage&&scope.generation&&typeof publicSnapshotReaderPromise!=='undefined'){
-          checkedPage=true;
-          label.textContent='Checking published placement...';
-          const reader=await publicSnapshotReaderPromise?.catch(()=>null);
-          if(reader?.trackWindow&&valid()&&host.isConnected){
-            const pinned=reader.packageInfo();
-            const page=await reader.trackWindow(trackId,{limit:100}).catch(()=>null);
-            const now=reader.packageInfo();
-            if(!valid()||!host.isConnected){label.remove();return;}
-            if(pinned.epoch===now.epoch&&pinned.baseUrl===now.baseUrl&&pinned.generation===scope.generation&&
-              now.generation===scope.generation&&page?.trackId===trackId&&page.complete===true&&page.sourceComplete===true&&
-              page.totalEntriesExact===true&&page.ranksExact===true&&!page.hasMore&&page.offset===0&&page.totalEntries===page.entries?.length){
-              comparisonPage={reader,pinned,board:{...page,source:'public-backup',snapshotGeneration:scope.generation}};
+        const needsBoard=board?.source!=='public-backup'||board.snapshotGeneration!==scope.generation||
+          board.complete!==true||board.filtered||board.totalEntriesExact===false||board.ranksExact===false||
+          board.sourceComplete===false||!board.totalEntries||board.totalEntries!==board.entries?.length;
+        if(needsBoard&&!evidence&&attempts<4&&Date.now()>=retryAt&&typeof publicSnapshotReaderPromise!=='undefined'){
+          attempts++;
+          retryAt=attempts<4?Date.now()+[1500,5000,32000][attempts-1]:0;
+          label.textContent='Checking placement...';
+          if(!publicSnapshotReaderPromise&&typeof readPublicSnapshotBackup==='function')void readPublicSnapshotBackup('snapshot-meta');
+          const source=publicSnapshotReaderPromise,reader=await source?.catch(()=>null);
+          if(!scope.generation&&publicSnapshotGeneration)scope.generation=publicSnapshotGeneration;
+          if(reader&&mounted()&&scope.generation){
+            const pin=reader.packageInfo();
+            const current=()=>{
+              const now=reader.packageInfo();
+              return source===publicSnapshotReaderPromise&&pin.epoch===now.epoch&&pin.baseUrl===now.baseUrl&&
+                pin.generation===scope.generation&&now.generation===scope.generation;
+            };
+            const active=()=>mounted()&&current();
+            const found=active()?await certifiedFinishPlace(reader,trackId,result,pin,active).catch(()=>null):null;
+            if(found&&active())evidence={current,found};
+            else if(found===undefined&&reader.trackWindow&&active()){
+              const page=await reader.trackWindow(trackId,{limit:100}).catch(()=>null);
+              if(active()&&page?.trackId===trackId&&page.complete===true&&page.sourceComplete===true&&
+                page.totalEntriesExact===true&&page.ranksExact===true&&!page.hasMore&&page.offset===0&&page.totalEntries===page.entries?.length)
+                evidence={current,board:{...page,source:'public-backup',snapshotGeneration:scope.generation}};
             }
           }
         }
-        if(comparisonPage&&(!board||board.source==='local')){
-          const {reader,pinned}=comparisonPage,now=reader.packageInfo();
-          if(now.epoch===pinned.epoch&&now.baseUrl===pinned.baseUrl&&now.generation===scope.generation){
-            board=comparisonPage.board;
-          }
+        if(!mounted()){clear();return;}
+        if(evidence?.found?.faster){
+          resetFinishPosition(host,label);
+          label.textContent='Faster personal best already published';
+          retryAt=0;
+          setTimeout(tick,500);
+          return;
         }
-        const place=finishComparison(trackId,result,scope,board);
-        const exact=place?null:await confirmedNativeFinishPosition(trackId,result,body,scope,board);
-        if(!valid()||!host.isConnected){label.remove();return;}
+        if(needsBoard&&evidence?.board)board=evidence.board;
+        const found=needsBoard?evidence?.found:null;
+        const place=found?.place??finishComparison(trackId,result,scope,board);
+        const exact=place?null:await confirmedNativeFinishPosition(trackId,result,body,scope,board,found);
+        if(!mounted()||evidence&&!evidence.current()){clear();return;}
         if(revision!==trackCacheGeneration){setTimeout(tick,0);return;}
-        label.textContent=exact?'Published #'+exact.newPosition:place?'Would place #'+place+' on the published board':
-          'Place pending: no confirmed result or comparable board';
+        if(exact||place){
+          retryAt=0;
+          paintFinishPosition(host,label,exact?.newPosition||place,!!exact);
+        }else{
+          resetFinishPosition(host,label);
+          label.textContent='Place pending: published comparison unavailable';
+        }
       }
       setTimeout(tick,500);
     }
-    function tick(){refresh().catch(()=>label?.remove());}
+    function tick(){refresh().catch(clear);}
     tick();
   }
+
+
 
   function makeLeaderboardPayload(method, entries=[], position=0, previousPosition=0, forcedUploadId=null, forcedUserEntryId=null, forcedUserEntry=null){
     const normalizedEntries = enrichLegacyLeaderboardEntries(entries);
@@ -14104,10 +14228,10 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
       personalFilterChanged();
     });
     install();
-    void Promise.all([import('./tools/native-track-search.mjs?v=465'),fetch(new URL('../tracks/search-metadata.json?v=176',eventsModuleUrl)).then(response=>{if(!response.ok)throw Error('Search metadata unavailable');return response.json();})])
+    void Promise.all([import('./tools/native-track-search.mjs?v=466'),fetch(new URL('../tracks/search-metadata.json?v=176',eventsModuleUrl)).then(response=>{if(!response.ok)throw Error('Search metadata unavailable');return response.json();})])
       .then(([module,metadata])=>module.enhanceNativeTrackSearch({document,metadata})).catch(()=>{});
-    setTimeout(()=>void Promise.all([import(new URL('../tools/site-updates.mjs?v=465',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=465',eventsModuleUrl).href)]).then(([module,release])=>{
-      siteUpdateHandle=module.installSiteUpdates({revision:465,document,
+    setTimeout(()=>void Promise.all([import(new URL('../tools/site-updates.mjs?v=466',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=466',eventsModuleUrl).href)]).then(([module,release])=>{
+      siteUpdateHandle=module.installSiteUpdates({revision:466,document,
         onCompatibilityChange:state=>{compatibilityOnlineAllowed=state.onlineAllowed!==false&&onlineServicePageAllowed();},
         isIdle:canOfferSiteUpdate,
         canReload:canOfferSiteUpdate,endpoint:module.CANONICAL_SITE_VERSION_URL});

@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 559,
+  "number": 560,
   "version": "0.6.3",
-  "revision": 465,
+  "revision": 466,
   "notes": [
-    "Fixed a problem that blocked event standings checks and replay recovery on newer snapshots. Pending runs still need verification. This update does not change standings or award points."
+    "Personal bests now show a provisional place at the finish when the published field supports it, even when signed out. A delayed comparison can appear without leaving the results screen."
   ],
-  "preparedAt": "2026-12-12T17:24:53.173Z",
-  "committedAt": "2026-12-12T17:25:58.000Z"
+  "preparedAt": "2026-12-12T19:12:23.955Z",
+  "committedAt": "2026-12-12T19:19:27.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
