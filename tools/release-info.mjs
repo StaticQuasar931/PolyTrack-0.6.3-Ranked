@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 549,
+  "number": 550,
   "version": "0.6.3",
-  "revision": 455,
+  "revision": 456,
   "notes": [
-    "Restoring a cached tab now rechecks the update button instead of keeping an outdated prompt."
+    "Rival ghosts keep their Workshop accessories when you restart after the leaderboard refreshes."
   ],
-  "preparedAt": "2026-12-12T07:31:06.000Z",
-  "committedAt": "2026-12-12T07:31:06.000Z"
+  "preparedAt": "2026-12-12T07:57:19.000Z",
+  "committedAt": "2026-12-12T07:59:38.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

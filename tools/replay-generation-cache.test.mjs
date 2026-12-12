@@ -46,6 +46,10 @@ function harness({read = async () => null, playback = async () => row(false), lo
   const calls = [];
   const context = {
     currentTrackLoadState:{trackId},
+    exactSelfIds:new Map(),nativeReplayOwner:Symbol('nativeReplayOwner'),
+    plannerPublishedProfiles:new Map(),plannerBoardRequests:new Map(),
+    activeRankedAccountId:()=>accountId,cleanUserId:id=>id,safeRecordingId:id=>id,
+    readLocalRaceRows:()=>[],readCertifiedReplayEntry:()=>null,plannerPracticePlans:new Map(),
     nativePartialReplayRevision:0, nativePartialReplaySelection:null,
     playbackWorkerBridgePromise:Promise.resolve(null),
     invalidateEventSnapshotCaches() {}, publicSnapshotPublishedAt:0,

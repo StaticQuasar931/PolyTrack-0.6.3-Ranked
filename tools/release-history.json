@@ -1,14 +1,23 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 549,
+    "number": 550,
     "version": "0.6.3",
-    "revision": 455,
+    "revision": 456,
     "notes": [
-      "Restoring a cached tab now rechecks the update button instead of keeping an outdated prompt."
+      "Rival ghosts keep their Workshop accessories when you restart after the leaderboard refreshes."
     ]
   },
   "entries": [
+    {
+      "number": 549,
+      "title": "Recheck Update Offers on Cached Tab Restore",
+      "commit": "b581b1a86c2fa3414d612acc7e527bfd61274ca3",
+      "committedAt": "2026-12-12T07:31:06.000Z",
+      "notes": [
+        "Restoring a cached tab now rechecks the update button instead of keeping an outdated prompt."
+      ]
+    },
     {
       "number": 548,
       "title": "Keep Workshop Stickers in Recorded Replays",
@@ -178,15 +187,6 @@
       "committedAt": "2026-12-02T13:43:50.000Z",
       "notes": [
         "Watch or race your new personal best right away, even while its upload is pending. Your other selected ghosts stay selected, and public standings still wait for verification."
-      ]
-    },
-    {
-      "number": 527,
-      "title": "Complete Official Track Leaderboard Rollout",
-      "commit": "8653d93a73177b4ce7db8f52cce29a805b062dba",
-      "committedAt": "2026-12-02T12:44:01.000Z",
-      "notes": [
-        "Official Track leaderboards load the first page without waiting for the full board. Standings and event points are unchanged."
       ]
     }
   ],
