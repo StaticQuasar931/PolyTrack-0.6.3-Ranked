@@ -37,6 +37,7 @@ class FakeDocument extends EventTarget {
   hasFocus() { return true; }
   createElement(tag) { return new FakeElement(tag, this); }
   get dialog() { return this.body.children.find(element => element.tag === 'dialog' && !element.removed); }
+  get notice() { return this.body.children.find(element => element.tag === 'aside' && element.dataset.siteInstalledRevision && element.isConnected); }
 }
 
 function harness({ response = { revision: 44 }, isIdle = () => true, revision = 43, ...options } = {}) {
@@ -370,52 +371,61 @@ test('installed notice waits for UI, blocked menu and race, then acknowledges on
   let ready = false, idle = false;
   const storage = memoryStorage();
   const h = noticeHarness({storage, isReady: () => ready, isIdle: () => idle});
-  assert.equal(h.document.dialog, undefined);
-  ready = true; h.handle.resume(); assert.equal(h.document.dialog, undefined);
+  assert.equal(h.document.notice, undefined);
+  ready = true; h.handle.resume(); assert.equal(h.document.notice, undefined);
   idle = true; h.handle.resume();
-  const first = h.document.dialog; assert.ok(first?.open);
+  const first = h.document.notice; assert.equal(first?.role, 'dialog');
+  assert.equal(first.tag, 'aside');
+  assert.equal(h.document.dialog, undefined, 'no blocking modal');
   assert.equal(storage.getItem('polytrack-site-update-ack-v1:205'), null);
   for (let i = 0; i < 20; i++) h.handle.resume();
-  assert.equal(h.document.dialog, first, 'UI reconciliation does not duplicate the notice');
-  idle = false; h.handle.resume(); assert.equal(h.document.dialog, undefined);
-  idle = true; h.handle.resume(); assert.notEqual(h.document.dialog, first);
-  h.document.dialog.children[3].listeners.click();
+  assert.equal(h.document.notice, first, 'UI reconciliation does not duplicate the notice');
+  idle = false; h.handle.resume(); assert.equal(h.document.notice, first);
+  idle = true; h.handle.resume(); assert.equal(h.document.notice, first);
+  h.document.notice.children.at(-1).listeners.click();
   assert.equal(storage.getItem('polytrack-site-update-ack-v1:205'), 'acknowledged');
-  h.handle.resume(); assert.equal(h.document.dialog, undefined); h.handle.dispose();
-  const refresh = noticeHarness({storage}); assert.equal(refresh.document.dialog, undefined); refresh.handle.dispose();
-  const next = noticeHarness({storage, revision: 206}); assert.ok(next.document.dialog); next.handle.dispose();
+  h.handle.resume(); assert.equal(h.document.notice, undefined); h.handle.dispose();
+  const refresh = noticeHarness({storage}); assert.equal(refresh.document.notice, undefined); refresh.handle.dispose();
+  const next = noticeHarness({storage, revision: 206}); assert.ok(next.document.notice); next.handle.dispose();
 });
 
-test('Escape acknowledges, but hidden, failed, removed and disposed notices remain pending', () => {
+test('hidden, removed and disposed notices remain pending until explicit acknowledgement', () => {
   const storage = memoryStorage(), document = new FakeDocument();
   document.visibilityState = 'hidden';
-  const h = noticeHarness({document, storage}); assert.equal(document.dialog, undefined);
-  document.visibilityState = 'visible'; document.dialogFailure = true;
-  document.dispatchEvent(new Event('visibilitychange')); assert.equal(document.dialog, undefined);
-  document.dialogFailure = false; h.handle.resume(); document.dialog.remove();
-  h.handle.resume(); assert.ok(document.dialog?.open);
-  h.handle.dispose(); assert.equal(storage.getItem('polytrack-site-update-ack-v1:205'), null);
-  const retry = noticeHarness({document, storage}); assert.ok(document.dialog);
-  let prevented = false;
-  document.dialog.listeners.cancel({preventDefault() { prevented = true; }});
-  assert.equal(prevented, true); retry.handle.dispose();
-  const refreshed = noticeHarness({storage}); assert.equal(refreshed.document.dialog, undefined); refreshed.handle.dispose();
+  const h = noticeHarness({document, storage});
+  assert.equal(document.notice, undefined);
+  document.visibilityState = 'visible';
+  document.dispatchEvent(new Event('visibilitychange'));
+  assert.ok(document.notice);
+  document.notice.remove();
+  h.handle.resume();
+  assert.equal(document.notice, undefined, 'do not flash a second notice in the same session');
+  h.handle.dispose();
+  assert.equal(storage.getItem('polytrack-site-update-ack-v1:205'), null);
+  const retry = noticeHarness({document, storage});
+  assert.ok(document.notice);
+  retry.document.notice.children.at(-1).listeners.click();
+  assert.equal(storage.getItem('polytrack-site-update-ack-v1:205'), 'acknowledged');
+  retry.handle.dispose();
+  const refreshed = noticeHarness({storage});
+  assert.equal(refreshed.document.notice, undefined);
+  refreshed.handle.dispose();
 });
 
 test('storage unavailable falls back to session, then memory without repeated in-page notices', () => {
   const broken = {getItem() { throw Error('denied'); }, setItem() { throw Error('quota'); }};
   const sessionStorage = memoryStorage();
-  const h = noticeHarness({storage: broken, sessionStorage}); h.document.dialog.children[3].listeners.click(); h.handle.dispose();
-  const refresh = noticeHarness({storage: broken, sessionStorage}); assert.equal(refresh.document.dialog, undefined); refresh.handle.dispose();
+  const h = noticeHarness({storage: broken, sessionStorage}); h.document.notice.children.at(-1).listeners.click(); h.handle.dispose();
+  const refresh = noticeHarness({storage: broken, sessionStorage}); assert.equal(refresh.document.notice, undefined); refresh.handle.dispose();
   const memory = noticeHarness({storage: broken, sessionStorage: broken});
-  memory.document.dialog.children[3].listeners.click(); memory.handle.dispose();
+  memory.document.notice.children.at(-1).listeners.click(); memory.handle.dispose();
   const again = noticeHarness({document: memory.document, storage: broken, sessionStorage: broken});
-  assert.equal(again.document.dialog, undefined); again.handle.dispose();
+  assert.equal(again.document.notice, undefined); again.handle.dispose();
   const document = new FakeDocument(); document.defaultView = new EventTarget();
   for (const key of ['localStorage', 'sessionStorage']) Object.defineProperty(document.defaultView, key, {get() { throw Error('denied'); }});
   const denied = noticeHarness({document, storage: undefined, sessionStorage: undefined});
-  assert.ok(document.dialog); document.dialog.children[3].listeners.click(); denied.handle.resume();
-  assert.equal(document.dialog, undefined); denied.handle.dispose();
+  assert.ok(document.notice); document.notice.children.at(-1).listeners.click(); denied.handle.resume();
+  assert.equal(document.notice, undefined); denied.handle.dispose();
 });
 
 test('cross-tab acknowledgement and disposal release notice listeners without polling', () => {
@@ -800,7 +810,7 @@ test('installed notice shows only the public release, bounds local notes and dis
   let next = 0; const timers = new Map(), storage = memoryStorage();
   const h = noticeHarness({storage, ...verifiedAge, release: {...releaseFixture, notes: ['a'.repeat(500), ...Array(20).fill('Short note.')]},
     now: () => preparedAt, setTimeout: fn => { timers.set(++next, fn); return next; }, clearTimeout: id => timers.delete(id)});
-  const dialog = h.document.dialog;
+  const dialog = h.document.notice;
   assert.equal(dialog.children[0].textContent, 'PolyTrack Ranked - Update 241');
   assert.doesNotMatch(String(dialog.children[1].textContent || ''), /saved runs|client|209/i);
   assert.equal(dialog.children[2].children.length, 4);
@@ -816,7 +826,7 @@ test('installed notice forwards the explicit local release commit date to its li
   let next=0,time=preparedAt+3600000; const timers=new Map();
   const h=noticeHarness({release:releaseFixture,verifiedReleaseCommitAt:releaseFixture.preparedAt,
     now:()=>time,setTimeout:fn=>{timers.set(++next,fn);return next;},clearTimeout:id=>timers.delete(id)});
-  const age=h.document.dialog.children[1].children[0];
+  const age=h.document.notice.children[1].children[0];
   assert.equal(age.textContent,'Committed 1 hour ago'); assert.equal(timers.size,1);
   h.document.dispatchEvent(new Event('polytrack-release-publication'));
   assert.equal(age.textContent,'Committed 1 hour ago'); assert.equal(timers.size,1);
@@ -838,13 +848,13 @@ test('foreign hosts offer only a fixed explicit new-tab link, and click safety s
 test('acknowledgement follows the manual release number, not the internal client revision', () => {
   const storage = memoryStorage(); storage.setItem('polytrack-site-update-ack-v1:209', 'acknowledged');
   const first = noticeHarness({revision: 209, release: releaseFixture, storage});
-  assert.ok(first.document.dialog, 'an old client acknowledgement cannot hide a new manual release');
-  first.document.dialog.children[3].listeners.click(); first.handle.dispose();
+  assert.ok(first.document.notice, 'an old client acknowledgement cannot hide a new manual release');
+  first.document.notice.children.at(-1).listeners.click(); first.handle.dispose();
   assert.equal(storage.getItem('polytrack-site-update-ack-release-v1:241'), 'acknowledged');
   const same = noticeHarness({revision: 210, release: releaseFixture, storage});
-  assert.equal(same.document.dialog, undefined); same.handle.dispose();
+  assert.equal(same.document.notice, undefined); same.handle.dispose();
   const next = noticeHarness({revision: 209, release: {...releaseFixture, number: 242}, storage});
-  assert.ok(next.document.dialog); next.handle.dispose();
+  assert.ok(next.document.notice); next.handle.dispose();
 });
 
 test('canonical page reloads its own document only after an explicit safe click', async () => {
@@ -1051,37 +1061,42 @@ test('installed revision notice uses native keyboard focus, waits for safe menus
           isReady: () => ready, isIdle: () => !racing && document.getElementById('menu').hidden});
       });
       await page.goto('https://notice.test/'); await install();
-      assert.equal(await page.locator('dialog').count(), 0);
+      assert.equal(await page.locator('aside[data-site-installed-revision]').count(), 0);
       await page.evaluate(() => { ready = true; document.getElementById('menu').hidden = false; notice.resume(); });
-      assert.equal(await page.locator('dialog').count(), 0);
+      assert.equal(await page.locator('aside[data-site-installed-revision]').count(), 0);
       await page.evaluate(() => { document.getElementById('menu').hidden = true; racing = true; notice.resume(); });
-      assert.equal(await page.locator('dialog').count(), 0);
+      assert.equal(await page.locator('aside[data-site-installed-revision]').count(), 0);
       await page.evaluate(() => { racing = false; notice.resume(); });
       assert.equal(await page.getByRole('dialog', {name: 'PolyTrack Ranked - Update 236'}).count(), 1);
-      assert.equal(await page.locator('dialog').evaluate(node=>getComputedStyle(node).fontSize),'22px');
-      assert.equal(await page.getByRole('button',{name:'OK',exact:true}).evaluate(node=>getComputedStyle(node).borderRadius),'0px');
+      assert.equal(await page.locator('aside[data-site-installed-revision]').evaluate(node=>getComputedStyle(node).fontSize),'22px');
+      assert.equal(await page.getByRole('button',{name:'Dismiss update notice',exact:true}).evaluate(node=>getComputedStyle(node).borderRadius),'0px');
       for (const [width,height] of [[320,568],[844,320],[1366,768]]) {
         await page.setViewportSize({width,height});
-        assert.equal(await page.locator('dialog').evaluate(node => {
+        assert.equal(await page.locator('aside[data-site-installed-revision]').evaluate(node => {
           const rect = node.getBoundingClientRect();
           return rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight && node.scrollWidth <= node.clientWidth;
         }), true);
       }
-      for (const key of ['Tab','Shift+Tab','=','y']) await page.keyboard.press(key);
-      assert.equal(await page.evaluate(() => document.activeElement.textContent), 'OK');
-      assert.deepEqual(await page.evaluate(() => nativeKeys), []);
-      assert.equal(await page.evaluate(() => localStorage.getItem('polytrack-site-update-ack-v1:205')), null);
-      await page.reload(); await install(); await page.evaluate(() => { ready = true; notice.resume(); });
-      assert.equal(await page.locator('dialog').count(), 1, 'merely showing the notice does not consume it');
-      await page.keyboard.press('Escape');
-      assert.equal(await page.locator('dialog').count(), 0);
       assert.equal(await page.evaluate(() => document.activeElement.id), 'play');
-      assert.deepEqual(await page.evaluate(() => nativeKeys), []);
+      await page.keyboard.press('Tab');
+      assert.equal(await page.evaluate(() => document.activeElement.textContent), 'OK');
+      assert.ok((await page.evaluate(() => nativeKeys)).includes('Tab'));
+      assert.equal(await page.evaluate(() => localStorage.getItem('polytrack-site-update-ack-release-v1:236')), null);
       await page.reload(); await install(); await page.evaluate(() => { ready = true; notice.resume(); });
-      assert.equal(await page.locator('dialog').count(), 0, 'acknowledgement survives a real refresh');
+      assert.equal(await page.locator('aside[data-site-installed-revision]').count(), 1, 'merely showing the notice does not consume it');
+      await page.keyboard.press('Escape');
+      assert.equal(await page.locator('aside[data-site-installed-revision]').count(), 1);
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'play');
+      assert.ok((await page.evaluate(() => nativeKeys)).includes('Escape'));
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Enter');
+      assert.equal(await page.locator('aside[data-site-installed-revision]').count(), 0);
+      assert.equal(await page.evaluate(() => localStorage.getItem('polytrack-site-update-ack-release-v1:236')), 'acknowledged');
+      await page.reload(); await install(); await page.evaluate(() => { ready = true; notice.resume(); });
+      assert.equal(await page.locator('aside[data-site-installed-revision]').count(), 0, 'acknowledgement survives a real refresh');
       await page.evaluate(() => { notice.dispose(); window.notice = module.installInstalledRevisionNotice({revision: 206, isReady: () => true, isIdle: () => true}); });
-      assert.equal(await page.locator('dialog').count(), 1, 'a different installed revision gets one notice');
-      await page.keyboard.press('Enter'); assert.equal(await page.locator('dialog').count(), 0);
+      assert.equal(await page.locator('aside[data-site-installed-revision]').count(), 1, 'a different installed revision gets one notice');
+      await page.getByRole('button',{name:'Dismiss update notice'}).click(); assert.equal(await page.locator('aside[data-site-installed-revision]').count(), 0);
       await page.keyboard.press('='); assert.ok((await page.evaluate(() => nativeKeys)).includes('='));
       await page.evaluate(() => notice.dispose()); assert.equal(external, 0);
     } finally { await browser.close(); }
@@ -1243,14 +1258,14 @@ test('late initial-loading readiness upgrades a patch-first notice without repla
     if(returning)storage.setItem('polytrack-site-update-ack-release-v1:356','acknowledged');
     const release={number:357,revision:301,notes:['Fixture.']};
     const h=noticeHarness({revision:301,release,storage,isReady:()=>menu,isIdle:()=>menu});
-    assert.equal(h.document.dialog,undefined);
+    assert.equal(h.document.notice,undefined);
     const same=installInstalledRevisionNotice({document:h.document,revision:301,release,
       isReady:()=>true,isIdle:()=>true,isInitialLoading:()=>loading});
-    assert.equal(same,h.handle);assert.equal(h.document.dialog?.open,true);
+    assert.equal(same,h.handle);assert.ok(h.document.notice?.isConnected);
     assert.equal(storage.getItem('polytrack-site-update-ack-release-v1:357'),null);
-    loading=false;same.resume();assert.equal(h.document.dialog,undefined,'cannot replace original menu/run gate');
-    menu=true;same.resume();assert.equal(h.document.dialog?.open,true);
-    h.document.dialog.children.at(-1).listeners.click();same.resume();assert.equal(h.document.dialog,undefined);
+    const first=h.document.notice;loading=false;same.resume();assert.equal(h.document.notice,first,'loading completion cannot dismiss or replace a manual notice');
+    menu=true;same.resume();assert.ok(h.document.notice?.isConnected);
+    h.document.notice.children.at(-1).listeners.click();same.resume();assert.equal(h.document.notice,undefined);
     assert.equal(storage.getItem('polytrack-site-update-ack-release-v1:357'),'acknowledged');same.dispose();
   }
 });
@@ -1258,10 +1273,10 @@ test('late initial-loading readiness upgrades a patch-first notice without repla
 test('boot-readiness upgrades are identity-bound and disposed with the original notice',()=>{
   const h=noticeHarness({revision:301,release:{number:357},isReady:()=>false,isIdle:()=>false});
   installInstalledRevisionNotice({document:h.document,revision:302,release:{number:358},isInitialLoading:()=>true});
-  assert.equal(h.document.dialog,undefined,'a different installed release cannot acquire the boot exception');
+  assert.equal(h.document.notice,undefined,'a different installed release cannot acquire the boot exception');
   h.handle.dispose();
   const next=noticeHarness({document:h.document,revision:302,release:{number:358},isReady:()=>false,isIdle:()=>false});
-  assert.equal(h.document.dialog,undefined,'disposal removes the previous boot callback');next.handle.dispose();
+  assert.equal(h.document.notice,undefined,'disposal removes the previous boot callback');next.handle.dispose();
 });
 
 
@@ -1352,13 +1367,13 @@ test('a bot-published snapshot gets its own one-time notice without a client rel
   d.querySelector=sel=>sel==='meta[name="polytrack-snapshot"]'?{content:'./public-snapshots93/'}:
     sel==='meta[name="polytrack-snapshot-stats"]'?{content:JSON.stringify({generation:93,baseGeneration:92,racers:108,boards:1,results:649})}:null;
   const notice=installInstalledRevisionNotice({document:d,storage,revision:396,release:{number:467,notes:['Manual-only notes.']},isReady:()=>true});
-  assert.equal(d.dialog.children[0].textContent,'New snapshot 93');
-  assert.match(d.dialog.children[1].children[0].textContent,/108 new racers, 1 new ranked track, and 649 new race times/);
-  assert.equal(d.dialog.dataset.siteInstalledRelease,undefined);
-  d.dialog.children.at(-1).listeners.click();
+  assert.equal(d.notice.children[0].textContent,'New snapshot 93');
+  assert.match(d.notice.children[1].children[1].children[0].textContent,/108 new racers, 1 new ranked track, and 649 new race times/);
+  assert.equal(d.notice.dataset.siteInstalledRelease,undefined);
+  d.notice.children.at(-1).listeners.click();
   assert.equal(state.get('polytrack-site-update-ack-snapshot-v1:93'),'acknowledged');
   assert.equal(state.get('polytrack-site-update-last-ack-v2'),undefined);
-  notice.resume();assert.equal(d.dialog,undefined);
+  notice.resume();assert.equal(d.notice,undefined);
   notice.dispose();
 });
 
@@ -1373,4 +1388,26 @@ test('update offer animates again when it returns from gameplay, not on idle pol
  assert.equal(b.animations.length,2);
  h.handle.resume();assert.equal(b.animations.length,2);
  h.handle.dispose();
+});
+
+test('persisted restore retires an obsolete offer during cooldown and rechecks without forcing a reload',async()=>{
+ const document=new FakeDocument();document.defaultView=new EventTarget();
+ const h=harness({document});await h.handle.check();
+ const old=document.button;assert.ok(old.isConnected);
+ h.setResponse({revision:43});
+ document.defaultView.dispatchEvent(Object.assign(new Event('pageshow'),{persisted:true}));
+ assert.ok(!old.isConnected);
+ await h.handle.check();assert.equal(h.calls,2);assert.ok(!document.button.isConnected);
+ h.setResponse({revision:45});await h.handle.check({force:true});
+ assert.ok(document.button.isConnected);assert.equal(h.reloadChecks,0);
+ h.handle.dispose();
+});
+test('a delayed pre-restore manifest cannot revive an offer after a rollback',async()=>{
+ const document=new FakeDocument();document.defaultView=new EventTarget();
+ let resolveOld,calls=0;
+ const h=harness({document,fetch:()=>++calls===1?new Promise(resolve=>resolveOld=resolve):jsonResponse({revision:43})});
+ const old=h.handle.check();await Promise.resolve();
+ document.defaultView.dispatchEvent(Object.assign(new Event('pageshow'),{persisted:true}));
+ resolveOld(jsonResponse({revision:44}));await old;await h.handle.check();
+ assert.equal(calls,2);assert.ok(!document.button?.isConnected);h.handle.dispose();
 });

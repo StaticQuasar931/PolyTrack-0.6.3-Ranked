@@ -2,14 +2,23 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 548,
+    "number": 549,
     "version": "0.6.3",
-    "revision": 454,
+    "revision": 455,
     "notes": [
-      "Finished runs keep their recorded Workshop stickers in results Watch and saved replays, including after Next Track."
+      "Restoring a cached tab now rechecks the update button instead of keeping an outdated prompt."
     ]
   },
   "entries": [
+    {
+      "number": 548,
+      "title": "Keep Workshop Stickers in Recorded Replays",
+      "commit": "edc40ff33eb6bec146bb7ddc9b871f8a73456614",
+      "committedAt": "2026-12-09T01:22:10.000Z",
+      "notes": [
+        "Finished runs keep their recorded Workshop stickers in results Watch and saved replays, including after Next Track."
+      ]
+    },
     {
       "number": 547,
       "title": "Restore CDN Deployment for the Race Ghost Fix",
@@ -180,13 +189,6 @@ const historyData = {
       "notes": [
         "Official Track leaderboards load the first page without waiting for the full board. Standings and event points are unchanged."
       ]
-    },
-    {
-      "number": null,
-      "title": "Exercise certified replay lookup in the CDN contract tests",
-      "commit": "343c04573c48cebfdd797753c6ab1f76f6242b3b",
-      "committedAt": "2026-12-02T12:32:34.000Z",
-      "notes": []
     }
   ],
   "coverage": {

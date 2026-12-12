@@ -845,6 +845,7 @@ export function installSiteUpdates({ revision, document = globalThis.document, f
       refreshOldCopyNotice();
     } catch { /* Keep gameplay independent of notification UI. */ }
   };
+  let restoreEpoch = 0;
   const check = async ({force = false, menu = false} = {}) => {
     if (disposed) return;
     if (force === true) explicitOffer = true;
@@ -856,6 +857,7 @@ export function installSiteUpdates({ revision, document = globalThis.document, f
     let startedAt;
     try { startedAt = now(); } catch { failOpen(); return; }
     if (force !== true && startedAt - lastCheckedAt < (menu ? Math.min(MENU_CHECK_MIN_MS, intervalMs) : intervalMs)) return;
+    const epoch = restoreEpoch;
     lastCheckedAt = startedAt;
     inFlight = Promise.resolve().then(async () => {
       const read = async url => {
@@ -895,17 +897,17 @@ export function installSiteUpdates({ revision, document = globalThis.document, f
         let data, discoveredSnapshot=null;
         try { data = await version(url); }
         catch (error) {
-          if (disposed || !canonical) throw error;
+          if (disposed || epoch !== restoreEpoch || !canonical) throw error;
           const pointer = await read(new URL(CANONICAL_RELEASE_POINTER_URL));
           data = await version(releaseVersionUrl(pointer));
           discoveredSnapshot=snapshotGeneration(pointer.snapshotDirectory);
-          if (!disposed && pointer.commit === automaticLauncherCommit(document)) {
+          if (!disposed && epoch === restoreEpoch && pointer.commit === automaticLauncherCommit(document)) {
             // Reuse the existing credential-free check, never fetch just for age.
             verifiedPointers.set(document, Object.freeze({...pointer}));
             document.dispatchEvent(new Event('polytrack-release-publication'));
           }
         }
-        if (disposed) return;
+        if (disposed || epoch !== restoreEpoch) return;
         // Reuse this check cadence and bounded static reader; no independent polling.
         if(loadedSnapshotGeneration!==null && data.revision===revision){
           discoveredSnapshot ??= snapshotGeneration(data.snapshotDirectory);
@@ -917,7 +919,7 @@ export function installSiteUpdates({ revision, document = globalThis.document, f
             } catch { /* Optional data freshness never changes client compatibility. */ }
           }
         }
-        if(disposed)return;
+        if(disposed || epoch !== restoreEpoch)return;
         latestSnapshotGeneration=discoveredSnapshot;
         // A run/menu may start during fetch. Retain the result, independently of
         // the network cooldown, until the parent reports a safe UI transition.
@@ -925,7 +927,7 @@ export function installSiteUpdates({ revision, document = globalThis.document, f
         resume();
       } catch {
         // Update checks are best-effort and must not affect gameplay.
-        if (!disposed) failOpen();
+        if (!disposed && epoch === restoreEpoch) failOpen();
       } finally {
         controller = null;
         cancelRequest = null;
@@ -942,7 +944,26 @@ export function installSiteUpdates({ revision, document = globalThis.document, f
     catch { failOpen(); }
   };
   const onVisibilityChange = () => { if (isVisible(document)) void check(); };
-  const onResume = () => { resume(); void check(); };
+  const onResume = event => {
+    // A persisted page can restore an offer and even a request from before a rollback.
+    // Invalidate only discovery state. Keep compatibility restrictions until rechecked.
+    if (event.type === 'pageshow' && event.persisted && (button || pendingManifest || inFlight)) {
+      restoreEpoch++;
+      pendingManifest = null;
+      lastCheckedAt = -Infinity;
+      stopBlockedWatch(); blockedUpdate = false;
+      dismissalMenu?.dispose(); dismissalMenu = null;
+      button?.remove(); button = null;
+      oldCopyConfirmed = false; clearOldCopyNotice();
+      if (inFlight) {
+        const pending = inFlight;
+        controller?.abort(); cancelRequest?.();
+        void pending.then(() => check());
+        return;
+      }
+    }
+    resume(); void check();
+  };
   const onMenuAction = event => {
     if (event.defaultPrevented || !event.target?.closest?.(UPDATE_MENU_ACTIONS)) return;
     void check({menu:true});
