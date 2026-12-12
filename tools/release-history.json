@@ -1,14 +1,23 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 555,
+    "number": 556,
     "version": "0.6.3",
-    "revision": 461,
+    "revision": 462,
     "notes": [
-      "On phones, the Extra Tracks card now keeps the full artwork between the title and track count."
+      "On short landscape screens, Daily, Weekly and Rolling Hills Racer cards have larger titles, times and Event RP labels."
     ]
   },
   "entries": [
+    {
+      "number": 555,
+      "title": "Keep Extra Tracks artwork clear of the title and count on phones",
+      "commit": "afb232392648c62a89bc6e16a4aa14c19ec96abc",
+      "committedAt": "2026-12-12T12:17:06.000Z",
+      "notes": [
+        "On phones, the Extra Tracks card now keeps the full artwork between the title and track count."
+      ]
+    },
     {
       "number": 554,
       "title": "Open official leaderboards from bounded first pages with exact positions",
@@ -180,15 +189,6 @@
       "committedAt": "2026-12-02T20:29:53.000Z",
       "notes": [
         "Opening the track picker and Extra Tracks leaderboards can be faster. Personal best badges and replay links still use the same results."
-      ]
-    },
-    {
-      "number": 534,
-      "title": "Faster First Track Leaderboard Loads",
-      "commit": "3d302c6b71dc385807a225cb2a777ddebe8b2f6b",
-      "committedAt": "2026-12-02T19:21:04.000Z",
-      "notes": [
-        "Large track leaderboards can open faster on the first visit. Standings and replay links still use the same results."
       ]
     }
   ],

@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 555,
+  "number": 556,
   "version": "0.6.3",
-  "revision": 461,
+  "revision": 462,
   "notes": [
-    "On phones, the Extra Tracks card now keeps the full artwork between the title and track count."
+    "On short landscape screens, Daily, Weekly and Rolling Hills Racer cards have larger titles, times and Event RP labels."
   ],
-  "preparedAt": "2026-12-12T12:09:37.866Z",
-  "committedAt": "2026-12-12T12:17:06.000Z"
+  "preparedAt": "2026-12-12T13:33:47.168Z",
+  "committedAt": "2026-12-12T13:39:47.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
