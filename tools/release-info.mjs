@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 557,
+  "number": 558,
   "version": "0.6.3",
-  "revision": 463,
+  "revision": 464,
   "notes": [
-    "More profile stats and podium lists stay open as results load. Keyboard focus stays on the same control or track."
+    "The Car Workshop keeps your preview, unlock requirements and Save style button in reach on short screens. Keyboard users can scroll through every lock reason."
   ],
-  "preparedAt": "2026-12-12T14:40:15.938Z",
-  "committedAt": "2026-12-12T14:58:19.000Z"
+  "preparedAt": "2026-12-12T15:40:30.492Z",
+  "committedAt": "2026-12-12T15:44:25.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
