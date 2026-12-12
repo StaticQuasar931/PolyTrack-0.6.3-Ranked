@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 548,
+  "number": 549,
   "version": "0.6.3",
-  "revision": 454,
+  "revision": 455,
   "notes": [
-    "Finished runs keep their recorded Workshop stickers in results Watch and saved replays, including after Next Track."
+    "Restoring a cached tab now rechecks the update button instead of keeping an outdated prompt."
   ],
-  "preparedAt": "2026-12-09T01:22:10.000Z",
-  "committedAt": "2026-12-09T01:22:10.000Z"
+  "preparedAt": "2026-12-12T07:31:06.000Z",
+  "committedAt": "2026-12-12T07:31:06.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
