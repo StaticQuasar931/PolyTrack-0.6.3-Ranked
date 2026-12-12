@@ -73,7 +73,7 @@
     moderators: '0.6.2_moderators'
   });
 
-  const eventsModuleUrl=new URL('./events/client.mjs?v=462',document.currentScript?.src||location.href).href;
+  const eventsModuleUrl=new URL('./events/client.mjs?v=463',document.currentScript?.src||location.href).href;
   let nativePartialReplaySelection=null,nativePartialReplayRevision=0;
   const exactSelfBoards=new WeakMap(),exactSelfIds=new Map();
   let nativeGhostRaceClick=null,ghostLaunch=null;
@@ -93,10 +93,10 @@
   },true);
   document.addEventListener('click',selectExactSelf,true);
   document.addEventListener('click',nativePartialReplayStartupClick,true);
-  const nativePartialReplayReady=import(new URL('../tools/partial-replay-selection.mjs?v=462',eventsModuleUrl).href)
+  const nativePartialReplayReady=import(new URL('../tools/partial-replay-selection.mjs?v=463',eventsModuleUrl).href)
     .then(installNativePartialReplayFallback).catch(error=>{console.warn('Native partial replay controls unavailable',error);return null;});
   let helpControlsModule=null,releaseInfoModule=null,installedRevisionNotice=null,siteUpdateHandle=null,siteUpdateMenuState=null;
-  const helpControlsPromise=Promise.all([import(new URL('../tools/help-controls.mjs?v=462',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=462',eventsModuleUrl).href),import(new URL('../tools/site-update-menu-state.mjs?v=418',eventsModuleUrl).href)]).then(([module,release,menuState])=>{
+  const helpControlsPromise=Promise.all([import(new URL('../tools/help-controls.mjs?v=463',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=463',eventsModuleUrl).href),import(new URL('../tools/site-update-menu-state.mjs?v=418',eventsModuleUrl).href)]).then(([module,release,menuState])=>{
       siteUpdateMenuState=menuState;releaseInfoModule=release;return helpControlsModule=module;}).catch(()=>null);
   const rankedFiltersModuleUrl=new URL('../tools/ranked-filters.mjs',eventsModuleUrl).href;
   const extraTracksBaseUrl=new URL('../extra-tracks/',eventsModuleUrl);
@@ -896,7 +896,7 @@
   function ensureNativeCarVisuals(){
     if(nativeCarVisualsRequest||!document.getElementById('screen'))return;
     const require=__pt062WebpackRequire();if(!require)return;
-    nativeCarVisualsRequest=Promise.all([import('./tools/car-cosmetics.mjs?v=462'),import('./tools/native-car-hooks.mjs?v=462'),import('./tools/car-cosmetics-catalog.mjs?v=462'),import('./tools/car-earned-policy.mjs?v='+extraCatalogRevision),import('./tools/profile-shop-owned-cache.mjs?v='+extraCatalogRevision)]).then(([visuals,hooks,catalog,earned,cache])=>{
+    nativeCarVisualsRequest=Promise.all([import('./tools/car-cosmetics.mjs?v=463'),import('./tools/native-car-hooks.mjs?v=463'),import('./tools/car-cosmetics-catalog.mjs?v=463'),import('./tools/car-earned-policy.mjs?v='+extraCatalogRevision),import('./tools/profile-shop-owned-cache.mjs?v='+extraCatalogRevision)]).then(([visuals,hooks,catalog,earned,cache])=>{
       let storage;try{storage=window.localStorage;}catch{}
       const workshopOwned=cache.createProfileShopOwnedCache(storage);
       const runtime=visuals.installCarCosmetics({window,getAccountId:activeRankedAccountId,canEquip:earned.createCarEquipPolicy({getAccountId:activeRankedAccountId,isFree:catalog.isFreeWorkshopChoice,ownsForUi:(id,key)=>workshopOwned.owns(id,workshopAuth?.currentUser?.uid,key),getPublishedProfile:id=>readOverallSnapshotCache()?.entries?.find(row=>cleanUserId(row.userId||row.accountId||'')===id),getPublishedRank:id=>{const snap=readOverallSnapshotCache();if(snap?.ranksExact!==true)return null;return snap.entries.find(row=>cleanUserId(row.userId||row.accountId||'')===id)?.rank??null;}}),getDensity:()=>document.documentElement.classList.contains('sq-plain-racer-themes')?'low':'medium',onSaved:publishWorkshopSelection,onAppearance:()=>document.getElementById('overallProfileContent')?.__profileShopRefreshPreview?.()});
@@ -2009,24 +2009,37 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
 
   function openProfilePodiumDetails(content,card,kind){
     closeProfilePodiumDetails();
-    const rows=(content.__profileFinishes||[]).filter(f=>!f.local&&!f.localPending&&f.runVerified===true&&f.integrityVerified===true&&f.needsReview!==true&&f.reviewHold!==true&&medalForRank(f.rank,f.fieldSize,f.trackId)===kind).sort((a,b)=>b.fieldSize-a.fieldSize);
-    const dialog=document.createElement('dialog');dialog.className='profile-podium-details';dialog.dataset.medal=kind;dialog.dataset.resultCount=String(rows.length);
+    const dialog=document.createElement('dialog');dialog.className='profile-podium-details';dialog.dataset.medal=kind;
     dialog.setAttribute('aria-labelledby','profilePodiumTitle');dialog.setAttribute('aria-describedby','profilePodiumSummary');
     const header=document.createElement('header'),heading=document.createElement('h3');
     heading.id='profilePodiumTitle';heading.textContent=kind[0].toUpperCase()+kind.slice(1)+' podiums';
     const close=document.createElement('button');close.type='button';close.textContent='Close';close.autofocus=true;
     header.append(heading,close);
-    const note=document.createElement('p');note.id='profilePodiumSummary';note.textContent='Showing '+rows.length+' of '+(Number(card.querySelector('b')?.textContent)||0)+' from loaded track results.';
+    const note=document.createElement('p');note.id='profilePodiumSummary';
     const list=document.createElement('ul');
-    for(const row of rows){
-      const item=document.createElement('li'),button=document.createElement('button');button.type='button';
-      const name=document.createElement('span'),result=document.createElement('small');
-      name.textContent=trackInfo(row.trackId).name;
-      result.textContent='#'+row.rank+' of '+row.fieldSize.toLocaleString('en-US')+(row.timeMs>0?' | '+formatRaceTime(row.timeMs):'');
-      if(row.fieldSize>=100)item.dataset.largeField='true';
-      button.onclick=()=>{closeProfilePodiumDetails();void focusTrackFromRanked(row.trackId);};
-      button.append(name,result);item.append(button);list.append(item);
-    }
+    const refresh=nextCard=>{
+      const rows=(content.__profileFinishes||[]).filter(f=>!f.local&&!f.localPending&&f.runVerified===true&&f.integrityVerified===true&&f.needsReview!==true&&f.reviewHold!==true&&medalForRank(f.rank,f.fieldSize,f.trackId)===kind).sort((a,b)=>b.fieldSize-a.fieldSize);
+      const selected=list.contains(document.activeElement)?document.activeElement.dataset.podiumTrack:null;
+      const scroll=list.scrollTop,items=document.createDocumentFragment();
+      let restore=null;
+      dialog.dataset.resultCount=String(rows.length);
+      note.textContent='Showing '+rows.length+' of '+(Number(nextCard.querySelector('b')?.textContent)||0)+' from loaded track results.';
+      for(const row of rows){
+        const item=document.createElement('li'),button=document.createElement('button');button.type='button';
+        const name=document.createElement('span'),result=document.createElement('small');
+        name.textContent=trackInfo(row.trackId).name;
+        result.textContent='#'+row.rank+' of '+row.fieldSize.toLocaleString('en-US')+(row.timeMs>0?' | '+formatRaceTime(row.timeMs):'');
+        if(row.fieldSize>=100)item.dataset.largeField='true';
+        button.onclick=()=>{closeProfilePodiumDetails();void focusTrackFromRanked(row.trackId);};
+        button.append(name,result);item.append(button);items.append(item);button.dataset.podiumTrack=row.trackId;
+        if(selected===row.trackId)restore=button;
+      }
+      list.replaceChildren(items);
+      list.scrollTop=scroll;
+      if(selected)(restore||close).focus({preventScroll:true});
+      if(restore)restore.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+    };
+    refresh(card);
     const dismiss=()=>{if(activeProfilePodium?.dialog===dialog)closeProfilePodiumDetails(true);};
     const outside=event=>{
       if(event.target!==dialog)return false;
@@ -2045,8 +2058,9 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     dialog.addEventListener('cancel',event=>{event.preventDefault();dismiss();});
     dialog.addEventListener('close',dismiss,{once:true});
     for(const type of ['keydown','keypress','keyup'])dialog.addEventListener(type,event=>event.stopPropagation());
-    dialog.append(header,note,list);content.append(dialog);
-    activeProfilePodium={dialog,card};dialog.showModal();
+    // The profile body is replaced when late track details arrive. Keep the modal outside it.
+    dialog.append(header,note,list);content.parentElement.append(dialog);
+    activeProfilePodium={dialog,card,refresh};dialog.showModal();
   }
 
   function setupProfileTrackScopes(content,entry){
@@ -2468,7 +2482,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
       if(!localInsights){
         const module=await importPracticeStartupModule('./tools/local-insights.mjs?v=418');
         localInsights=module.createLocalInsights({storage,revision:418});
-        if(window.__polytrackAnalyticsAllowed===true)void import('./tools/usage-analytics.mjs?v=462').then(module=>{workerUsageCounters=module.createWorkerUsageCounters({window});module.installUsageAnalytics({document,window,revision:462,readUsage:()=>localInsights?.usageSnapshot(),readWorkerUsage:()=>workerUsageCounters?.snapshot()});}).catch(()=>{});
+        if(window.__polytrackAnalyticsAllowed===true)void import('./tools/usage-analytics.mjs?v=463').then(module=>{workerUsageCounters=module.createWorkerUsageCounters({window});module.installUsageAnalytics({document,window,revision:463,readUsage:()=>localInsights?.usageSnapshot(),readWorkerUsage:()=>workerUsageCounters?.snapshot()});}).catch(()=>{});
         void import('./tools/control-usage.mjs?v=418').then(module=>module.installControlUsage({document,record:(menu,control)=>localInsights?.control(menu,control)})).catch(()=>{});
       }
       const profileModule=await importPracticeStartupModule('./tools/practice-profile.mjs?v=418');renderPracticeProfile=profileModule.renderPracticeProfile;installPracticeProfileControls=profileModule.installPracticeProfileControls;capturePracticeProfileView=profileModule.capturePracticeProfileView;restorePracticeProfileView=profileModule.restorePracticeProfileView;
@@ -4546,7 +4560,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     // Events have separate cards; never decorate the ordinary version of a track.
     document.querySelectorAll('.sq-weekly-title').forEach(title=>title.classList.remove('sq-weekly-title'));
   }
-  const recordPlacementModuleUrl=new URL('../tools/record-placement.mjs?v=462',eventsModuleUrl).href;
+  const recordPlacementModuleUrl=new URL('../tools/record-placement.mjs?v=463',eventsModuleUrl).href;
   let recordPlacementUi=null,recordPlacementUiPromise=null,recordPlacementWarningShown=false;
   let recordPlacementOverallKey='',recordPlacementOverallPlacements=null,recordPlacementOverallSnapshot=null;
   let placementSnapshotGeneration=-1;
@@ -9953,13 +9967,25 @@ function compactPlannerEvidenceLabel(action) {
       if(current?.dataset.profileUser&&isElementVisible(current))openRankedProfile(current.dataset.profileUser);
     }).catch(()=>null);
     practiceObserver?.sample();
-    const profileContent=document.querySelector('#overallProfileContent');if(profileContent)profileContent.dataset.accountId=cleanUserId(userId);
+    const profileContent=document.querySelector('#overallProfileContent');
+    const render={id:cleanUserId(userId),viewer:activeRankedAccountId(),visit:ghostAccountVisit,auth:ghostAuthVisit};
+    const current=()=>profileContent?.__profileRender===render&&activeRankedAccountId()===render.viewer&&
+      ghostAccountVisit===render.visit&&ghostAuthVisit===render.auth;
+    const prior=profileContent?.__profileRender;
+    if(profileContent){profileContent.dataset.accountId=render.id;profileContent.__profileRender=render;}
+    // Multiple renders can subscribe to one shared result. Only its latest view may repaint.
+    const refreshIfCurrent=()=>{
+      if(current()&&popup?.dataset.profileUser===render.id&&isElementVisible(popup))openRankedProfile(render.id);
+    };
     let entry=overallEntriesCache.find((row)=>cleanUserId(row.userId||row.accountId||'')===cleanUserId(userId));
     const savedProfile=profileSnapshotResults.get(cleanUserId(userId));
     if(!entry&&savedProfile?.publicProfile)entry={...savedProfile.publicProfile,userId:cleanUserId(userId),resultSamples:savedProfile.results,localOnly:true,raceCount:savedProfile.results.length};
     if(!entry)entry=localPlannerProfileEntry(userId);
-    void loadProfileSnapshotResults(userId).then(async changed=>{changed=await warmProfileLocalPlacements(userId)||changed;if(changed&&document.getElementById('overallProfilePopup')?.dataset.profileUser===cleanUserId(userId)&&isElementVisible(document.getElementById('overallProfilePopup')))openRankedProfile(userId);});
-    if(cleanUserId(userId)!==activeRankedAccountId())void loadProfileSnapshotResults(activeRankedAccountId()).then(changed=>{if(changed&&document.getElementById('overallProfilePopup')?.dataset.profileUser===cleanUserId(userId)&&isElementVisible(document.getElementById('overallProfilePopup')))openRankedProfile(userId);});
+    void loadProfileSnapshotResults(userId).then(async changed=>{
+      if(!current())return;
+      if(await warmProfileLocalPlacements(userId)||changed)refreshIfCurrent();
+    });
+    if(render.id!==render.viewer)void loadProfileSnapshotResults(render.viewer).then(changed=>{if(changed)refreshIfCurrent();});
     const profileFilter=applyPersonalFilters(overallEntriesCache,{overall:true,category:'overall',complete:rankedFilterSnapshotMeta.complete});
     const groupEntry=profileFilter.active?profileFilter.rows.find(row=>cleanUserId(row.userId||row.accountId)===cleanUserId(userId)):null;
     if(groupEntry&&personalFilterRuntime?.getFilter().mode==='smart')entry={...groupEntry,rank:groupEntry.groupRank,resultSamples:groupEntry.groupResults||entry.resultSamples,bestTracks:[],weightedResults:[],opportunityTracks:[],strongestTrack:null,worstTrack:null,improvementTrack:null};
@@ -9967,11 +9993,17 @@ function compactPlannerEvidenceLabel(action) {
     const content=document.getElementById('overallProfileContent');
     if(!entry&&popup&&content&&overallCategory==='events'){
       closeProfilePodiumDetails();
+      popup.dataset.profileUser=render.id;
       content.innerHTML='<div class="overall-empty"><strong>Ranked profile unavailable</strong><span>This racer has Event RP, but no Overall profile is available in the saved Ranked snapshot. No Overall score or track results are inferred.</span></div>';
       openRankedDialog(popup);return;
     }
     if(!entry||!popup||!content)return;
-    closeProfilePodiumDetails();
+    const sameView=prior?.id===render.id&&prior.viewer===render.viewer&&prior.visit===render.visit&&
+      prior.auth===render.auth&&popup.dataset.profileUser===render.id&&isElementVisible(popup);
+    const more=sameView?content.querySelector('.profile-more-stats'):null;
+    const moreOpen=more?.open===true,moreFocus=more?.querySelector('summary')===document.activeElement;
+    const podiumView=sameView&&activeProfilePodium?.dialog.open?activeProfilePodium:null;
+    if(!podiumView)closeProfilePodiumDetails();
     const identity=rankedIdentityForRacer(entry);
     entry={...entry,...Object.fromEntries(['name','nickname','countryCode','carStyle','carId','carColors','profileCosmetics','identityUpdatedAt','cosmeticsUpdatedAt'].filter(key=>Object.hasOwn(identity,key)).map(key=>[key,identity[key]]))};
     if(!extraTrackInfoById.size&&!extraProfileRefreshPending){
@@ -10082,6 +10114,7 @@ function compactPlannerEvidenceLabel(action) {
     content.__studioDraftHistory?.dispose();content.__studioDraftHistory=null;content.__cosmeticPreviewController?.dispose();content.__cosmeticPreviewController=null;
     content.__localFriendsCleanup?.();content.__localFriendsCleanup=null;content.__applyProfileTrackScope=null;content.__socialEpoch=(content.__socialEpoch||0)+1;
     content.innerHTML=`<div class="profile-hero"><div class="profile-car-column">${carModelPreview(carStyle,entry.carColorId||entry.carColors,entry.userId,entry)}<div class="profile-achievement-row profile-podium-wide" data-podium-kind="${podium.kind}"><span class="profile-achievement-label">${escapeHtml(podium.label)}</span><div class="profile-achievement-medals">${achievements}</div><span class="profile-ranked-count">${Number(entry.raceCount||0)} ${entry.localOnly?'saved':'ranked'} track${Number(entry.raceCount||0)===1?'':'s'}</span></div></div><div class="profile-identity"><span class="profile-kicker">${entry.localOnly?'LOCAL PB PROFILE':'RANKED PROFILE'}</span><h3>${escapeHtml(safeDisplayName(entry.name||'Guest',entry.userId))}${countryFlagMarkup(entry.countryCode)}${isSelf?'<span class="overall-you-tag">YOU</span>':''}</h3><div class="profile-identity-extras">${profileIdentityExtras}</div><div class="profile-stat-strip profile-stat-primary">${primaryStats}</div><details class="profile-more-stats"><summary>More profile stats</summary><div class="profile-stat-strip profile-stat-secondary">${secondaryStats}</div></details></div></div>${isSelf?'<div class="profile-achievement-journey" data-profile-hub-pending role="group" aria-label="Racer progress and design loading"><button type="button" disabled><strong>Achievements</strong></button><button type="button" disabled><strong>Racer Studio</strong></button><button type="button" disabled><strong>Shop</strong></button></div>':''}${isSelf?profileCustomizerMarkup(entry):''}<section class="profile-highlights"><header><h4>Racer highlights</h4><p>Strong results and tracks worth another try.</p></header><div class="profile-results">${resultCards}</div></section>${guideMarkup}${isSelf?renderPracticeProfile(practiceProfileOptions(uid,cachedFinishes)):''}<section class="profile-track-history"><header><div><span class="profile-kicker">TRACK BREAKDOWN</span><h4>Track results</h4></div></header><div class="profile-track-head"><button type="button" data-profile-sort="season" data-profile-user="${uid}" class="${profileSort==='season'?'active':''}" aria-label="Sort by season and track number">Season${profileSortArrow('season')}</button><button type="button" data-profile-sort="track" data-profile-user="${uid}" class="${profileSort==='track'?'active':''}" aria-label="Sort by track name">Track${profileSortArrow('track')}</button><button type="button" data-profile-sort="weight" data-profile-user="${uid}" class="${profileSort==='weight'?'active':''}" aria-label="Sort by track weight">Weight & age${profileSortArrow('weight')}</button><button type="button" data-profile-sort="place" data-profile-user="${uid}" class="${profileSort==='place'?'active':''}" aria-label="Sort by finishing result">Result${profileSortArrow('place')}</button><button type="button" data-profile-sort="time" data-profile-user="${uid}" class="${profileSort==='time'?'active':''}" aria-label="Sort by personal best time">Time${profileSortArrow('time')}</button><button type="button" data-profile-sort="percent" data-profile-user="${uid}" class="${profileSort==='percent'?'active':''}" title="Lower is better. Last-place finishes and missing results stay at the bottom." aria-label="Sort by placement percentage">Top %${profileSortArrow('percent')}</button></div><div class="profile-track-list">${trackRows}</div></section><p class="profile-disclaimer">Saved results and local PBs are shown. Missing placements load from complete saved boards when available.</p>`;
+    if(moreOpen)content.querySelector('.profile-more-stats').open=true;
     const newPractice=content.querySelector('.polytrack-practice-profile');
     if(newPractice)newPractice.__ppDispose=installPracticeProfileControls(newPractice);
     restorePracticeProfileView(newPractice,practiceView);
@@ -10095,6 +10128,14 @@ function compactPlannerEvidenceLabel(action) {
     setupProfileShop(content,entry,isSelf);
     setupCarWorkshopLink(content,isSelf);
     setupProfileTrackScopes(content,entry);
+    if(podiumView){
+      const medal=content.querySelector('[data-podium-kind="earned"] .profile-medal-card.'+podiumView.dialog.dataset.medal);
+      if(medal){
+        medal.tabIndex=0;
+        podiumView.card=medal;
+        podiumView.refresh(medal);
+      }else closeProfilePodiumDetails();
+    }
     const topButton=document.createElement('button');topButton.type='button';topButton.className='button overall-action-btn';topButton.textContent='Back to top';topButton.title='Scroll to the top of this racer profile';topButton.onclick=()=>{profileCard.scrollTo({top:0,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});popup.querySelector('#overallProfileClose')?.focus({preventScroll:true});};content.appendChild(topButton);
     if(profileFilter.active){
       const heading=document.createElement('strong');heading.className='profile-filter-heading';heading.textContent='Racer profile · Filtered Results';content.prepend(heading);
@@ -10109,6 +10150,7 @@ function compactPlannerEvidenceLabel(action) {
       content.prepend(actions);
     }
     openRankedDialog(popup,popup.querySelector('#overallProfileClose'));
+    if(moreFocus)content.querySelector('.profile-more-stats>summary')?.focus({preventScroll:true});
     if(focusedProfileSort)content.querySelector(`[data-profile-sort="${CSS.escape(focusedProfileSort)}"]`)?.focus({preventScroll:true});
     popup.dataset.profileUser=cleanUserId(userId);
     profileCard.scrollTop=profileScroll;
@@ -10758,7 +10800,7 @@ function prepareOverallFirstPreview(value,normalize,{model,schema,averageFinish,
     if(Date.now()<localOverallInitRetryAt)return null;
     if(!localOverallControllerPromise)localOverallControllerPromise=(async()=>{
       const readerPromise=publicSnapshotReaderPromise||readPublicSnapshotBackup('snapshot-meta').then(()=>publicSnapshotReaderPromise);
-      const [module,reader]=await Promise.all([import('./tools/overall-local-controller.mjs?v=462'),readerPromise]);
+      const [module,reader]=await Promise.all([import('./tools/overall-local-controller.mjs?v=463'),readerPromise]);
       if(!reader?.packageInfo)throw Error('Static package information is unavailable');
       localOverallReader=reader;localOverallObservedAccount=activeRankedAccountId();
       localOverallController=module.createLocalOverallController({storage:localStorage,read:(...args)=>reader(...args),
@@ -10837,7 +10879,7 @@ function prepareOverallFirstPreview(value,normalize,{model,schema,averageFinish,
     return false;
   }
   async function readPublicSnapshotBackup(kind,id='',accountId='',{refresh=false}={}){
-    if(!publicSnapshotReaderPromise)publicSnapshotReaderPromise=import('./tools/public-snapshot-client.mjs?v=462').then(async module=>{
+    if(!publicSnapshotReaderPromise)publicSnapshotReaderPromise=import('./tools/public-snapshot-client.mjs?v=463').then(async module=>{
       const recoveryModule=await import('./tools/snapshot-metadata-recovery.mjs?v=418');
       const reader=module.createPublicSnapshotReader({baseUrl:new URL(document.querySelector('meta[name="polytrack-snapshot"]')?.content||'./public-snapshots/',document.baseURI),packed:Boolean(document.querySelector('meta[name="polytrack-snapshot"]')),bootstrap:true,optimizedIndex:true,publication:module.readSnapshotPublicationMeta(document),prepareRecording:ptPrepareGatedRecording,beforeGenerationChange:allowSnapshotGenerationChange,onPlaybackFailure:detail=>{noteDeveloperEvent('replay',detail.code);console.warn('[PolyTrack replay] '+detail.code+': Saved replay unavailable. Check for a newer snapshot or try again.');},onRead:metric=>noteDeveloperEvent(metric.source==='memory'?'cache':'snapshot',String(metric.kind).toUpperCase(),metric.durationMs,metric.source==='failed'?0:200),onGenerationChange:()=>{
         nativeRecordingEpoch++;nativeRecordingMemory.clear();nativeRecordingRequests.clear();nativeRecordingRetryAt.clear();
@@ -14062,10 +14104,10 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
       personalFilterChanged();
     });
     install();
-    void Promise.all([import('./tools/native-track-search.mjs?v=462'),fetch(new URL('../tracks/search-metadata.json?v=176',eventsModuleUrl)).then(response=>{if(!response.ok)throw Error('Search metadata unavailable');return response.json();})])
+    void Promise.all([import('./tools/native-track-search.mjs?v=463'),fetch(new URL('../tracks/search-metadata.json?v=176',eventsModuleUrl)).then(response=>{if(!response.ok)throw Error('Search metadata unavailable');return response.json();})])
       .then(([module,metadata])=>module.enhanceNativeTrackSearch({document,metadata})).catch(()=>{});
-    setTimeout(()=>void Promise.all([import(new URL('../tools/site-updates.mjs?v=462',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=462',eventsModuleUrl).href)]).then(([module,release])=>{
-      siteUpdateHandle=module.installSiteUpdates({revision:462,document,
+    setTimeout(()=>void Promise.all([import(new URL('../tools/site-updates.mjs?v=463',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=463',eventsModuleUrl).href)]).then(([module,release])=>{
+      siteUpdateHandle=module.installSiteUpdates({revision:463,document,
         onCompatibilityChange:state=>{compatibilityOnlineAllowed=state.onlineAllowed!==false&&onlineServicePageAllowed();},
         isIdle:canOfferSiteUpdate,
         canReload:canOfferSiteUpdate,endpoint:module.CANONICAL_SITE_VERSION_URL});

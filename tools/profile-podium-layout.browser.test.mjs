@@ -67,14 +67,14 @@ test('podium drill-down keeps controls in view and releases the native modal on 
      window.trackNavigation=[id,!!document.querySelector('dialog:modal')];
      closeOverallPanel(panel);
    };
-   const cleanupCommunityBadgeViews=()=>{},cancelPublishedSnapshotUpdate=()=>{};
+   const cleanupCommunityBadgeViews=()=>{},cancelPublishedSnapshotUpdate=()=>{},schedulePersistentInfoBranding=()=>{};
    const eventsModuleUrl=location.href,profileTrackScope='all';
    let profileBreakdownModuleRequest=Promise.resolve({trackCoverageSummary:()=>'',profileTrackGroup:()=> 'official'});
    const socialLink=document.createElement('link');socialLink.dataset.profileSocialCss='';document.head.append(socialLink);
    const cleanUserId=id=>id,activeRankedAccountId=()=> 'self',overallCategory='events',overallEntriesCache=[];
    const profileSnapshotResults=new Map(),localPlannerProfileEntry=()=>null,practiceObserver=null;
    const loadProfileSnapshotResults=async()=>false,warmProfileLocalPlacements=async()=>false;
-   const compactProfilePresentationLoad=true,rankedFilterSnapshotMeta={};
+   const compactProfilePresentationLoad=true,rankedFilterSnapshotMeta={},ghostAccountVisit=1,ghostAuthVisit=1;
    const applyPersonalFilters=()=>({active:false}),isElementVisible=node=>!!node?.getClientRects().length;
 
    ${section('  const MIN_PODIUM_FIELD_SIZE=','  function medalIcon(')}
@@ -131,6 +131,24 @@ test('podium drill-down keeps controls in view and releases the native modal on 
   await page.evaluate(()=>{bubbledKeys.length=0;});
   await page.keyboard.press('Tab');
   assert.equal(await dialog.locator('li button').first().evaluate(node=>node===document.activeElement),true);
+  // A late result update must keep the real modal and the selected track, not its old index.
+  assert.deepEqual(await page.evaluate(()=>{
+    const {dialog,card,refresh}=activeProfilePodium;
+    const initial=content.__profileFinishes;
+    const track=document.activeElement.dataset.podiumTrack;
+    const changed=initial.map(row=>row.trackId===track?{...row,fieldSize:6}:row);
+    content.__profileFinishes=changed;
+    refresh(card);
+    const kept=document.activeElement.dataset.podiumTrack===track&&document.activeElement===dialog.querySelector('li:last-child button');
+    const bounds=dialog.querySelector('ul').getBoundingClientRect(),row=document.activeElement.getBoundingClientRect();
+    const visible=row.top>=bounds.top-1&&row.bottom<=bounds.bottom+1;
+    content.__profileFinishes=changed.filter(row=>row.trackId!==track);
+    refresh(card);
+    const fallback=document.activeElement===dialog.querySelector('header button');
+    content.__profileFinishes=initial;
+    refresh(card);
+    return [kept,visible,fallback,dialog.matches(':modal'),document.querySelectorAll('dialog:modal').length];
+  }),[true,true,true,true,1]);
   await page.keyboard.down('Escape');
   await page.keyboard.down('Escape');
   await page.keyboard.up('Escape');

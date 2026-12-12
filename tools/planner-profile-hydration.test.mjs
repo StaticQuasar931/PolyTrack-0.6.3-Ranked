@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import path from 'node:path';
+import {createHash} from 'node:crypto';
 import {gunzipSync} from 'node:zlib';
 
 const source = fs.readFileSync(new URL('../polytrack_062_patch.js', import.meta.url), 'utf8');
@@ -154,21 +155,36 @@ test('local packed snapshot profiles hydrate over local-only caches without boar
     let checked = 0;
     for (const [key, record] of Object.entries(index.files)) {
       if (!key.startsWith('profile-results/')) continue;
-      const bytes = fs.readFileSync(path.join(directory, record.path));
+      const compact = index.compactIndexVersion === 1;
+      if (compact) assert.match(record[0], /^[a-f0-9]{64}$/);
+      const bytes = fs.readFileSync(path.join(directory, compact ? record[0]+'.bin' : record.path));
+      if (compact) assert.equal(createHash('sha256').update(bytes).digest('hex'), record[0]);
       for (let i = 0; i < bytes.length; i++) bytes[i] ^= 0xa7;
-      const profile = JSON.parse(gunzipSync(bytes));
+      const decoded = gunzipSync(bytes);
+      if (compact) assert.equal(decoded.length, record[1]);
+      const profile = JSON.parse(decoded);
       assert.ok(Array.isArray(profile.results), 'packed result list');
+      const accountId = path.posix.basename(key, '.json');
+      assert.match(accountId, /^[0-9a-f]{64}$/);
+      assert.equal(profile.accountId, accountId, 'profile must match its lookup key');
       const h = harness();
-      await h.c.warmProfileLocalPlacements(SELF);
+      h.c.activeRankedAccountId = () => accountId;
+      h.c.readLocalRaceRows = () => [{accountId, trackId: TRACK, timeMs: 15000}];
+      h.c.readTrackSnapshotCache = () => ({...board, entries: board.entries.map(row =>
+        row.accountId === SELF ? {...row, accountId} : row)});
+      assert.equal(await h.c.warmProfileLocalPlacements(accountId), true);
+      assert.equal(h.saved.get(accountId)._localPlacementsOnly, true);
+      assert.equal(h.requests.length, 0);
       let reads = 0;
-      h.c.readPublicSnapshotBackup = async kind => {
+      h.c.readPublicSnapshotBackup = async (kind, requestedId) => {
         assert.equal(kind, 'profile-results');
+        assert.equal(requestedId, accountId);
         reads++;
         return profile;
       };
-      assert.equal(await h.c.loadProfileSnapshotResults(SELF), true);
-      assert.ok(h.saved.get(SELF) === profile, 'the complete object replaces the partial cache');
-      assert.equal(await h.c.loadProfileSnapshotResults(SELF), false);
+      assert.equal(await h.c.loadProfileSnapshotResults(accountId), true);
+      assert.ok(h.saved.get(accountId) === profile, 'the complete object replaces the partial cache');
+      assert.equal(await h.c.loadProfileSnapshotResults(accountId), false);
       assert.equal(reads, 1);
       checked++;
     }

@@ -1,14 +1,23 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 556,
+    "number": 557,
     "version": "0.6.3",
-    "revision": 462,
+    "revision": 463,
     "notes": [
-      "On short landscape screens, Daily, Weekly and Rolling Hills Racer cards have larger titles, times and Event RP labels."
+      "More profile stats and podium lists stay open as results load. Keyboard focus stays on the same control or track."
     ]
   },
   "entries": [
+    {
+      "number": 556,
+      "title": "Make event times and rewards readable in short landscape menus",
+      "commit": "2d54d65fb2b934f1e28795acebcda5f326e67db6",
+      "committedAt": "2026-12-12T13:39:47.000Z",
+      "notes": [
+        "On short landscape screens, Daily, Weekly and Rolling Hills Racer cards have larger titles, times and Event RP labels."
+      ]
+    },
     {
       "number": 555,
       "title": "Keep Extra Tracks artwork clear of the title and count on phones",
@@ -180,15 +189,6 @@
       "notes": [
         "Community search remembers where you left off, and site links return when you close Ranked.",
         "Event cards and Workshop crown requirements are clearer."
-      ]
-    },
-    {
-      "number": 535,
-      "title": "Faster Track Picker and Extra Tracks",
-      "commit": "a66523a968f037bfc15d212324759d9533a38410",
-      "committedAt": "2026-12-02T20:29:53.000Z",
-      "notes": [
-        "Opening the track picker and Extra Tracks leaderboards can be faster. Personal best badges and replay links still use the same results."
       ]
     }
   ],

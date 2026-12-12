@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 556,
+  "number": 557,
   "version": "0.6.3",
-  "revision": 462,
+  "revision": 463,
   "notes": [
-    "On short landscape screens, Daily, Weekly and Rolling Hills Racer cards have larger titles, times and Event RP labels."
+    "More profile stats and podium lists stay open as results load. Keyboard focus stays on the same control or track."
   ],
-  "preparedAt": "2026-12-12T13:33:47.168Z",
-  "committedAt": "2026-12-12T13:39:47.000Z"
+  "preparedAt": "2026-12-12T14:40:15.938Z",
+  "committedAt": "2026-12-12T14:58:19.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

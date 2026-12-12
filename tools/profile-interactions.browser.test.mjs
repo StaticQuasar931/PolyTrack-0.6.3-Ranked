@@ -9,6 +9,11 @@ function extract(name){
   assert.ok(end>0,name);return tail.slice(0,end+4);
 }
 const css=[...source.matchAll(/(?:style|rankedPolish)\.textContent\s*(?:\+=|=)\s*("(?:\\.|[^"\\])*?")/g)].map(m=>JSON.parse(m[1])).join('\n')+'\n'+fs.readFileSync(new URL('../home-ui.css',import.meta.url),'utf8');
+const headStart=source.indexOf('<div class="profile-track-head">');
+const headEnd=source.indexOf('<div class="profile-track-list">',headStart);
+assert.ok(headStart>=0&&headEnd>headStart);
+const sortHead=source.slice(headStart,headEnd).replace(/\$\{[^}]+\}/g,'');
+const responsive=fs.readFileSync(new URL('../responsive-ui.css',import.meta.url),'utf8');
 const fontCss='@font-face{font-family:ForcedSquare;src:url(data:font/woff2;base64,'+fs.readFileSync(new URL('../forced_square.woff2',import.meta.url)).toString('base64')+') format("woff2")}body{font-family:ForcedSquare,sans-serif;color:#fff}';
 const require=createRequire(import.meta.url);
 let chromium;try{({chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright'));}catch{}
@@ -17,8 +22,8 @@ test('profile sorting keeps existing controls and previews; dialog focus respect
   try{
     const page=await browser.newPage({viewport:{width:1024,height:768}});
     await page.route('**/*',route=>route.abort());
-    await page.setContent('<button id="opener">Racer</button><div id="overallProfilePopup" style="display:none"><article class="overall-profile-card"><header class="profile-dialog-toolbar"><span>Racer profile</span><button id="overallProfileClose" class="button overall-action-btn">Close</button></header><div id="overallProfileContent"><details class="profile-customizer" open><summary>Racer Studio</summary><input id="draft" value="Unsaved favorite"></details><details class="profile-more-stats" open><summary>More profile stats</summary>Stats</details><section class="profile-track-history"><header><h4>Loaded results</h4><button class="profile-track-percent-sort" data-profile-sort="percent">Top %</button></header><div class="profile-track-head">'+['track','weight','place','time'].map(key=>'<button data-profile-sort="'+key+'">'+key+'</button>').join('')+'</div><div class="profile-track-list"></div></section><div style="height:400px"></div></div></article></div>');
-    await page.addStyleTag({content:fontCss+css});await page.evaluate(()=>document.fonts.ready);
+    await page.setContent('<button id="opener">Racer</button><div id="overallProfilePopup" style="display:none"><article class="overall-profile-card"><header class="profile-dialog-toolbar"><span>Racer profile</span><button id="overallProfileClose" class="button overall-action-btn">Close</button></header><div id="overallProfileContent"><details class="profile-customizer" open><summary>Racer Studio</summary><input id="draft" value="Unsaved favorite"></details><details class="profile-more-stats" open><summary>More profile stats</summary>Stats</details><section class="profile-track-history"><header><h4>Loaded results</h4></header>'+sortHead+'<div class="profile-track-list"></div></section><div style="height:400px"></div></div></article></div>');
+    await page.addStyleTag({content:fontCss+css+responsive});await page.evaluate(()=>document.fonts.ready);
     await page.evaluate(()=>{
       window.profileSort='place';window.profileSortDirection=1;window.overallDialogReturnFocus=null;
       window.profileCleanup={podium:0,community:0};
@@ -68,10 +73,10 @@ test('profile sorting keeps existing controls and previews; dialog focus respect
       const dimensions=await page.locator('.profile-track-history').evaluate(node=>({client:node.clientWidth,scroll:node.scrollWidth}));
       assert.ok(dimensions.scroll<=dimensions.client+2,'track controls fit '+width+'x'+height);
       if(width<=1000){for(const selector of ['.profile-track-weight','.profile-track-row>time'])assert.equal(await page.locator(selector).first().isVisible(),true,'PB and weight remain visible at '+width+'x'+height);}
-      for(const key of ['track','weight','place','percent','time']){
+      for(const key of ['season','track','weight','place','percent','time']){
         await page.locator('[data-profile-sort="'+key+'"]').scrollIntoViewIfNeeded();
         const button=await page.locator('[data-profile-sort="'+key+'"]').boundingBox();
-        assert.ok(button.x>=0&&button.x+button.width<=width+1&&button.height>=40,'usable sort button at '+width+'x'+height);
+        assert.ok(button.x>=0&&button.x+button.width<=width+1&&button.height>=40,'usable '+key+' sort button at '+width+'x'+height+' '+JSON.stringify(button));
       }
     }
     if(process.env.POLYTRACK_AUDIT_SCREENSHOT_DIR){await page.setViewportSize({width:390,height:844});await page.locator('.profile-track-head').scrollIntoViewIfNeeded();await page.screenshot({path:process.env.POLYTRACK_AUDIT_SCREENSHOT_DIR+'/profile-390.png'});}
