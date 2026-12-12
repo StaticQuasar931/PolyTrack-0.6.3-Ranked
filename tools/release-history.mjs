@@ -2,14 +2,23 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 557,
+    "number": 558,
     "version": "0.6.3",
-    "revision": 463,
+    "revision": 464,
     "notes": [
-      "More profile stats and podium lists stay open as results load. Keyboard focus stays on the same control or track."
+      "The Car Workshop keeps your preview, unlock requirements and Save style button in reach on short screens. Keyboard users can scroll through every lock reason."
     ]
   },
   "entries": [
+    {
+      "number": 557,
+      "title": "Keep Ranked profile stats and podiums open as results load",
+      "commit": "1e7a0282b6853ac6dca79239f6ac358e553ebe28",
+      "committedAt": "2026-12-12T14:58:19.000Z",
+      "notes": [
+        "More profile stats and podium lists stay open as results load. Keyboard focus stays on the same control or track."
+      ]
+    },
     {
       "number": 556,
       "title": "Make event times and rewards readable in short landscape menus",
@@ -180,16 +189,6 @@ const historyData = {
       "notes": [
         "Settings now separates Ranked and Display options. The Community search preference is available in Ranked Settings and below the Community track list.",
         "Switch Community versions with Shift + Left Arrow or Right Arrow, or Shift + A or D."
-      ]
-    },
-    {
-      "number": 536,
-      "title": "Remember Community Track Search",
-      "commit": "684488bcfe9b07d069e60a547d5fcaf25f3b960d",
-      "committedAt": "2026-12-05T01:16:08.000Z",
-      "notes": [
-        "Community search remembers where you left off, and site links return when you close Ranked.",
-        "Event cards and Workshop crown requirements are clearer."
       ]
     }
   ],
