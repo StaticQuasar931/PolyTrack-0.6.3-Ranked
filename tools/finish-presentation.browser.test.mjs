@@ -126,7 +126,8 @@ async function snapshot(page) {
   });
 }
 async function parity(native, production, label) {
-  assert.deepEqual(await snapshot(production), await snapshot(native), label);
+  const [actual,expected]=await Promise.all([snapshot(production),snapshot(native)]);
+  assert.deepEqual(actual,expected,label);
   assert.equal(await production.locator(position).locator('*').count(), 0, `${label}: native plain-text rank, no suffix spans`);
 }
 async function reveal(pages, previousPosition = 3) {
@@ -174,7 +175,7 @@ async function capture(pages, label) {
 }
 
 const viewports = [[1920,1080,1], [1366,768,1.25], [320,568,1], [390,844,.8], [390,844,1.25], [844,390,1], [667,375,1.25]];
-test('actual native PB and event finish retain native typography, geometry, glyphs and reveal timings', {timeout: 90000}, async t => {
+test('native PB preserves asynchronous reveal, countdown and glyphs', {timeout: 90000}, async t => {
   const pages = await openPair(t), [native, production] = pages;
   await parity(native, production, 'pending native rank');
   assert.equal(await production.locator(position).textContent(), '');
@@ -184,8 +185,14 @@ test('actual native PB and event finish retain native typography, geometry, glyp
   assert.ok(nativeFonts.length && nativeFonts.every(font => font.isCustomFont), 'native rank uses loaded custom ForcedSquare glyphs');
   t.diagnostic('Native rendered ordinal glyph audit: ' + JSON.stringify(nativeFonts));
   assert.deepEqual(productionFonts, nativeFonts, 'production uses the same rendered font and ligature glyph counts');
+});
+
+for (const viewport of viewports) test('native PB and event finish geometry: '+viewport.join('x'), {timeout:90000}, async t => {
+  const pages = await openPair(t), [native, production] = pages;
+  await reveal(pages);
   let cases = 0;
-  for (const [width, height, scale] of viewports) {
+  {
+    const [width, height, scale] = viewport;
     for (const page of pages) {
       await page.setViewportSize({width, height});
       await page.evaluate(scale => {
@@ -202,8 +209,7 @@ test('actual native PB and event finish retain native typography, geometry, glyp
         if (owner === 'PB') document.querySelector('.position').removeAttribute('title');
       }, owner);
       for (const value of [1, 3, 11, 22, 113, 1003, 9999999]) {
-        await rank(native, value);
-        await rank(production, value, owner === 'event');
+        await Promise.all([rank(native,value),rank(production,value,owner==='event')]);
         await parity(native, production, `${owner} ${value}: ${width}x${height}, UI scale ${scale}`);
         assert.equal(await production.locator(position).getAttribute('aria-label'), owner === 'event'
           ? `Event place ${value} of 64 (provisional)` : `${value}${value === 1 ? 'st' : value === 3 || value === 1003 ? 'rd' : value === 22 ? 'nd' : 'th'} place`);
@@ -212,6 +218,7 @@ test('actual native PB and event finish retain native typography, geometry, glyp
       if (width === 1920 || width === 844 || (width === 390 && scale === .8)) await capture(pages, `${owner}-${width}x${height}-scale${scale}`);
     }
   }
+  assert.equal(cases,14);
   t.diagnostic(`${cases} exact native/production comparisons; screenshots ${process.env.POLYTRACK_FINISH_SCREENSHOTS || 'disabled (set POLYTRACK_FINISH_SCREENSHOTS)'}`);
 });
 

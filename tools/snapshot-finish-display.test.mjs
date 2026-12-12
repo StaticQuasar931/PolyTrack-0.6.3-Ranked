@@ -10,6 +10,8 @@ function finishContext(rows,local=[],options={}){
   const board={entries:rows,complete:true,totalEntries:rows.length,source:'public-backup',snapshotGeneration:101,...options.board};
   const context=vm.createContext({Date,Math,Number,String,Boolean,Array,Map,trackId,
     body:JSON.stringify({recording:'recorded-run'}),urlObj:new URL('https://example.test/leaderboard'),
+    ghostAccountVisit:0,ghostAuthVisit:0,nativeWeeklySelection:null,trackCacheGeneration:1,
+    document:{body:{classList:{contains:()=>false}},querySelector:()=>null},setTimeout:()=>{},
     publicSnapshotGeneration:101,nativeRecordingEpoch:3,rankedTrackNavigationEpoch:4,
     window:{firebase:{auth:()=>({currentUser:{uid:'uid-a'}})}},
     activeRankedAccountId:()=>context.viewer,viewer:accountId,eventUi:options.eventUi||null,
@@ -18,7 +20,7 @@ function finishContext(rows,local=[],options={}){
     canonicalRaceTimeMs:row=>row?.timeMs||0,readLocalRaceRows:()=>local,safeRecordingId:id=>id,buildRecordingId:()=>99,nextUploadId:()=>98,
     mirrorRaceResult:async(url,body)=>{const result={accountId,trackId,timeMs:55,frames:55,uploadId:99,...options.result};
       saved.push(JSON.parse(body).recording);options.duringSave?.(context);return result;}});
-  context.saved=saved;
+  context.saved=saved;context.board=board;
   vm.runInContext(section('  function localTrackDisplayEntries(', '  function computeTrackTopEntries('),context);
   vm.runInContext(section('  async function confirmedNativeFinishPosition(', '  function makeLeaderboardPayload('),context);
   const start=source.indexOf('        const scope={viewer:activeRankedAccountId()');
@@ -134,4 +136,127 @@ test('verification labels put the local PB date first and verification status la
  const exact=new Date(at).toLocaleString(undefined,{year:'numeric',month:'2-digit',day:'2-digit',hour:'numeric',minute:'2-digit'});
  for(const state of states){assert.ok(state.title.startsWith(exact+' - '));assert.equal(state.attributes['aria-label'],state.title);assert.doesNotMatch(state.title,/GMT|UTC/);}
  assert.match(states[0].title,/ - Run verified$/);assert.match(states[1].title,/ - Verification pending$/);
+});
+
+test('would-place compares a full field once per competitor and never promotes the local PB',()=>{
+  const rows=['one','two','three','me'].map((accountId,i)=>({...confirmed,accountId,timeMs:[42,55,55,90][i]}));
+  const c=finishContext(rows);
+  const compare=()=>c.finishComparison('summer1',confirmed,{generation:101},c.board);
+  assert.equal(compare(),2);
+  c.board.entries[1].accountId='ahead';assert.equal(compare(),3);
+  c.board.entries[3].timeMs=50;assert.equal(compare(),null);
+  c.board.entries[3].timeMs=90;
+  for(const bad of [{accountId:'one'},{trackId:'daily'},{localPending:true},{timeMs:0}]){
+    c.board.entries[3]={...confirmed,timeMs:90,...bad};assert.equal(compare(),null);
+  }
+  for(const bad of [{filtered:true},{totalEntriesExact:false},{complete:false},{totalEntries:6},{snapshotGeneration:100},{source:'local'}]){
+    const ctx=finishContext([rows[0]],[],{board:bad});
+    assert.equal(ctx.finishComparison('summer1',confirmed,{generation:101},ctx.board),null);
+  }
+});
+test('return to A, refreshed board during hashing and event visits suppress a normal placement',async()=>{
+  for(const options of [
+    {duringSave:c=>{c.ghostAccountVisit+=3;}},
+    {duringHash:c=>{c.ghostAuthVisit+=3;}},
+    {duringHash:c=>{c.trackCacheGeneration++;}},
+    {eventUi:{finishPositions:()=>null,isEntered:()=>true}},
+    {duringSave:c=>{c.nativeWeeklySelection={trackId:'summer1'};}}
+  ]){
+    const c=finishContext([confirmed],[],options);
+    assert.equal(await c.finish(),99);
+    assert.deepEqual(c.saved,['recorded-run']);
+  }
+});
+test('missing board updates in place, without a second submission or stale session leak',async()=>{
+  const c=finishContext([{...confirmed,accountId:'rival',timeMs:44}],[],{board:{complete:false},result:{permissionDenied:true}});
+  const queue=[],labels=[];
+  c.setTimeout=cb=>queue.push(cb);
+  const host={isConnected:true,querySelector:()=>({textContent:'00:00.055',after:l=>labels.push(l)})};
+  c.document.querySelector=()=>host;
+  c.document.createElement=()=>({style:{},setAttribute(){},remove(){this.removed=true;}});
+  assert.equal(await c.finish(),99);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(labels[0].textContent,/pending/);
+  c.board.complete=true;c.trackCacheGeneration++;queue.shift()();
+  assert.match(labels[0].textContent,/Would place #2/);
+  c.ghostAccountVisit+=3;queue.shift()();
+  assert.equal(labels[0].removed,true);assert.equal(labels.length,1);
+  assert.deepEqual(c.saved,['recorded-run']);
+});
+
+test('signed out, changed board during hashing and suppressed event rank cannot fabricate first place',async()=>{
+  const out=finishContext([confirmed]);out.window.firebase.auth=()=>({currentUser:null});
+  assert.equal(await out.finish(),99);assert.deepEqual(out.saved,['recorded-run']);
+  const rotated=finishContext([confirmed],[],{duringHash:c=>c.trackCacheGeneration++});
+  assert.equal(await rotated.finish(),99);
+  const event=finishContext([confirmed],[],{eventUi:{finishPositions:()=>null,isEntered:()=>true}});
+  assert.equal(await event.finish(),99);
+});
+test('complete local comparison matches the native display ordering across track scopes',()=>{
+  const c=finishContext([]);
+  for(const trackId of ['summer1','extra','custom']){
+    const result={...confirmed,trackId};
+    const rows=[['aaa',55],['zzz',55],['rrr',43],['ooo',44],['me',60]].map(([accountId,timeMs])=>({
+      ...result,accountId,timeMs,runVerified:accountId!=='ooo'
+    }));
+    const board={...c.board,totalEntries:rows.length,entries:rows};
+    const merged=[...rows.filter(r=>r.accountId!=='me'),result];
+    const expected=c.visibleTrackEntries(merged,false,'me').find(r=>r.accountId==='me').rank;
+    assert.equal(expected,4);
+    assert.equal(c.finishComparison(trackId,result,{generation:101},board),expected);
+    assert.equal(c.finishComparison(trackId,result,{generation:101},{...board,complete:false}),null);
+  }
+});
+
+test('immediate Play uses at most one complete same-package page, with late visit rejection',async()=>{
+  for(const mode of ['ok','partial','wrong-course','rotated','revisit','offline','wrong-total','not-certified']){
+    const c=finishContext([],[],{missing:true}),queue=[],labels=[];
+    c.setTimeout=cb=>queue.push(cb);
+    c.document.querySelector=()=>host;
+    const host={isConnected:true,querySelector:()=>({textContent:'00:00.055',after:l=>labels.push(l)})};
+    c.document.createElement=()=>({style:{},setAttribute(){},remove(){this.removed=true;}});
+    let calls=0,epoch=4;
+    c.publicSnapshotReaderPromise=Promise.resolve({
+      packageInfo:()=>({epoch,generation:101,baseUrl:'local'}),
+      trackWindow:async(id,{limit})=>{
+        calls++;
+        if(mode==='revisit')c.ghostAccountVisit+=3;
+        if(mode==='rotated')epoch++;
+        if(mode==='offline')throw Error('offline');
+        return {trackId:mode==='wrong-course'?'other':id,offset:0,complete:true,sourceComplete:true,
+          totalEntriesExact:true,ranksExact:mode!=='not-certified',hasMore:mode==='partial',
+          totalEntries:mode==='wrong-total'?2:1,entries:[{...confirmed,accountId:'other',timeMs:44}],limit};
+      }
+    });
+    assert.equal(await c.finish(),99);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(calls,1);
+    if(mode==='revisit'){assert.ok(labels[0].removed);continue;}
+    if(mode==='ok')assert.match(labels[0].textContent,/Would place #2/);
+    else assert.match(labels[0].textContent,/pending/,mode);
+    assert.deepEqual(c.saved,['recorded-run']);
+    c.trackCacheGeneration++;queue.shift()();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(calls,1);
+    if(mode==='ok')assert.match(labels[0].textContent,/Would place #2/);
+  }
+});
+
+test('event finish stays with its own announcer; late results never attach to a replacement screen',async()=>{
+  for(const mode of ['event','replaced','signedOut']){
+    const c=finishContext([],[],{eventUi:{finishPositions:()=>null,isEntered:()=>mode==='event'},
+      duringSave:()=>{if(mode==='replaced')host={...host};}});
+    const queue=[],labels=[];
+    let host={isConnected:true,querySelector:()=>({textContent:'00:00.055',after:l=>labels.push(l)})};
+    if(mode==='signedOut')c.window.firebase.auth=()=>({currentUser:null});
+    c.document.querySelector=()=>host;
+    c.document.createElement=()=>({style:{},setAttribute(){},remove(){this.removed=true;}});
+    c.setTimeout=cb=>queue.push(cb);
+    assert.equal(await c.finish(),99);
+    assert.deepEqual(c.saved,['recorded-run']);
+    if(mode==='signedOut'){
+      assert.match(labels[0].textContent,/Signed out/);
+      c.ghostAccountVisit++;queue.shift()();assert.ok(labels[0].removed);
+    }else assert.equal(labels.length,0);
+  }
 });

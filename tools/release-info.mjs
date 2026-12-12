@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 550,
+  "number": 551,
   "version": "0.6.3",
-  "revision": 456,
+  "revision": 457,
   "notes": [
-    "Rival ghosts keep their Workshop accessories when you restart after the leaderboard refreshes."
+    "New personal bests now show where they would place on a complete published leaderboard, or why placement is pending."
   ],
-  "preparedAt": "2026-12-12T07:57:19.000Z",
-  "committedAt": "2026-12-12T07:59:38.000Z"
+  "preparedAt": "2026-12-12T08:31:22.000Z",
+  "committedAt": "2026-12-12T08:31:22.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

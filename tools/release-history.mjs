@@ -2,14 +2,23 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 550,
+    "number": 551,
     "version": "0.6.3",
-    "revision": 456,
+    "revision": 457,
     "notes": [
-      "Rival ghosts keep their Workshop accessories when you restart after the leaderboard refreshes."
+      "New personal bests now show where they would place on a complete published leaderboard, or why placement is pending."
     ]
   },
   "entries": [
+    {
+      "number": 550,
+      "title": "Keep rival accessories after restarting a race",
+      "commit": "8d171b1fbc66c41b1ff69cffa7355659b70db964",
+      "committedAt": "2026-12-12T07:59:38.000Z",
+      "notes": [
+        "Rival ghosts keep their Workshop accessories when you restart after the leaderboard refreshes."
+      ]
+    },
     {
       "number": 549,
       "title": "Recheck Update Offers on Cached Tab Restore",
@@ -179,15 +188,6 @@ const historyData = {
       "committedAt": "2026-12-02T14:37:20.000Z",
       "notes": [
         "The game no longer redraws a hidden menu link over and over, so track menus and races can open sooner."
-      ]
-    },
-    {
-      "number": 528,
-      "title": "Watch and Race Your New Best",
-      "commit": "4521469ef06e1740923c8dfd7c1d8272fe7519f8",
-      "committedAt": "2026-12-02T13:43:50.000Z",
-      "notes": [
-        "Watch or race your new personal best right away, even while its upload is pending. Your other selected ghosts stay selected, and public standings still wait for verification."
       ]
     }
   ],

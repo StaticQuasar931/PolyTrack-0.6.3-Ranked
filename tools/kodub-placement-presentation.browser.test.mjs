@@ -33,7 +33,7 @@ test('actual native trophy markup stays compact on desktop and mobile without ne
     },{code:patch.slice(start,end),nativeCode:native.slice(nativeStart+3,nativeEnd)});
     assert.match(await page.locator('.personal-best').innerText(),/4th.*13\.793%/s);
     await page.evaluate(()=>window.compact());
-    await page.evaluate(()=>document.body.insertAdjacentHTML('beforeend','<div id="ui"><div class="track-selection-ui"><div class="sq-featured-events"><div class="sq-kodub-weekly"><div class="personal-best"><div>00:16.027</div><div>4th (13.8%)</div></div></div></div></div></div>'));
+    await page.evaluate(()=>document.body.insertAdjacentHTML('beforeend','<div id="ui"><div class="track-selection-ui"><div class="sq-featured-events"><div class="track sq-kodub-weekly"><div class="button"><div class="track-of-the-week-info"><div class="personal-best"><div>00:16.027</div><div>4th (13.8%)</div></div></div></div></div></div></div></div>'));
     for(const viewport of [{width:1366,height:768},{width:390,height:844},{width:844,height:390}]){
       await page.setViewportSize(viewport);
       const result=await page.evaluate(()=>{
@@ -48,7 +48,10 @@ test('actual native trophy markup stays compact on desktop and mobile without ne
       assert.equal(result.alignment,'flex-start');
       for(const row of result.rows){assert.equal(row.align,'left');assert.equal(row.justify,'flex-start');}
       const card=await page.locator('.sq-kodub-weekly .personal-best').evaluate(node=>[node,...node.children].map(row=>({align:getComputedStyle(row).textAlign,justify:getComputedStyle(row).justifyContent})));
-      for(const row of card){assert.equal(row.align,'left');assert.equal(row.justify,'flex-start');}
+      assert.equal(card.length,3);
+      assert.equal(card[0].justify,"center");
+      assert.equal(card[0].align,"left");
+      for(const row of card.slice(1)){assert.equal(row.align,'left');assert.equal(row.justify,'flex-start');}
     }
   }finally{
     await browser.close();assert.equal(browser.isConnected(),false);
