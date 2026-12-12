@@ -3,7 +3,7 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {decodeSnapshot,MAX_FILE_BYTES,MAX_DECODED_BYTES} from './snapshot-package.mjs';
-import {readPrivateSnapshotIndex} from './private-snapshot-index.mjs';
+import {expandFullSnapshotIndex,readPrivateSnapshotIndex} from './private-snapshot-index.mjs';
 import {readLedger,ledgerBinding,ledgerKey} from './native-verification-ledger.mjs';
 import {assertTrustedPublishedEventTotalsBaseline} from './published-event-totals-baseline.mjs';
 import {nativeTargetTrackIds} from './native-target-filter.mjs';
@@ -34,9 +34,11 @@ async function bytes(root,name,limit=MAX_DECODED_BYTES){
 }
 async function sourcePins(data){
  demand(JSON.parse(await bytes(data.root,'snapshot-current.json',2048)).currentdir===data.currentdir,'source generation changed');
- demand(hash(await readPrivateSnapshotIndex(path.join(data.root,data.currentdir,'index.json')))===data.pins.indexSha256,'source index changed');
+ const indexBytes=await readPrivateSnapshotIndex(path.join(data.root,data.currentdir,'index.json'));
+ demand(hash(indexBytes)===data.pins.indexSha256,'source index changed');
  demand(JSON.parse(await bytes(data.root,'verification-ledger-current.json',2048)).manifestHash===data.pins.ledgerManifestHash,'source ledger changed');
  readLedger({root:path.join(data.root,'verification-ledger'),expectedManifestHash:data.pins.ledgerManifestHash});
+ return indexBytes;
 }
 
 /** Retains publisher-authenticated bytes, never authorizes an old witness under a new policy.
@@ -50,7 +52,7 @@ export async function loadPublishedTargetRetention({root,directory,pins,targetTr
  demand(pins?.generation===baseline.provenance.generation&&pins.indexSha256===baseline.provenance.indexSha256,'baseline cohort mismatch');
  const data={root,currentdir:baseline.provenance.currentdir,pins:structuredClone(pins),baseline,tracks,targetScope,
   protected:new Map(),initial:new Map(),allowed:new Set(),periods:new Set(),manifest:null,normalTracks:new Set(),preserveKeys:new Set(),oldNormalRows:new Map()};
- await sourcePins(data);
+ const indexBytes=await sourcePins(data);
  const ledger=readLedger({root:path.join(root,'verification-ledger'),expectedManifestHash:pins.ledgerManifestHash});
  demand(ledger.entries.length===pins.ledgerEntries,'source ledger count mismatch');
  data.entries=structuredClone(ledger.entries);
@@ -60,7 +62,7 @@ export async function loadPublishedTargetRetention({root,directory,pins,targetTr
   for(const row of board.entries)referencedEventMedia.add(`event-replays/${board.id}/${row.accountId}.json`);
   for(const row of board.pendingPlaybacks||[])referencedEventMedia.add(`event-playbacks/${board.id}/${row.runId}.json`);
  }
- const index=JSON.parse(await readPrivateSnapshotIndex(path.join(root,data.currentdir,'index.json'))),paging=new Map();
+ const index=expandFullSnapshotIndex(JSON.parse(indexBytes)),paging=new Map();
  const isPagingPath=name=>/^(?:snapshot-paging\.json|overall-manifest\.json|(?:track-manifests|track-pages|overall-pages)\/)/.test(name);
  // Proof files are not rehydrated as authority. Each selected payload is independently authenticated.
  const records=Object.entries(index.files).filter(([name])=>isPagingPath(name)||name==='manifest.json'||name==='event-totals.json'||

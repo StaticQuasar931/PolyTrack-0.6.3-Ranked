@@ -10,7 +10,7 @@ import {loadTrustedPublishedEventTotalsBaseline} from './published-event-totals-
 import {retentionMap16,loadPublishedTargetRetention,assertPublishedTargetJobs,assertPublishedTargetRetention} from './published-target-retention.mjs';
 
 const sha=value=>createHash('sha256').update(value).digest('hex');
-async function publishedMediaFixture(t,{visible=true,scoring=false}={}){
+async function publishedMediaFixture(t,{visible=true,scoring=false,compact=false}={}){
  const base=await fs.mkdtemp(path.join(os.tmpdir(),'retention-media-')),root=path.join(base,'public'),directory=path.join(base,'stage');
  t.after(()=>fs.rm(base,{recursive:true,force:true}));
  await fs.mkdir(path.join(root,'public-snapshots1'),{recursive:true});
@@ -36,6 +36,10 @@ async function publishedMediaFixture(t,{visible=true,scoring=false}={}){
   await fs.writeFile(path.join(root,'public-snapshots1',hash+'.bin'),encoded);
   await fs.mkdir(path.dirname(path.join(directory,name)),{recursive:true});await fs.writeFile(path.join(directory,name),decoded);
  }
+ if(compact){
+  index.compactIndexVersion=1;index.partial=false;
+  for(const [key,row] of Object.entries(index.files))index.files[key]=[row.sha256,row.decodedBytes];
+ }
  const indexBytes=Buffer.from(JSON.stringify(index));
  await fs.writeFile(path.join(root,'public-snapshots1/index.json'),indexBytes);
  await fs.writeFile(path.join(root,'snapshot-current.json'),JSON.stringify({currentdir:'public-snapshots1'}));
@@ -46,8 +50,8 @@ async function publishedMediaFixture(t,{visible=true,scoring=false}={}){
  return {options,raw,orphan,orphanPath,ledger};
 }
 
-for(const scoring of [false,true])test(`published ${scoring?'standing':'pending'} media excludes orphan files but preserves their bytes`,async t=>{
- const f=await publishedMediaFixture(t,{scoring}),token=await loadPublishedTargetRetention(f.options);
+for(const compact of [false,true])for(const scoring of [false,true])test(`published ${compact?'compact':'expanded'} ${scoring?'standing':'pending'} media excludes orphan files but preserves their bytes`,async t=>{
+ const f=await publishedMediaFixture(t,{scoring,compact}),token=await loadPublishedTargetRetention(f.options);
  assert.equal(token.allowedNewKeys,1);
  assert.doesNotThrow(()=>assertPublishedTargetJobs(token,[f.raw]));
  assert.throws(()=>assertPublishedTargetJobs(token,[f.raw,f.orphan]),/native target inventory differs/);

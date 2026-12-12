@@ -1,14 +1,23 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 558,
+    "number": 559,
     "version": "0.6.3",
-    "revision": 464,
+    "revision": 465,
     "notes": [
-      "The Car Workshop keeps your preview, unlock requirements and Save style button in reach on short screens. Keyboard users can scroll through every lock reason."
+      "Fixed a problem that blocked event standings checks and replay recovery on newer snapshots. Pending runs still need verification. This update does not change standings or award points."
     ]
   },
   "entries": [
+    {
+      "number": 558,
+      "title": "Keep Workshop choices and unlock details usable on short screens",
+      "commit": "cb80e07d8cac27e120a02b872863e34e15ea1c29",
+      "committedAt": "2026-12-12T15:44:25.000Z",
+      "notes": [
+        "The Car Workshop keeps your preview, unlock requirements and Save style button in reach on short screens. Keyboard users can scroll through every lock reason."
+      ]
+    },
     {
       "number": 557,
       "title": "Keep Ranked profile stats and podiums open as results load",
@@ -179,16 +188,6 @@
       "commit": "84f6a6c217952df62eaaa7984523ede210bdb560",
       "committedAt": "2026-12-06T08:43:54.000Z",
       "notes": []
-    },
-    {
-      "number": 537,
-      "title": "Ranked Settings and Community Shortcuts",
-      "commit": "881486b37f793f249434a12a402d5bdf2856a483",
-      "committedAt": "2026-12-05T01:49:17.000Z",
-      "notes": [
-        "Settings now separates Ranked and Display options. The Community search preference is available in Ranked Settings and below the Community track list.",
-        "Switch Community versions with Shift + Left Arrow or Right Arrow, or Shift + A or D."
-      ]
     }
   ],
   "coverage": {

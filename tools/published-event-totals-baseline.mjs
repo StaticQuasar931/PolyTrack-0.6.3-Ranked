@@ -1,5 +1,5 @@
 import {finiteEventCount} from '../workers/ranked/src/permanent-rolling-hills.js';
-import {PRIVATE_SNAPSHOT_INDEX_BYTES} from './private-snapshot-index.mjs';
+import {expandFullSnapshotIndex, PRIVATE_SNAPSHOT_INDEX_BYTES} from './private-snapshot-index.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
@@ -73,7 +73,7 @@ export async function loadTrustedPublishedEventTotalsBaseline({root, expectedGen
   demand(pointer?.currentdir === currentdir, 'Pinned generation is not the immediately previous published current snapshot');
   const indexBytes = await read(root, currentdir + '/index.json', PRIVATE_SNAPSHOT_INDEX_BYTES);
   demand(sha(indexBytes) === expectedIndexSha256, 'Published index SHA256 mismatch');
-  const index = JSON.parse(indexBytes);
+  const index = expandFullSnapshotIndex(JSON.parse(indexBytes));
   demand(index?.schemaVersion === 1 && index.generation === expectedGeneration && index.encoding === 'gzip-xor-a7-v1' &&
     index.files && typeof index.files === 'object' && !Array.isArray(index.files), 'Invalid trusted snapshot index');
   async function payload(logical) {

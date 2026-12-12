@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 558,
+  "number": 559,
   "version": "0.6.3",
-  "revision": 464,
+  "revision": 465,
   "notes": [
-    "The Car Workshop keeps your preview, unlock requirements and Save style button in reach on short screens. Keyboard users can scroll through every lock reason."
+    "Fixed a problem that blocked event standings checks and replay recovery on newer snapshots. Pending runs still need verification. This update does not change standings or award points."
   ],
-  "preparedAt": "2026-12-12T15:40:30.492Z",
-  "committedAt": "2026-12-12T15:44:25.000Z"
+  "preparedAt": "2026-12-12T17:24:53.173Z",
+  "committedAt": "2026-12-12T17:25:58.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

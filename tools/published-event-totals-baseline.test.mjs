@@ -204,6 +204,54 @@ test('large packed index is not confused with the two MiB per-payload limit', as
 const pinned = async f => ({root: f.root, expectedGeneration: f.index.generation,
   expectedIndexSha256: sha(await fs.readFile(path.join(f.published, 'index.json')))});
 
+async function compactFixture(t) {
+  const f = await fixture(t, {generation: 101, prior: exactBoard(board())});
+  const files = {};
+  for (const [name, record] of Object.entries(f.index.files)) {
+    // The permanent board is intentionally unavailable; its bytes are not finite contributions.
+    files[name] = record.sha256 ? [record.sha256, record.decodedBytes] : [sha('unavailable'), 1];
+  }
+  const compact = {...f.index, compactIndexVersion: 1, partial: false, files};
+  return {f, compact};
+}
+
+test('pinned compact index preserves the exact event baseline and pins original bytes', async t => {
+  const {f, compact} = await compactFixture(t);
+  const before = await pinned(f);
+  const original = await loadTrustedPublishedEventTotalsBaseline(before);
+  await write(f.published, 'index.json', compact);
+  await assert.rejects(loadTrustedPublishedEventTotalsBaseline(before), /index SHA256/);
+  const options = await pinned(f);
+  const actual = await loadTrustedPublishedEventTotalsBaseline(options);
+  assert.equal(assertTrustedPublishedEventTotalsBaseline(actual), actual);
+  assert.deepEqual(actual, {...original, provenance: {...original.provenance, indexSha256: options.expectedIndexSha256}});
+});
+
+test('pinned loader rejects partial, unknown and malformed compact indexes', async t => {
+  const {f, compact} = await compactFixture(t);
+  for (const invalid of [
+    {...compact, partial: true}, {...compact, partial: undefined}, {...compact, compactIndexVersion: 2},
+    {...compact, files: {...compact.files, 'events/day1.json': ['bad', 1]}},
+    {...compact, files: {...compact.files, 'event-totals.json': [sha('test'), 0]}}
+  ]) {
+    await write(f.published, 'index.json', invalid);
+    await assert.rejects(loadTrustedPublishedEventTotalsBaseline(await pinned(f)), /Invalid compact full snapshot/);
+  }
+});
+
+for (const logical of ['event-totals.json', 'events/day1.json']) {
+  test('compact payload hash and length remain mandatory: ' + logical, async t => {
+    const {f, compact} = await compactFixture(t);
+    compact.files[logical][1]++;
+    await write(f.published, 'index.json', compact);
+    await assert.rejects(loadTrustedPublishedEventTotalsBaseline(await pinned(f)), /decodedBytes/);
+    compact.files[logical][1]--;
+    await write(f.published, 'index.json', compact);
+    await fs.appendFile(path.join(f.published, f.index.files[logical].path), 'corrupt');
+    await assert.rejects(loadTrustedPublishedEventTotalsBaseline(await pinned(f)), /Snapshot SHA256/);
+  });
+}
+
 test('pinned current loader brands generation 75, preserves overlays and unknown residuals without writes', async t => {
   const prior = exactBoard(board()); prior.nativeEventOverlay = {version: 'native-event-overlay-v1'};
   prior.pendingPlaybacks = [{reviewHold: true, submittedAt: 1200, verifiedAt: 2300}];

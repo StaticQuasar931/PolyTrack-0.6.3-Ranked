@@ -61,7 +61,9 @@ async function fixture(t, options = {}) {
   const boardDigest = sha(boardEncoded);
   await fs.writeFile(path.join(packageDirectory, `${boardDigest}.bin`), boardEncoded);
   files[`events/${period.id}.json`] = {path: `${boardDigest}.bin`, sha256: boardDigest, decodedBytes: priorBoardBytes.length};
-  const indexBytes = Buffer.from(JSON.stringify({files}));
+  const index = options.compact ? {compactIndexVersion: 1, partial: false,
+    files: Object.fromEntries(Object.entries(files).map(([name, record]) => [name, [record.sha256, record.decodedBytes]]))} : {files};
+  const indexBytes = Buffer.from(JSON.stringify(index));
   await fs.writeFile(path.join(packageDirectory, 'index.json'), indexBytes);
   if (options.corruptMedia) {
     const first = Object.values(files)[1];
@@ -90,8 +92,8 @@ async function fixture(t, options = {}) {
     oldRows, period};
 }
 
-test('resolves exactly seven superseded rows without adding them to the event board', async t => {
-  const f = await fixture(t);
+for (const compact of [false, true]) test(`resolves seven superseded rows without adding them to the board (compact=${compact})`, async t => {
+  const f = await fixture(t, {compact});
   const originalFetch = globalThis.fetch;
   globalThis.fetch = () => { throw Error('network access is forbidden'); };
   try {
@@ -151,6 +153,8 @@ for (const [label, options, pattern] of [
   ['replacement is not later', {notLater: true}, /No later faster verified replacement/],
   ['replacement replay is missing', {missingReplacement: true}, /Replacement replay is unavailable/],
   ['source media is corrupt', {corruptMedia: true}, /payload hash mismatch/],
+  ['compact media is corrupt', {compact: true, corruptMedia: true}, /payload hash mismatch/],
+  ['compact index pin changed', {compact: true, badIndexHash: true}, /index hash mismatch/],
 ]) {
   test(`fails closed with no partial files when ${label}`, async t => {
     const f = await fixture(t, options);

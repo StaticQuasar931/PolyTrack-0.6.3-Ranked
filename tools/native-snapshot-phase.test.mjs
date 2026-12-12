@@ -577,6 +577,54 @@ test('real phase partial compilation finishes while deferred and unavailable row
  }finally{await verified.dispose();}
 });
 
+for(const stale of ['none','index','pointer','compile'])test(`native compile restores archived pending media only from its branded compact index (stale=${stale})`,async t=>{
+  const f=await fixture(t,{events:true});
+  const {period,pendingPlaybacks:[row]}=await read(f.directory,'events/day1.json');
+  const media=await read(f.directory,`event-playbacks/day1/${row.runId}.json`);
+  await runNativeSnapshotPhase(f.options);
+  const id='archived',pending={...row,runId:sha('archived pending')};
+  const archive={id,period:{...period,id},entries:[],pendingPlaybacks:[pending],archived:true};
+  const file=`event-playbacks/${id}/${pending.runId}.json`, recording={...media,periodId:id,runId:pending.runId};
+  await write(f.directory,`archives/${id}.json`,archive);
+  await write(f.directory,file,recording);
+  await publishSnapshot({root:f.root,stagingDirectory:f.directory});
+  const {currentdir}=await read(f.root,'snapshot-current.json'),indexPath=path.join(currentdir,'index.json');
+  const index=await read(f.root,indexPath);
+  assert(index.files[file]);
+  if(!index.compactIndexVersion){
+    index.compactIndexVersion=1;index.partial=false;
+    for(const [key,item] of Object.entries(index.files))index.files[key]=[item.sha256,item.decodedBytes];
+    await write(f.root,indexPath,index);
+  }
+  const publishedEventTotalsBaseline=await loadTrustedPublishedEventTotalsBaseline({root:f.root,expectedGeneration:index.generation,
+    expectedIndexSha256:sha(await fs.readFile(path.join(f.root,indexPath)))});
+  await fs.unlink(path.join(f.directory,file));
+  const opts={...f.options,publishedEventTotalsBaseline,allowNativeDispatch:false};
+  if(stale==='index'||stale==='pointer'){
+    if(stale==='index')await fs.appendFile(path.join(f.root,indexPath),' ');
+    else await write(f.root,'snapshot-current.json',{currentdir:'public-snapshots999'});
+    const before=await inventory(f.root);
+    await assert.rejects(verifyNativeSnapshotPhase(opts),/published baseline changed before native work/);
+    assert.deepEqual(await inventory(f.root),before);
+  }else if(stale==='compile'){
+    await hydrateStaging(f.root,path.join(f.root,'hydration-control'));
+    const verified=await verifyNativeSnapshotPhase(opts);
+    try{
+      await fs.appendFile(path.join(f.root,indexPath),' ');
+      const before=await inventory(f.root);
+      await assert.rejects(verified.compile(),/Retained public index changed/);
+      assert.deepEqual(await inventory(f.root),before);
+    }finally{await verified.dispose();}
+  }else{
+    const before=await read(f.root,'snapshot-current.json');
+    await runNativeSnapshotPhase(opts);
+    assert.deepEqual(await read(f.directory,file),recording);
+    assert.deepEqual(await read(f.directory,`archives/${id}.json`),archive);
+    assert.deepEqual(await read(f.root,'snapshot-current.json'),before);
+  }
+  assert.equal(f.calls.length,1);
+});
+
 test('exact branded published event totals support a public-only offline rebase, not a private overlay',async t=>{
   const f=await fixture(t,{events:true});await runNativeSnapshotPhase(f.options);
   const totals=await read(f.directory,'event-totals.json');

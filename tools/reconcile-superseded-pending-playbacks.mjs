@@ -3,6 +3,7 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {decodeSnapshot, MAX_DECODED_BYTES} from './snapshot-package.mjs';
 import {eventReplayCoverage} from './event-replay-coverage.mjs';
+import {expandFullSnapshotIndex, readPrivateSnapshotIndex} from './private-snapshot-index.mjs';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const ID = /^[a-f0-9]{64}$/;
@@ -68,9 +69,9 @@ export async function reconcileSupersededPendingPlaybacks({root, directory, expe
   const packageDirectory = path.join(root, pointer.currentdir);
   await containedPath(root, pointer.currentdir);
   const indexPath = await containedPath(packageDirectory, 'index.json');
-  const indexBytes = await fs.readFile(indexPath);
+  const indexBytes = await readPrivateSnapshotIndex(indexPath);
   if (sha(indexBytes) !== expectedIndexSha256) throw Error('Trusted snapshot index hash mismatch');
-  const index = parseJson(indexBytes, 'snapshot index');
+  const index = expandFullSnapshotIndex(parseJson(indexBytes, 'snapshot index'));
 
   const manifestPath = await containedPath(directory, 'manifest.json');
   const manifestBytes = await fs.readFile(manifestPath);

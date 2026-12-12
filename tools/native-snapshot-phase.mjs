@@ -325,7 +325,7 @@ async function compileEvents({root,directory,inputs,ledger,policy,captureContext
   await json(directory,'event-totals.json',combined.totals);
   await json(directory,'events/permanent-rolling-hills.json',combined.rollingBoard);
   manifest.nativeEventSources=pins;await json(directory,'manifest.json',manifest);
-  await restoreRetainedPendingPlaybacks({root,directory});
+  await restoreRetainedPendingPlaybacks({root,directory,expectedIndexSha256:baseline?.provenance.indexSha256??null});
   await refreshCapturedEventHighlights(directory);
   const retainedSources=new Set();
   if(publishedRetention){
@@ -381,6 +381,13 @@ async function runNativeSnapshotPhaseImpl({root,directory,sourceCommit,maxJobs=5
   demand((expectedCaptureSha256===null||HASH.test(expectedCaptureSha256))&&(expectedScoringSha256===null||HASH.test(expectedScoringSha256)),'invalid prepared source pins');
   const timings={};
   const timed=async(name,task)=>{const start=performance.now();try{return await task();}finally{timings[name]=Math.round(performance.now()-start);}};
+  // Targeted retention checks the same pins directly before admission.
+  if(publishedEventTotalsBaseline!==null&&!publishedRetention){
+    const {currentdir,indexSha256}=assertTrustedPublishedEventTotalsBaseline(publishedEventTotalsBaseline).provenance;
+    demand((await read(root,'snapshot-current.json')).currentdir===currentdir&&
+      sha(await readPrivateSnapshotIndex(path.join(root,currentdir,'index.json')))===indexSha256,
+    'published baseline changed before native work');
+  }
   const context=captureContext||await prepareNativeSnapshotCapture({root,directory,buildPolicy});
   const temporary=await privateRoot(),candidate=path.join(temporary,'candidate'),ledgerRoot=path.join(temporary,'ledger');
   let retained=false;

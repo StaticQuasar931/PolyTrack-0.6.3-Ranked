@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';import path from 'node:path';import {createHash} from 'node:crypto';
 import {decodeSnapshot} from './snapshot-package.mjs';import {eventReplayCoverage} from './event-replay-coverage.mjs';
+import {expandFullSnapshotIndex,readPrivateSnapshotIndex} from './private-snapshot-index.mjs';
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 export async function restoreRetainedPendingPlaybacks({root,directory,expectedIndexSha256=null}={}){
  if(!path.isAbsolute(root||'')||!path.isAbsolute(directory||''))throw Error('Explicit pending replay recovery paths required');
@@ -8,9 +9,11 @@ export async function restoreRetainedPendingPlaybacks({root,directory,expectedIn
   if(index)return index;
   const pointer=JSON.parse(await fs.readFile(path.join(root,'snapshot-current.json'),'utf8'));
   if(!/^public-snapshots[1-9]\d*$/.test(pointer.currentdir))throw Error('Invalid retained public package');
-  packageDirectory=path.join(root,pointer.currentdir);const bytes=await fs.readFile(path.join(packageDirectory,'index.json'));
+  packageDirectory=path.join(root,pointer.currentdir);const bytes=await readPrivateSnapshotIndex(path.join(packageDirectory,'index.json'));
   if(expectedIndexSha256!==null&&sha(bytes)!==expectedIndexSha256)throw Error('Retained public index changed');
-  index=JSON.parse(bytes);return index;
+  const raw=JSON.parse(bytes);
+  if(raw?.compactIndexVersion!==undefined&&expectedIndexSha256===null)throw Error('Compact recovery requires a pinned index');
+  index=expandFullSnapshotIndex(raw);return index;
  }
  for(const folder of ['events','archives']){
   let names;try{names=await fs.readdir(path.join(directory,folder))}catch(error){if(error.code==='ENOENT')continue;throw error;}
