@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 552,
+  "number": 553,
   "version": "0.6.3",
-  "revision": 458,
+  "revision": 459,
   "notes": [
-    "Race your own ghost with its saved Workshop parts, including after Retry. When no local recording is available, verified Race ghosts can use the published look."
+    "Race Rival now shows the gap beside the label. Hover or focus it for the R shortcut. Event Standings is easier to tap and navigate by keyboard."
   ],
-  "preparedAt": "2026-12-12T09:21:54.000Z",
-  "committedAt": "2026-12-12T09:21:54.000Z"
+  "preparedAt": "2026-12-12T09:53:01.000Z",
+  "committedAt": "2026-12-12T09:53:01.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

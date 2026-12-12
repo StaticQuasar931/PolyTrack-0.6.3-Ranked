@@ -2,14 +2,23 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 552,
+    "number": 553,
     "version": "0.6.3",
-    "revision": 458,
+    "revision": 459,
     "notes": [
-      "Race your own ghost with its saved Workshop parts, including after Retry. When no local recording is available, verified Race ghosts can use the published look."
+      "Race Rival now shows the gap beside the label. Hover or focus it for the R shortcut. Event Standings is easier to tap and navigate by keyboard."
     ]
   },
   "entries": [
+    {
+      "number": 552,
+      "title": "Keep Workshop parts on your Race ghost and preserve pending replay selection",
+      "commit": "8b478f8b3c8443e47b0e3ee16cb2f41aa258d916",
+      "committedAt": "2026-12-12T09:21:54.000Z",
+      "notes": [
+        "Race your own ghost with its saved Workshop parts, including after Retry. When no local recording is available, verified Race ghosts can use the published look."
+      ]
+    },
     {
       "number": 551,
       "title": "Show published leaderboard comparisons on personal bests",
@@ -182,13 +191,6 @@ const historyData = {
       "notes": [
         "The weekly track check no longer publishes a new build when the selection and its assets are unchanged. Track rotations and corrections still publish normally."
       ]
-    },
-    {
-      "number": null,
-      "title": "Avoid deployments for unchanged Kodub weekly selections",
-      "commit": "c925fb7f693fc1267217471f69f6c265b58a502a",
-      "committedAt": "2026-12-02T16:21:46.000Z",
-      "notes": []
     }
   ],
   "coverage": {

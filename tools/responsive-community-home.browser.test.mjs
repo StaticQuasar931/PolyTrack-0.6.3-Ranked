@@ -48,7 +48,7 @@ test('bounded home and Community Events layout through Chromebook and phone resi
       <div class="community-track-group">${Array.from({length: 20}, () => '<div class="track"><button class="button">' + art('thumbnail') + '<div class="track-title"><p>Community track</p></div></button></div>').join('')}</div>
       </div></div></div></div></div>`);
     const cdp = await page.context().newCDPSession(page);
-    for (const [width,height] of [[1366,768],[1280,800],[390,844],[844,390],[320,568],[568,320],[1920,1080]]) {
+    for (const [width,height] of [[1366,768],[1280,800],[1024,600],[390,844],[844,390],[320,568],[568,320],[1920,1080]]) {
       const label = width + 'x' + height;
       await page.setViewportSize({width,height});
       await cdp.send('Emulation.setSafeAreaInsetsOverride', {insets: {left: height < 500 ? 32 : 0, right: height < 500 ? 32 : 0, top: 0, bottom: 0}});
@@ -82,6 +82,18 @@ test('bounded home and Community Events layout through Chromebook and phone resi
         document.querySelector('.track-selection-ui').classList.remove('hidden');
       });
       assert.equal(await page.locator('.main-buttons-container').isVisible(), false);
+      const standings = page.locator('.sq-events-entry');
+      await standings.focus();
+      const action = await standings.evaluate(button => {
+        const rect = button.getBoundingClientRect(), style = getComputedStyle(button);
+        return {
+          height: rect.height, bottom: rect.bottom, clip: style.clipPath,
+          focused: document.activeElement === button,
+          hit: button.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2))
+        };
+      });
+      assert.ok(action.height >= 43.9 && action.focused && action.hit, label + ' accessible standings target');
+      assert.equal(action.clip, 'none');
       const events = await page.evaluate(() => {
         const select = selector => document.querySelector(selector);
         const rect = element => element.getBoundingClientRect().toJSON();
@@ -107,6 +119,7 @@ test('bounded home and Community Events layout through Chromebook and phone resi
       assert.ok(events.overflow.every(n => n <= 1), label + ' horizontal overflow: ' + events.overflow);
       assert.ok(events.canScroll && events.scrollHeight > 100, label + ' usable track scroller');
       assert.equal(events.hiddenVersion, 0, label + ' hidden versions stay hidden');
+      assert.ok(action.bottom <= Math.min(...events.cardBoxes.map(box => box.top)) + 1, label + ' standings clear of cards');
       for (const box of events.cardBoxes) assert.ok(box.left >= -1 && box.right <= width + 1, label + ' card within viewport');
       for (const box of events.text) assert.ok(box.top >= events.details.top - 1 && box.bottom <= events.details.bottom + 1, label + ' event text within details');
       if (width !== 1920) assert.ok(events.tabs.every(tab => tab.height >= 43.9 && tab.height <= 60), label + ' compact, tappable version controls');
