@@ -2,14 +2,23 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 553,
+    "number": 554,
     "version": "0.6.3",
-    "revision": 459,
+    "revision": 460,
     "notes": [
-      "Race Rival now shows the gap beside the label. Hover or focus it for the R shortcut. Event Standings is easier to tap and navigate by keyboard."
+      "Official leaderboards like Summer 1 can now open on the first 20 results without loading every page. Your position still uses the full standings."
     ]
   },
   "entries": [
+    {
+      "number": 553,
+      "title": "Make Race Rival, personal placements and Event Standings clearer on compact screens",
+      "commit": "dedcca99af454b754408d4795ef6e8fb4eacea9c",
+      "committedAt": "2026-12-12T09:53:01.000Z",
+      "notes": [
+        "Race Rival now shows the gap beside the label. Hover or focus it for the R shortcut. Event Standings is easier to tap and navigate by keyboard."
+      ]
+    },
     {
       "number": 552,
       "title": "Keep Workshop parts on your Race ghost and preserve pending replay selection",
@@ -181,15 +190,6 @@ const historyData = {
       "committedAt": "2026-12-02T17:59:26.000Z",
       "notes": [
         "Track leaderboards with saved results can open much faster on slower devices. Racer names, placements and replay links still use the same results."
-      ]
-    },
-    {
-      "number": 532,
-      "title": "Avoid Redundant Weekly Deployments",
-      "commit": "62043c800987618b60164d4ff69853f4b256b03b",
-      "committedAt": "2026-12-02T16:31:05.000Z",
-      "notes": [
-        "The weekly track check no longer publishes a new build when the selection and its assets are unchanged. Track rotations and corrections still publish normally."
       ]
     }
   ],

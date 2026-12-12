@@ -114,7 +114,9 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
         }else if(Object.values(index.files).some(record=>!record||typeof record!=='object'||!/^[a-f0-9]{64}\.bin$/.test(record.path)||
           record.path!==`${record.sha256}.bin`||!Number.isSafeInteger(record.decodedBytes)||record.decodedBytes<1||record.decodedBytes>2*1024*1024))throw integrityError('Invalid snapshot index record');
         if(requestedGeneration===generation)packagePublishedAt=Number.isSafeInteger(index.publishedAt)&&index.publishedAt>0?index.publishedAt:snapshotPublicationTime(publication,requestedBase.href,index,now());
-        return {index,base:requestedBase,generation:requestedGeneration};
+        // Hash lazily, only when an official track actually uses a first-page certificate.
+        const binding=compact&&index.generation===101?{text}:null;
+        return {index,base:requestedBase,generation:requestedGeneration,binding};
       });
       let tracked;
       tracked=request.catch(error=>{
@@ -215,7 +217,7 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
         // Synchronous veto: consumers with retained session data must opt in before any mutation.
         if(beforeGenerationChange&&beforeGenerationChange({previousBaseUrl,baseUrl:nextBase.href,generation:generation+1})!==true)return invalidPointer('Snapshot update requires a reload. Finish your current race, then reload the game.');
         packageBase=nextBase;packagePublishedAt=0;payloadMapping=null;
-        generation++;fastIndexDisabled=false;
+        generation++;fastIndexDisabled=false;certifiedScope=null;firstPages=null;
         indexRequest=null;bootstrapRequest=null;
         indexFailures.clear();badCacheUrls.clear();lookupCache.clear();lookupPending.clear();lookupRetryAt.clear();
         // Retired requests may finish later, but their epoch cannot write these caches.
@@ -700,22 +702,22 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
     if(epoch===generation)reportPlaybackFailure(failure);
     return null;
   };
-  let certifiedScope=null;
+  let certifiedScope=null,firstPages=null;
   const packageCurrent=scope=>Boolean(scope&&packed&&scope.epoch===generation&&scope.baseUrl===packageBase.href);
-  async function boundG99Asset(logical,scope,expected){
+  async function boundWindowAsset(logical,scope,expected){
     if(!packageCurrent(scope)||!/^[a-f0-9]{64}$/.test(expected||''))return null;
     const body=await packedText(logical,scope.epoch,{expected});
     if(body===null||!packageCurrent(scope))return null;
     return JSON.parse(body);
   }
-  async function boundG99Profile(id,scope){
+  async function boundWindowProfile(id,scope){
     if(!packageCurrent(scope))return null;
     const cached=scope.profiles.get(id);
     if(cached)return cached;
     const task=(async()=>{
       const logical='profile-results/'+id+'.json';
       const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(logical)));
-      const bucket=digest[0].toString(16).padStart(2,'0'),expected=scope.g99.g99WindowPin.shardDigests[digest[0]];
+      const bucket=digest[0].toString(16).padStart(2,'0'),expected=(scope.first20?.lookupSha256??scope.g99.g99WindowPin.shardDigests)[digest[0]];
       if(!packageCurrent(scope)||!/^[a-f0-9]{64}$/.test(expected||''))return null;
       const url=new URL('lookup-shards/'+bucket+'.json',scope.baseUrl);
       const response=await fetchSnapshot(url,{credentials:'omit',cache:'force-cache',redirect:'error',signal:AbortSignal.timeout(5000)});
@@ -725,7 +727,7 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
       const actual=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',payload)),b=>b.toString(16).padStart(2,'0')).join('');
       if(actual!==expected||!packageCurrent(scope))return null;
       const raw=JSON.parse(new TextDecoder().decode(payload));
-      if(raw.generation!==99||raw.bucket!==bucket||raw.compactIndexVersion!==2)return null;
+      if(raw.generation!==(scope.first20?101:99)||raw.bucket!==bucket||raw.compactIndexVersion!==2)return null;
       const row=raw.files?.[logical];
       if(!Array.isArray(row)||row.length!==2||!Number.isSafeInteger(row[1])||row[1]<1||row[1]>2*1024*1024||
         !/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(row[0]||''))return null;
@@ -742,20 +744,26 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
   let nativeWindowReader;
   function getNativeWindowReader(){
     if(!nativeWindowReader){
-      const pending=import('./official-track-window-runtime.mjs?v=436').then(({createCertifiedOwnProfileReader,createCertifiedTrackWindowReader})=>{
+      const pending=import('./official-track-window-runtime.mjs?v=dbd3b058384d40c7').then(({createCertifiedOwnProfileReader,createCertifiedTrackWindowReader,createFirstPages101})=>{
   const certifiedOwn=createCertifiedOwnProfileReader({packageCurrent,
     readMembershipBytes:async scope=>{
+      if(scope.first20)return new TextEncoder().encode(JSON.stringify(scope.first20.membership));
       if(scope.g99)return new TextEncoder().encode(JSON.stringify(scope.g99.g99ProfileMembership));
       const text=await packedText('native-profile-membership.json',scope.epoch);
       return text===null?null:new TextEncoder().encode(text);
     },
-    readPresentProfile:async(id,scope)=>scope.g99
-      ?boundG99Profile(id,scope)
+    readPresentProfile:async(id,scope)=>scope.g99||scope.first20
+      ?boundWindowProfile(id,scope)
       :readAtGeneration('profile-results',id,'',scope.epoch)
   });
   return createCertifiedTrackWindowReader({
-    getPackage:async()=>{
+    getPackage:async track=>{
       if(!packed)return null;
+      const gen101=/\/public-snapshots101\/$/.test(packageBase.pathname);
+      if(gen101){
+        firstPages??=createFirstPages101(fetchImpl,now);
+        if(!firstPages.supports(track))return null;
+      }
       if(packageCurrent(certifiedScope))return certifiedScope;
       const epoch=generation,baseUrl=packageBase.href;
       let g99=null;
@@ -764,25 +772,69 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
         g99=await import('./g99-official-window-pin.mjs?v=436');
         if(g99.g99WindowPin?.generation!==99||g99.g99WindowPin.sourceIndex!==G99_OVERALL_PIN.indexHash)return null;
       }
-      const scope=Object.freeze({epoch,baseUrl,g99,profiles:new Map()});
+      let first20=null,windowIndex=null;
+      if(gen101){
+        const store=firstPages;
+        const [proof,pack]=await Promise.all([store.directory(),loadPackageIndex(true)]);
+        if(epoch!==generation||store!==firstPages||proof?.indexPin!==G101_OVERALL_PIN.indexHash||
+          pack?.base.href!==baseUrl||pack.generation!==epoch||!pack.binding)return null;
+        const binding=pack.binding;
+        if(!binding.digest){
+          binding.digest=crypto.subtle.digest('SHA-256',new TextEncoder().encode(binding.text))
+            .then(bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join(''));
+          binding.text=null;
+        }
+        if(await binding.digest!==proof.bootstrapSha256||epoch!==generation)return null;
+        first20=proof;
+        windowIndex=pack.index.files;
+      }
+      const scope=Object.freeze({epoch,baseUrl,g99,first20,windowIndex,profiles:new Map(),pages:new Map()});
       if(!packageCurrent(scope))return null;
       certifiedScope=packageCurrent(certifiedScope)?certifiedScope:scope;
       return certifiedScope;
     },packageCurrent,
     async readManifest(track,scope){
+      if(scope.first20){
+        const pin=scope.first20.tracks[track];
+        if(!pin)return null;
+        const manifest=await boundWindowAsset('track-manifests/'+track+'.json',scope,pin.manifestHash);
+        if(!manifest||manifest.nativeWindow!==undefined)return null;
+        validatePageManifest(manifest,'track-manifest',track);
+        return {...manifest,nativeWindow:{...pin.nativeWindow,firstSha256:pin.firstSha256}};
+      }
       if(!scope.g99)return readAtGeneration('track-manifest',track,'',scope.epoch);
       const pin=scope.g99.g99WindowPin.tracks[track];
       if(!pin)return null;
-      const manifest=await boundG99Asset('track-manifests/'+track+'.json',scope,pin.manifest);
+      const manifest=await boundWindowAsset('track-manifests/'+track+'.json',scope,pin.manifest);
       if(!manifest||manifest.nativeWindow!==undefined)return null;
       validatePageManifest(manifest,'track-manifest',track);
       return {...manifest,nativeWindow:pin.nativeWindow};
     },
     async readPage(track,page,scope){
+      if(scope.first20){
+        // Never use mutable entries returned by the ordinary board cache as proof.
+        const logical='track-pages/'+track+'/'+page+'.json';
+        const sha=scope.windowIndex[logical]?.sha256;
+        if(!sha||!packageCurrent(scope))return null;
+        if(!scope.pages.has(logical)){
+          const task=boundWindowAsset(logical,scope,sha).then(data=>{
+            if(data)validateTrackSlice(data,'track-page',track,page);
+            return data;
+          }).catch(()=>null);
+          scope.pages.set(logical,task);
+          if(scope.pages.size>3)scope.pages.delete(scope.pages.keys().next().value);
+          task.then(value=>{if(!value&&scope.pages.get(logical)===task)scope.pages.delete(logical);});
+        }
+        return scope.pages.get(logical);
+      }
       if(!scope.g99)return readAtGeneration('track-page',track,page,scope.epoch);
-      const data=await boundG99Asset('track-pages/'+track+'/'+page+'.json',scope,scope.g99.g99WindowPin.tracks[track]?.pages[page-1]);
+      const data=await boundWindowAsset('track-pages/'+track+'/'+page+'.json',scope,scope.g99.g99WindowPin.tracks[track]?.pages[page-1]);
       if(data)validateTrackSlice(data,'track-page',track,page);
       return data;
+    },
+    readFirst(track,scope,expected){
+      return packageCurrent(scope)&&scope.first20?.tracks[track]?.firstSha256===expected
+        ?firstPages.first(track,expected):null;
     },
     readProfile:certifiedOwn
   });

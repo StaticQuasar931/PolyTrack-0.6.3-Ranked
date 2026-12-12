@@ -30,7 +30,7 @@ function deferred() {
 const plain = value => JSON.parse(JSON.stringify(value));
 const tick = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 const row = (id, timeMs = 20000) => ({userId: id, name: id, timeMs, timingVersion: 2});
-const cached = (id, fetchedAt = 1000000) => ({entries: [row(id)], fetchedAt, serverUpdatedAt: 100, revision: 1, algorithmVersion: 'model'});
+const cached = (id, fetchedAt = 1000000) => ({entries: [row(id)], complete: true, totalEntries: 1, fetchedAt, serverUpdatedAt: 100, revision: 1, algorithmVersion: 'model'});
 const board = (id, revision = 2) => ({entries: [row(id)], updatedAt: 200, revision, algorithmVersion: 'model', schemaVersion: 6, complete: true, totalEntries: 1});
 
 function trackHarness(initial = {}, unranked = [], {snapshotOnly=false,coldMetadata=false} = {}) {
@@ -545,6 +545,23 @@ test('event-only cosmetic unlock context comes from the directory, not Event RP 
  const racer={userId:'self',rank:1};const directory={updatedAt:300,cosmeticContext:{rank:501,raceCount:12}};
  assert.deepEqual(identityFor(racer,null,directory).cosmeticContext,{rank:501,raceCount:12});
  assert.equal(identityFor(racer,{userId:'self',rank:7},directory).cosmeticContext,null);
+});
+
+test('an incomplete or legacy board stays visible and requests one refresh even when recently cached',async()=>{
+  for(const complete of [false,undefined]){
+    const saved={...cached('A'),totalEntries:2};
+    if(complete===undefined)delete saved.complete;
+    else saved.complete=complete;
+    const h=trackHarness({A:saved});
+    assert.equal((await h.get('A'))[0].name,'A');
+    assert.equal((await h.get('A'))[0].name,'A');
+    assert.equal(h.loads.length,1);
+    assert.ok(!h.visibility.includes('hide'));
+    h.loads[0].resolve(board('A-new'));
+    await tick();
+    assert.equal(h.cache.get('A').entries[0].name,'A-new');
+    assert.equal(h.cache.get('A').complete,true);
+  }
 });
 
 test('twenty unchanged warm selections never hide rows or reload the board', async () => {

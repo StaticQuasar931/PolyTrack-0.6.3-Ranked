@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 553,
+  "number": 554,
   "version": "0.6.3",
-  "revision": 459,
+  "revision": 460,
   "notes": [
-    "Race Rival now shows the gap beside the label. Hover or focus it for the R shortcut. Event Standings is easier to tap and navigate by keyboard."
+    "Official leaderboards like Summer 1 can now open on the first 20 results without loading every page. Your position still uses the full standings."
   ],
-  "preparedAt": "2026-12-12T09:53:01.000Z",
-  "committedAt": "2026-12-12T09:53:01.000Z"
+  "preparedAt": "2026-12-12T11:18:50.000Z",
+  "committedAt": "2026-12-12T11:38:39.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
