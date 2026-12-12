@@ -65,10 +65,14 @@ export function createWorkshopView(cap){
 }
 function chassisFor(car,renderer){const found=[];renderer.scene.traverse(n=>{if(n.matrix===car.getChassisMatrix())found.push(n);});if(found.length!==1)throw Error('Exact native chassis unavailable');return found[0];}
 // Restore our clones before native paint changes so native palette updates keep their original materials.
+const safe=fn=>{try{return fn();}catch{return null;}};
 function appearanceController(cap,getSelection,getDensity,onAppearance){
  let active=null,appearanceKey='',dead=false,pending=false,error=null,frame=0,notifyEpoch=0;const car=cap.car,own=Object.getOwnPropertyDescriptor(car,'setCarStyle'),original=car.setCarStyle;
  const clear=()=>{notifyEpoch++;if(frame)cap.renderer.canvas?.ownerDocument?.defaultView?.cancelAnimationFrame(frame);frame=0;active?.clear();active=null;appearanceKey='';};
- const refresh=()=>{if(dead)return false;const selection=getSelection(),quality=getDensity(),key=JSON.stringify([selection,quality]);if(active&&key===appearanceKey)return true;try{active??=createCarAppearanceLayers(cap);active.update(selection,quality);appearanceKey=key;error=null;const view=cap.renderer.canvas?.ownerDocument?.defaultView;if(typeof onAppearance==='function'&&view){const epoch=notifyEpoch;frame=view.requestAnimationFrame(()=>{frame=view.requestAnimationFrame(()=>{frame=0;if(!dead&&epoch===notifyEpoch)try{onAppearance({car:cap.car,selection:{...getSelection()}});}catch{}});});}return true;}catch(e){clear();error=e.message;return false;}};
+ const refresh=()=>{
+   if(dead)return false;
+   if(cap.isReplayCurrent&&!safe(cap.isReplayCurrent)){clear();return false;}
+   const selection=getSelection(),quality=getDensity(),key=JSON.stringify([selection,quality]);if(active&&key===appearanceKey)return true;try{active??=createCarAppearanceLayers(cap);active.update(selection,quality);appearanceKey=key;error=null;const view=cap.renderer.canvas?.ownerDocument?.defaultView;if(typeof onAppearance==='function'&&view){const epoch=notifyEpoch;frame=view.requestAnimationFrame(()=>{frame=view.requestAnimationFrame(()=>{frame=0;if(!dead&&epoch===notifyEpoch)try{onAppearance({car:cap.car,selection:{...getSelection()}});}catch{}});});}return true;}catch(e){clear();error=e.message;return false;}};
  const schedule=()=>{if(pending||dead)return;pending=true;queueMicrotask(()=>{pending=false;if(!dead)refresh();});};
  function wrapped(...args){clear();try{return original.apply(this,args);}finally{schedule();}}
  car.setCarStyle=wrapped;
@@ -122,7 +126,7 @@ export function workshopOptionArt(category,id,number){const shape=id==='none'?'<
 export function installCarCosmetics({window,getAccountId,getDensity=()=> 'low',canEquip,onAppearance,onSaved}={}){
  if(!window?.document||typeof getAccountId!=='function')throw TypeError('Native car host required');if(window.__polytrackCarCosmetics)return window.__polytrackCarCosmetics;
  const document=window.document,garages=new Map(),cars=new Map();let disposed=false,requestedUntil=0,policy=canEquip,storage;try{storage=window.localStorage;}catch{}
- const safe=fn=>{try{return fn();}catch{return null;}},density=()=>['medium','high'].includes(safe(getDensity))?safe(getDensity):'low';
+ const density=()=>['medium','high'].includes(safe(getDensity))?safe(getDensity):'low';
  const link=document.createElement('link');link.rel='stylesheet';link.href=new URL('./car-cosmetics.css'+new URL(import.meta.url).search,import.meta.url).href;document.head.append(link);
  function close(owner){const s=garages.get(owner);if(!s)return;garages.delete(owner);s.dead=true;s.epoch++;s.observer.disconnect();s.layoutCleanup?.();s.controller.dispose();s.camera.reset();s.nativeTab?.classList.add('selected');s.cap.root.classList.remove('car-workshop-active');s.launcher.remove();s.panel.remove();}
  function persistSelection(s){const value=mergeCarVisualPreferences(readCarCosmetic(storage,s.accountId),s.selection,s.touchedKeys);const saved=saveCarVisuals(storage,s.accountId,value);if(saved){
@@ -197,11 +201,13 @@ export function installCarCosmetics({window,getAccountId,getDensity=()=> 'low',c
   if((remote&&[...cars.values()].filter(row=>row.remote).length>=10)||(!remote&&(!validId(id)||[...cars.values()].filter(row=>!row.remote).length>=4)))return;
   // Only the ranked replay bridge supplies a published selection. Never read local
   // saved choices or replace recorded native paint for an opponent.
-  const published=remote?cap.publishedReplayStyle:null;
-  const selection=remote?workshopThumbnailSelection(published?.wire,published?.context):null;
-  if(remote&&!selection)return;
-  if(cap.replayOwner&&!remote&&!cap.recordedAppearance){const current=safe(cap.getReplayStyle);if(current)cap.car.setCarStyle(current);}
-  const saved=remote?null:readCarCosmetic(storage,id),state={selection:remote?selection:cap.recordedAppearance??authorizedStyle(saved,id),recorded:!remote&&Boolean(cap.recordedAppearance),controlled:cap.controlled===true};
+  const published=cap.replayOwner&&!cap.recordedAppearance?cap.publishedReplayStyle:null;
+  const selection=published?workshopThumbnailSelection(published?.wire,published?.context):null;
+  if((remote||published)&&!selection)return;
+  if(cap.replayOwner&&!remote&&!selection&&!cap.recordedAppearance){const current=safe(cap.getReplayStyle);if(current)cap.car.setCarStyle(current);}
+  const saved=remote?null:readCarCosmetic(storage,id);
+  const state={selection:selection??cap.recordedAppearance??authorizedStyle(saved,id),
+    recorded:!remote&&Boolean(cap.recordedAppearance||selection),controlled:cap.controlled===true};
   const controller=appearanceController(cap,()=>state.selection,density,onAppearance);
   if(!controller.refresh()){controller.dispose();return;}
   cars.set(cap.car,Object.assign(state,{id,saved,controller,remote}));

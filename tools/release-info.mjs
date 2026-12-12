@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 551,
+  "number": 552,
   "version": "0.6.3",
-  "revision": 457,
+  "revision": 458,
   "notes": [
-    "New personal bests now show where they would place on a complete published leaderboard, or why placement is pending."
+    "Race your own ghost with its saved Workshop parts, including after Retry. When no local recording is available, verified Race ghosts can use the published look."
   ],
-  "preparedAt": "2026-12-12T08:31:22.000Z",
-  "committedAt": "2026-12-12T08:31:22.000Z"
+  "preparedAt": "2026-12-12T09:21:54.000Z",
+  "committedAt": "2026-12-12T09:21:54.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
