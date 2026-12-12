@@ -161,29 +161,52 @@ function validatePage(page,manifest,pageNumber,bit){
     (row.runVerified===true)===bit(offset+i)&&integer(row.timeMs,1,Number.MAX_SAFE_INTEGER));
 }
 
-function createCertifiedTrackWindowReader({readManifest,readPage,readProfile,packageCurrent,getPackage}){
+function createCertifiedTrackWindowReader({readManifest,readPage,readProfile,readFirst,packageCurrent,getPackage}){
   // All read callbacks return digest-checked assets from the supplied package.
   // The profile callback alone must distinguish authenticated absence from unavailability.
+  const preparing=new WeakMap();
+  function prepare(trackId, pinned){
+    let pending=preparing.get(pinned);
+    if(!pending){pending=new Map();preparing.set(pinned,pending);}
+    if(!pending.has(trackId)){
+      pending.set(trackId,Promise.resolve(readManifest(trackId,pinned)).then(manifest=>
+        ({manifest,data:validateManifest(manifest,trackId)})).finally(()=>pending.delete(trackId)));
+    }
+    return pending.get(trackId);
+  }
   return async function readWindow({trackId,accountId,onlyVerified=false,offset=0,limit=20,signal}){
     if(!hex.test(trackId||'')||!hex.test(accountId||'')||typeof onlyVerified!=='boolean'||
       !integer(offset,0,10000)||!integer(limit,1,100))return null;
     try{
-      const pinned=await getPackage();
+      const pinned=await getPackage(trackId);
       const active=()=>!signal?.aborted&&pinned&&packageCurrent(pinned)===true;
       if(!active())return null;
-      const manifest=await readManifest(trackId,pinned);
-      const data=validateManifest(manifest,trackId);
+      const {manifest,data}=await prepare(trackId,pinned);
       if(!active()||!data)return null;
       const {bit,verified}=data,total=onlyVerified?verified.length:manifest.totalEntries;
       const end=Math.min(total,offset+limit);
       const positions=onlyVerified?verified.slice(offset,end):Array.from({length:Math.max(0,end-offset)},(_,i)=>offset+i);
-      const requested=[...new Set(positions.map(i=>Math.floor(i/100)+1))];
+      let useFirst=readFirst&&manifest.nativeWindow.firstSha256&&positions.length&&positions.every(i=>i<20);
+      const requested=useFirst?[]:[...new Set(positions.map(i=>Math.floor(i/100)+1))];
       if(requested.length>3)return null;
-      const [lookup,...pages]=await Promise.all([readProfile(accountId,pinned,manifest.nativeWindow.profileMembershipSha256),...requested.map(page=>readPage(trackId,page,pinned))]);
+      const [lookup,first,...pages]=await Promise.all([readProfile(accountId,pinned,manifest.nativeWindow.profileMembershipSha256),
+        useFirst?readFirst(trackId,pinned,manifest.nativeWindow.firstSha256):null,...requested.map(page=>readPage(trackId,page,pinned))]);
+      // A missed slice does not invalidate the already authenticated page index.
+      if(useFirst&&!first&&pinned.first20&&active()){
+        requested.push(1);
+        pages.push(await readPage(trackId,1,pinned));
+        useFirst=false;
+      }
+      if(useFirst&&(!first||first.kind!=='certified-track-first20'||!same(first,manifest,metadata)||
+        first.count!==Math.min(20,manifest.totalEntries)||!Array.isArray(first.entries)||first.entries.length!==first.count||
+        !first.entries.every((row,i)=>row.globalRank===i+1&&row.rank===row.globalRank&&row.position===row.globalRank&&
+          row.fieldSize===manifest.totalEntries&&hex.test(ownerOf(row)||'')&&integer(row.timeMs,1,Number.MAX_SAFE_INTEGER)&&
+          (row.runVerified===true)===bit(i))))return null;
       if(!active()||!lookup||!['absent','present'].includes(lookup.state)||
         !pages.every((page,i)=>validatePage(page,manifest,requested[i],bit)))return null;
       const pageByNumber=new Map(requested.map((page,i)=>[page,pages[i]]));
-      const rows=positions.map(i=>pageByNumber.get(Math.floor(i/100)+1).entries[i%100]);
+      const selected=positions.map(i=>useFirst?first.entries[i]:pageByNumber.get(Math.floor(i/100)+1).entries[i%100]);
+      const rows=pinned.first20?structuredClone(selected):selected;
       let own=null,rivalAnchor=null;
       if(lookup.state==='present'){
         if(lookup.profile?.accountId!==accountId||!Array.isArray(lookup.profile.results))return null;
@@ -204,14 +227,17 @@ function createCertifiedTrackWindowReader({readManifest,readPage,readProfile,pac
         }
       }
       const findRival=rivalAnchor?async()=>{
-        try{return await findCertifiedNearbyRival({accountId,...rivalAnchor,active,
+        try{const rival=await findCertifiedNearbyRival({accountId,...rivalAnchor,active,
           verifiedRanks:verified.map(i=>i+1),
           readPage:async i=>{
             const page=pageByNumber.get(i)||await readPage(trackId,i,pinned);
             return validatePage(page,manifest,i,bit)?page:null;
-          }});}catch{return {state:'unknown'};}
+          }});
+          return pinned.first20?structuredClone(rival):rival;
+        }catch{return {state:'unknown'};}
       }:null;
-      return active()?{total,rows,own,findRival,package:pinned,updatedAt:manifest.updatedAt,schemaVersion:manifest.schemaVersion,algorithmVersion:manifest.algorithmVersion,uniqueUploadIds:manifest.nativeWindow.uniqueUploadIds===true}:null;
+      const binding=pinned.first20?Object.freeze({epoch:pinned.epoch,baseUrl:pinned.baseUrl}):pinned;
+      return active()?{total,rows,own,findRival,package:binding,updatedAt:manifest.updatedAt,schemaVersion:manifest.schemaVersion,algorithmVersion:manifest.algorithmVersion,uniqueUploadIds:manifest.nativeWindow.uniqueUploadIds===true}:null;
     }catch{return null;}
   };
 }
@@ -222,3 +248,127 @@ return createCertifiedTrackWindowReader;
 })();
 
 export {createCertifiedOwnProfileReader,createCertifiedTrackWindowReader};
+
+// The directory and each slice are separately pinned. Only listed official tracks
+// use this file; older generations keep their own window or ordinary board path.
+const firstPages101 = Object.freeze({
+  '5803f9e963625804e3de3246d043dc7dde847aa32e991f7f7326b0453f1fa038':[51571,22598,'fec31b8bed2ef29388fa209b6b3c58d3f9a8709a47545cc79588f67f2c72a72c'],
+  '7eac4fee1111152cfba4d3737410264ca0f22c7f5a2211e79f0099589b8b48c0':[74170,20732,'7966e23d0cd7328160738b5289e417f9c559389cd08474abdee66b9213ae6a75'],
+  '148826aa16ffaa23dbc453b32cff05e025ddbce1773fc7733cc13d218926515a':[94903,20218,'2d698b446c4e345e1e392edf33986f4919695a4541b5e93a5a809d9c14495baf'],
+  '93c7363dfea7fb09ca1d23b72cad5df43a30841d41c8ff25fb544c85bb03c7ae':[115122,20032,'c781dc03b6f1cb7c9b00c265a9f8b8d897ec89416acd7f2ea01d20e40cb4bbc8'],
+  '7603aaeffa1989a649dfaa8e1804bed4481b49df233e377687d0669899566e52':[135155,21092,'9c2eb80430d6b1503417cd06fbfafa7a002b31a3c92f586d01c3a858269d21dc'],
+  'c117823cf6788e3247b9ee63a0c091c07352bbe352c650a7790dc6718148c2fa':[156248,21695,'364b484b720608a9cd5f4bdbd85ff7c6b8d5dcd3ac2d26bf3683cd1e6ba5526f'],
+  'e4bcaca3a583bb0eb62a700a69d14e89c852f0c5bf740fca76e0519ebdfc9ab1':[177944,21722,'54dfc340523ab0bf50b0743a0e60a76fb7a25acf43c2c7dd730e5c16405b99a1'],
+  '7239b17057127936907a805b0caa5d8c6f6c97eca9bdabf1a5312dce479629b7':[199667,20889,'717a6769989b8df5e6741ef672ad0c8e63ce78a1fd6d29f0ac9b6a1b5bffc6c4'],
+  '99864b635d1891d22e17eb9267527a07a92c49c0f02893729fa2ded90e3ca0f9':[220557,21461,'21bf4c0d296a917c44bce35d2133a018d5756f11475e70f61a2021156f933112'],
+  'a5341fe706097cff2a3812a3fc0d87399254557328351ae8e5c882700fc1a196':[242019,20030,'8780ce4d272b5309fc532fdf120e566bda8cf8543289074f99d273a9b8b144d5'],
+  '7d134c939df80c676a258266201beedd3b93572d5603f3ff4339ff8679803715':[262050,21036,'d1dccbbde1f07cf66d6f7a8633ef7b4e6909024f757ad3dca9a8621b27391acf'],
+  '2fe4bd46b0075cc25fc770ce50adbb68447cf493c999635bb272d231811dd264':[283087,20539,'9137e7b01b6b8919a1005042f5689d136e718afbffcbca91a8ea98d0ec6120e4'],
+  'c20b4ee3cd517ca6cae7e43f047548757287fbd08ba81b97892a3ef520159a34':[303627,19077,'8e2e9fcbc2a83406e8d440c0e9ba001077936a49659b35a10bff0cc22effb91b'],
+  '88647ea04145fbbbb19b55f1590e038fb0378acb2571110f02cb545cc46b0d57':[322705,20526,'345bf3644a14b3a44154242278fa3d60fb9a94b5d07c0c74bad47c7c01c64e8d'],
+  '2806030c503abb41a1a26fa9a570888be14296172bb273798ef0ad87a108a2ec':[343232,20785,'e194aea45043a99220fd5aec54e0bdc215a602c80200f315dc97344f46180ae3'],
+  '4697ea67b18c3f49b30a3d8884602115536650bc5435c88e3732e64d21a72d33':[364018,19822,'f9191f17c760b630aef13e61ce0e00fabb0f65baea8002b44f96251ac4bb983d'],
+  'e5d084e06db4ab71196fea44efeceb23c8561266a78669c324a38f92581fe2db':[383841,20450,'075e3d833969c440131b93cd9370c66db5268e247a92ba6ae49c29686775a275']
+});
+const directory101 = [1,51569,'93f1f04839ca66205aea66f182fd912fe07a1cbf891e792c91ff607cff67dc7a'];
+const pack101Bytes = 404292;
+const pack101Digest = '7684569817bcafee30303e26982fd4ad5e60980917632d23553c37b1c211d791';
+
+async function digest101(bytes){
+  const digest=await crypto.subtle.digest('SHA-256',bytes);
+  return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+}
+
+function createFirstPages101(fetchImpl,now){
+  const url=new URL('./official-7684569817bcafee30303e26982fd4ad5e60980917632d23553c37b1c211d791.json',import.meta.url);
+  const pending=new Map();
+  let complete,directory,probe,retryAt=0;
+
+  async function requestSlice(start,size,headersReceived){
+    const end=start+size-1;
+    const res=await fetchImpl(url,{credentials:'omit',redirect:'error',signal:AbortSignal.timeout(2500),
+      headers:{Range:'bytes='+start+'-'+end}});
+    const full=res.status===200,limit=full?pack101Bytes:size;
+    if(!full)headersReceived();
+    const range=res.headers?.get('Content-Range'),length=res.headers?.get('Content-Length');
+    const validHeaders=full
+      ?range===null&&(length===null||(/^\d+$/.test(length)&&Number(length)<=limit))
+      :res.status===206&&range==='bytes '+start+'-'+end+'/'+pack101Bytes&&length===String(size)&&
+        [null,'identity'].includes(res.headers.get('Content-Encoding'));
+    if(!validHeaders||res.redirected||res.url&&res.url!==url.href||!res.body?.getReader){
+      void res.body?.cancel().catch(()=>{});
+      return null;
+    }
+    // A CDN can ignore Range or compress the entire response. Limit the decoded
+    // stream independently of Content-Length and never parse an unchecked body.
+    const reader=res.body.getReader(),body=new Uint8Array(limit);
+    let n=0;
+    try{
+      for(;;){
+        const {value,done}=await reader.read();
+        if(done)break;
+        if(value.length>limit-n){void reader.cancel().catch(()=>{});return null;}
+        body.set(value,n);
+        n+=value.length;
+      }
+    }finally{reader.releaseLock();}
+    if(n!==limit)return null;
+    if(!full)return body;
+    if(await digest101(body)!==pack101Digest)return null;
+    complete=body;
+    return body.subarray(start,end+1);
+  }
+
+  async function download(start,size){
+    // Distinct tracks can share one full response. Once a 206 arrives, the
+    // next range can start without waiting for the first body to finish.
+    while(probe)await probe;
+    if(complete)return complete.subarray(start,start+size);
+    let release;
+    probe=new Promise(done=>{release=done;});
+    function unlock(){
+      if(!release)return;
+      const done=release;
+      release=probe=null;
+      done();
+    }
+    try{return await requestSlice(start,size,unlock);}
+    finally{unlock();}
+  }
+
+  async function read([start,size,expected]){
+    const key='ranked:official101:'+expected;
+    const valid=async bytes=>bytes?.byteLength===size&&await digest101(bytes)===expected;
+    try{
+      const text=sessionStorage.getItem(key);
+      if(text&&text.length<=size&&await valid(new TextEncoder().encode(text)))return JSON.parse(text);
+      if(text!==null)sessionStorage.removeItem(key);
+    }catch{}
+    const bytes=await download(start,size);
+    if(!await valid(bytes))return null;
+    const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes),value=JSON.parse(text);
+    try{sessionStorage.setItem(key,text);}catch{}
+    return value;
+  }
+
+  return {
+    supports:track=>Object.hasOwn(firstPages101,track),
+    directory(){
+      if(now()<retryAt)return null;
+      return directory??=read(directory101).catch(()=>null).then(value=>{
+        if(!value){directory=null;retryAt=now()+5000;}
+        return value;
+      });
+    },
+    async first(track,expected){
+      const spec=firstPages101[track];
+      if(!spec||spec[2]!==expected)return null;
+      if(!pending.has(track))pending.set(track,read(spec).finally(()=>pending.delete(track)));
+      const page=await pending.get(track).catch(()=>null);
+      return page?structuredClone(page):null;
+    }
+  };
+}
+
+
+export {createFirstPages101};
