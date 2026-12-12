@@ -1,14 +1,23 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 551,
+    "number": 552,
     "version": "0.6.3",
-    "revision": 457,
+    "revision": 458,
     "notes": [
-      "New personal bests now show where they would place on a complete published leaderboard, or why placement is pending."
+      "Race your own ghost with its saved Workshop parts, including after Retry. When no local recording is available, verified Race ghosts can use the published look."
     ]
   },
   "entries": [
+    {
+      "number": 551,
+      "title": "Show published leaderboard comparisons on personal bests",
+      "commit": "cf9153d9874f9a6a1da33bb4d74f941ea429ddf6",
+      "committedAt": "2026-12-12T08:31:22.000Z",
+      "notes": [
+        "New personal bests now show where they would place on a complete published leaderboard, or why placement is pending."
+      ]
+    },
     {
       "number": 550,
       "title": "Keep rival accessories after restarting a race",
@@ -179,15 +188,6 @@
       "commit": "c925fb7f693fc1267217471f69f6c265b58a502a",
       "committedAt": "2026-12-02T16:21:46.000Z",
       "notes": []
-    },
-    {
-      "number": 529,
-      "title": "Faster Track Menus and Race Starts",
-      "commit": "62ee91fe7242aa5a811d422c7f00a0dfee980735",
-      "committedAt": "2026-12-02T14:37:20.000Z",
-      "notes": [
-        "The game no longer redraws a hidden menu link over and over, so track menus and races can open sooner."
-      ]
     }
   ],
   "coverage": {

@@ -8,6 +8,12 @@ const source=fs.readFileSync(new URL('../polytrack_062_patch.js',import.meta.url
 function section(start,end){return source.slice(source.indexOf(start),source.indexOf(end,source.indexOf(start)));}
 // Extracted production routes must include their shared transport dependency.
 function runClientSource(code,context,...options){
+  if(code.includes('async function readNativeRecordings(')){
+    // No reserved self IDs, local PB overlay or certified window in the ordinary replay fixtures.
+    context.exactSelfIds??=new Map();
+    context.readLocalRaceRows??=()=>[];
+    context.readCertifiedReplayEntry??=()=>null;
+  }
   if(code.includes('async function getTrackEntries(')){
     // These routing fixtures isolate transport/selection from identity hydration.
     // Dedicated identity tests below exercise the real directory overlay.
@@ -431,7 +437,7 @@ test('expired cached boards check live in background and manual refresh joins th
 });
 
 test('an old immutable snapshot board does not start a live background refresh',async()=>{
- let loads=0;const cached={source:'public-backup',entries:[{accountId:'saved'}],fetchedAt:0};
+ let loads=0;const cached={source:'public-backup',complete:true,totalEntries:1,entries:[{accountId:'saved'}],fetchedAt:0};
  const context=vm.createContext({Date:{now:()=>1000000},TRACK_REFRESH_MS:1,unrankedExtraTrackIds:new Set(),readTrackSnapshotCache:()=>cached,
   trackSnapshotMetadataIsNewer:()=>false,trackEntryRequests:new Map(),trackCacheBackgroundRefreshAt:new Map(),loadTrackEntries:()=>{loads++;throw Error('unexpected live read');}});
  runClientSource(section('  async function getTrackEntries(', '  const nativeTrackSnapshotRefreshes='),context);
@@ -487,6 +493,8 @@ test('known package capture age rejects a stale cached board before first paint'
  assert.equal((await context.getTrackEntries('track',10))[0].accountId,'new');assert.equal(loads,1);
 });
 test('finish submission never fetches a leaderboard before saving the run',()=>{
- const start=source.indexOf("const amount = Math.min(100, Number(urlObj.searchParams.get('amount')"),end=source.indexOf('const mirrorMeta = await mirrorRaceResult',start);
- assert.ok(start>0&&end>start);assert.doesNotMatch(source.slice(start,end),/await getTrackEntries/);assert.match(source.slice(start,end),/readTrackSnapshotCache/);
+ const start=source.indexOf("const amount = Math.min(100, Number(urlObj.searchParams.get('amount')"),end=source.indexOf('const mirrorMeta=await mirrorRaceResult',start);
+ assert.ok(start>0&&end>start);assert.doesNotMatch(source.slice(start,end),/await getTrackEntries/);const position=source.indexOf('await confirmedNativeFinishPosition(',end);
+ assert.ok(position>end);
+ assert.match(section('  async function confirmedNativeFinishPosition(', '    const own=board.entries.filter'),/readTrackSnapshotCache/);
 });

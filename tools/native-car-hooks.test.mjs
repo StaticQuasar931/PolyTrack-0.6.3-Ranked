@@ -163,3 +163,40 @@ test('race appearance follows exact replay owners, is not inherited by Watch, an
     assert.equal(f.callbacks.length,count);
   }finally{adapter.dispose();}
 });
+
+test('delayed self ghost uses exact saved style, never borrows it on another recording or visit',()=>{
+  const storage=new Map(),f=fixture(storage),owner='a'.repeat(64),other='b'.repeat(64),trackId='d'.repeat(64);
+  let current=true,viewer=owner;
+  const hooks=installNativeCarHooks({window:f.window,require:f.load,runtime:f.runtime,getAccountId:()=>viewer});
+  try{
+    const renderer=new f.Renderer(f.screen);renderer.addMaterial({});
+    const profile=new f.Profile();profile.getCurrentUserProfile();
+    const key='polytrack_v5_prod_record_0_default_'+trackId;
+    const row={recording:'exact',frames:300,tokenHash:profile.tokenHash};
+    const sidecar='polytrack-workshop-pb-appearance-v1:'+key;
+    const saved={key,tokenHash:row.tokenHash,accountId:owner,frames:300,
+      digest:createHash('sha256').update('exact').digest('hex'),selection:{sticker:'roundel'}};
+    storage.set(key,JSON.stringify(row));storage.set(sidecar,JSON.stringify(saved));
+    function race(who=owner,frames=300,asRace=true){
+      const rec=hooks.withReplayOwners([{recording:'exact',owner:who,frames}],
+        ()=>f.Recording.deserialize('exact'),null,{trackId,race:asRace,isCurrent:()=>current});
+      const car=new f.Car({});car.recording=rec;renderer.scene.add({matrix:car.matrix});
+      const before=f.callbacks.length;
+      car.setCarStyle();
+      return f.callbacks.length===before?null:f.callbacks.at(-1);
+    }
+    assert.equal(race().recordedAppearance.sticker,'roundel');
+    assert.equal(race(other).recordedAppearance,undefined);
+    assert.equal(race(owner,301).recordedAppearance,undefined);
+    assert.equal(race(owner,300,false).recordedAppearance.sticker,'roundel');
+    const previous=race(other);
+    current=false;viewer=other;previous.car.setCarStyle();
+    assert.equal(f.callbacks.at(-1).disposed,previous.car);
+    viewer=owner;assert.equal(race(),null);
+    current=true;
+    for(const bad of ['{',JSON.stringify({...saved,digest:'wrong'}),JSON.stringify({...saved,accountId:other})]){
+      storage.set(sidecar,bad);
+      assert.equal(race(),null);assert.equal(race(owner,300,false),null);
+    }
+  }finally{hooks.dispose();}
+});

@@ -125,7 +125,7 @@ test('cold and warm profile GETs stay on published snapshots with zero direct SD
   for(const text of [baseline,source].filter(Boolean)){
     let snapshots=0,schedules=0;
     const context={localPbDrivingActive:()=>false,readLocalRaceRows:()=>[],URL,log(){},parsePayload:()=>({}),guestAccountId:account,accountIdFromPayload:async()=>account,
-      invalidateNativePartialReplayAccount(){},localStorage:{setItem(){}},scheduleLocalPbCloudReconcile:()=>{schedules++;},
+      invalidateNativePartialReplayAccount(){},noteProfileShopAccountTransition(){},localStorage:{setItem(){}},scheduleLocalPbCloudReconcile:()=>{schedules++;},
       PUBLIC_STANDINGS_SNAPSHOT_ONLY:true,readPublicSnapshotBackup:async()=>{snapshots++;return {accountId:account};},
       rememberSnapshotAccountAge(){},makeUserPayload:value=>value,db:()=>{throw Error('Unexpected SDK access');}};
     vm.createContext(context);vm.runInContext(extract(text,'snapshotOnlyForNewAccount')+'\n'+extract(text,'mockPayload'),context);

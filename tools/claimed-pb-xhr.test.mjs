@@ -31,6 +31,8 @@ function environment({visuals=null}={}){
   const sandbox={window:sdk,XMLHttpRequest:Xhr,Blob:MockBlob,URL:url,parseTarget:str=>new URL(str),compatibilityCloudTarget:()=>false,
     shouldMock:()=>true,log:()=>{},trackWindowOwner:()=>null,claimNativePbXHR:()=>claimed.shift()??null,
     mockPayload:()=>assert.fail('this test uses the real claimed delivery path'),ensureNativeCarVisuals:()=>{},
+    nativeGhostRaceClick:true,ghostLaunch:{},nativeRecordingEpoch:1,currentTrackLoadState:{trackId:'track'},rankedTrackNavigationEpoch:1,
+    trackLoadGeneration:1,activeRankedAccountId:()=> 'user',ghostAccountVisit:1,ghostAuthVisit:1,
     nativeCarVisualsRequest:visuals,nativeCarVisuals:null,nativeReplayOwner:Symbol()};
   runInNewContext(app.slice(from,to)+'\nhookLegacyNetworking();',sandbox);
   const step=()=>new Promise(resolve=>setImmediate(resolve));

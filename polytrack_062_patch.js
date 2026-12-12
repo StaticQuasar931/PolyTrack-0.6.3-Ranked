@@ -73,10 +73,10 @@
     moderators: '0.6.2_moderators'
   });
 
-  const eventsModuleUrl=new URL('./events/client.mjs?v=457',document.currentScript?.src||location.href).href;
+  const eventsModuleUrl=new URL('./events/client.mjs?v=458',document.currentScript?.src||location.href).href;
   let nativePartialReplaySelection=null,nativePartialReplayRevision=0;
   const exactSelfBoards=new WeakMap(),exactSelfIds=new Map();
-  let nativeGhostRaceClick=null;
+  let nativeGhostRaceClick=null,ghostLaunch=null;
   let ghostAccountVisit=0,ghostAuthVisit=0,ghostAccountSeen=null,ghostUidSeen=null;
   function observeGhostAccount(account){
     if(account!==ghostAccountSeen){ghostAccountSeen=account;ghostAccountVisit++;}
@@ -85,18 +85,18 @@
     if(uid!==ghostUidSeen){ghostUidSeen=uid;ghostAuthVisit++;}
   }
   document.addEventListener('click',event=>{
-    const button=event.target?.closest?.('.track-info-ui .side-panel button.play');
+    const button=event.target?.closest?.('.track-info-ui .side-panel button.play,.track-info-ui .side-panel button.watch');
     if(!button||button.disabled)return;
-    const token={};
-    nativeGhostRaceClick=token;
+    const token=ghostLaunch={};
+    nativeGhostRaceClick=button.classList.contains('play')?token:null;
     setTimeout(()=>{if(nativeGhostRaceClick===token)nativeGhostRaceClick=null;},0);
   },true);
   document.addEventListener('click',selectExactSelf,true);
   document.addEventListener('click',nativePartialReplayStartupClick,true);
-  const nativePartialReplayReady=import(new URL('../tools/partial-replay-selection.mjs?v=457',eventsModuleUrl).href)
+  const nativePartialReplayReady=import(new URL('../tools/partial-replay-selection.mjs?v=458',eventsModuleUrl).href)
     .then(installNativePartialReplayFallback).catch(error=>{console.warn('Native partial replay controls unavailable',error);return null;});
   let helpControlsModule=null,releaseInfoModule=null,installedRevisionNotice=null,siteUpdateHandle=null,siteUpdateMenuState=null;
-  const helpControlsPromise=Promise.all([import(new URL('../tools/help-controls.mjs?v=457',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=457',eventsModuleUrl).href),import(new URL('../tools/site-update-menu-state.mjs?v=418',eventsModuleUrl).href)]).then(([module,release,menuState])=>{
+  const helpControlsPromise=Promise.all([import(new URL('../tools/help-controls.mjs?v=458',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=458',eventsModuleUrl).href),import(new URL('../tools/site-update-menu-state.mjs?v=418',eventsModuleUrl).href)]).then(([module,release,menuState])=>{
       siteUpdateMenuState=menuState;releaseInfoModule=release;return helpControlsModule=module;}).catch(()=>null);
   const rankedFiltersModuleUrl=new URL('../tools/ranked-filters.mjs',eventsModuleUrl).href;
   const extraTracksBaseUrl=new URL('../extra-tracks/',eventsModuleUrl);
@@ -896,7 +896,7 @@
   function ensureNativeCarVisuals(){
     if(nativeCarVisualsRequest||!document.getElementById('screen'))return;
     const require=__pt062WebpackRequire();if(!require)return;
-    nativeCarVisualsRequest=Promise.all([import('./tools/car-cosmetics.mjs?v=457'),import('./tools/native-car-hooks.mjs?v=457'),import('./tools/car-cosmetics-catalog.mjs?v=457'),import('./tools/car-earned-policy.mjs?v='+extraCatalogRevision),import('./tools/profile-shop-owned-cache.mjs?v='+extraCatalogRevision)]).then(([visuals,hooks,catalog,earned,cache])=>{
+    nativeCarVisualsRequest=Promise.all([import('./tools/car-cosmetics.mjs?v=458'),import('./tools/native-car-hooks.mjs?v=458'),import('./tools/car-cosmetics-catalog.mjs?v=458'),import('./tools/car-earned-policy.mjs?v='+extraCatalogRevision),import('./tools/profile-shop-owned-cache.mjs?v='+extraCatalogRevision)]).then(([visuals,hooks,catalog,earned,cache])=>{
       let storage;try{storage=window.localStorage;}catch{}
       const workshopOwned=cache.createProfileShopOwnedCache(storage);
       const runtime=visuals.installCarCosmetics({window,getAccountId:activeRankedAccountId,canEquip:earned.createCarEquipPolicy({getAccountId:activeRankedAccountId,isFree:catalog.isFreeWorkshopChoice,ownsForUi:(id,key)=>workshopOwned.owns(id,workshopAuth?.currentUser?.uid,key),getPublishedProfile:id=>readOverallSnapshotCache()?.entries?.find(row=>cleanUserId(row.userId||row.accountId||'')===id),getPublishedRank:id=>{const snap=readOverallSnapshotCache();if(snap?.ranksExact!==true)return null;return snap.entries.find(row=>cleanUserId(row.userId||row.accountId||'')===id)?.rank??null;}}),getDensity:()=>document.documentElement.classList.contains('sq-plain-racer-themes')?'low':'medium',onSaved:publishWorkshopSelection,onAppearance:()=>document.getElementById('overallProfileContent')?.__profileShopRefreshPreview?.()});
@@ -2468,7 +2468,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
       if(!localInsights){
         const module=await importPracticeStartupModule('./tools/local-insights.mjs?v=418');
         localInsights=module.createLocalInsights({storage,revision:418});
-        if(window.__polytrackAnalyticsAllowed===true)void import('./tools/usage-analytics.mjs?v=457').then(module=>{workerUsageCounters=module.createWorkerUsageCounters({window});module.installUsageAnalytics({document,window,revision:457,readUsage:()=>localInsights?.usageSnapshot(),readWorkerUsage:()=>workerUsageCounters?.snapshot()});}).catch(()=>{});
+        if(window.__polytrackAnalyticsAllowed===true)void import('./tools/usage-analytics.mjs?v=458').then(module=>{workerUsageCounters=module.createWorkerUsageCounters({window});module.installUsageAnalytics({document,window,revision:458,readUsage:()=>localInsights?.usageSnapshot(),readWorkerUsage:()=>workerUsageCounters?.snapshot()});}).catch(()=>{});
         void import('./tools/control-usage.mjs?v=418').then(module=>module.installControlUsage({document,record:(menu,control)=>localInsights?.control(menu,control)})).catch(()=>{});
       }
       const profileModule=await importPracticeStartupModule('./tools/practice-profile.mjs?v=418');renderPracticeProfile=profileModule.renderPracticeProfile;installPracticeProfileControls=profileModule.installPracticeProfileControls;capturePracticeProfileView=profileModule.capturePracticeProfileView;restorePracticeProfileView=profileModule.restorePracticeProfileView;
@@ -4546,7 +4546,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     // Events have separate cards; never decorate the ordinary version of a track.
     document.querySelectorAll('.sq-weekly-title').forEach(title=>title.classList.remove('sq-weekly-title'));
   }
-  const recordPlacementModuleUrl=new URL('../tools/record-placement.mjs?v=457',eventsModuleUrl).href;
+  const recordPlacementModuleUrl=new URL('../tools/record-placement.mjs?v=458',eventsModuleUrl).href;
   let recordPlacementUi=null,recordPlacementUiPromise=null,recordPlacementWarningShown=false;
   let recordPlacementOverallKey='',recordPlacementOverallPlacements=null,recordPlacementOverallSnapshot=null;
   let placementSnapshotGeneration=-1;
@@ -10758,7 +10758,7 @@ function prepareOverallFirstPreview(value,normalize,{model,schema,averageFinish,
     if(Date.now()<localOverallInitRetryAt)return null;
     if(!localOverallControllerPromise)localOverallControllerPromise=(async()=>{
       const readerPromise=publicSnapshotReaderPromise||readPublicSnapshotBackup('snapshot-meta').then(()=>publicSnapshotReaderPromise);
-      const [module,reader]=await Promise.all([import('./tools/overall-local-controller.mjs?v=457'),readerPromise]);
+      const [module,reader]=await Promise.all([import('./tools/overall-local-controller.mjs?v=458'),readerPromise]);
       if(!reader?.packageInfo)throw Error('Static package information is unavailable');
       localOverallReader=reader;localOverallObservedAccount=activeRankedAccountId();
       localOverallController=module.createLocalOverallController({storage:localStorage,read:(...args)=>reader(...args),
@@ -10837,7 +10837,7 @@ function prepareOverallFirstPreview(value,normalize,{model,schema,averageFinish,
     return false;
   }
   async function readPublicSnapshotBackup(kind,id='',accountId='',{refresh=false}={}){
-    if(!publicSnapshotReaderPromise)publicSnapshotReaderPromise=import('./tools/public-snapshot-client.mjs?v=457').then(async module=>{
+    if(!publicSnapshotReaderPromise)publicSnapshotReaderPromise=import('./tools/public-snapshot-client.mjs?v=458').then(async module=>{
       const recoveryModule=await import('./tools/snapshot-metadata-recovery.mjs?v=418');
       const reader=module.createPublicSnapshotReader({baseUrl:new URL(document.querySelector('meta[name="polytrack-snapshot"]')?.content||'./public-snapshots/',document.baseURI),packed:Boolean(document.querySelector('meta[name="polytrack-snapshot"]')),bootstrap:true,optimizedIndex:true,publication:module.readSnapshotPublicationMeta(document),prepareRecording:ptPrepareGatedRecording,beforeGenerationChange:allowSnapshotGenerationChange,onPlaybackFailure:detail=>{noteDeveloperEvent('replay',detail.code);console.warn('[PolyTrack replay] '+detail.code+': Saved replay unavailable. Check for a newer snapshot or try again.');},onRead:metric=>noteDeveloperEvent(metric.source==='memory'?'cache':'snapshot',String(metric.kind).toUpperCase(),metric.durationMs,metric.source==='failed'?0:200),onGenerationChange:()=>{
         nativeRecordingEpoch++;nativeRecordingMemory.clear();nativeRecordingRequests.clear();nativeRecordingRetryAt.clear();
@@ -11879,7 +11879,10 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
   function resumeLocalPbAfterTrackLeave(){
     const active=localPbDrivingActive(),previous=resumeLocalPbAfterTrackLeave.active;
     resumeLocalPbAfterTrackLeave.active=active;
-    if(previous===true&&!active)resumeLocalPbCloudReconcile();
+    if(previous===true&&!active){
+      ghostLaunch=null;
+      resumeLocalPbCloudReconcile();
+    }
   }
   async function mirrorRaceResult(url, body, reconcileGuard=null){
     const payload = parsePayload(body); if (!payload) return null;
@@ -11903,13 +11906,11 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
       return {accountId,trackId,uploadId:null,timeMs,frames,name,carStyle};
     }
     const createdAt = Date.now();
-    const uploadId = nextUploadId();
     const resultDocId = `${accountId}_${trackId}`;
     const localAccountCreatedAt=readLocalRaceRows().filter((row)=>cleanUserId(row.accountId||row.userId)===accountId).reduce((old,row)=>{const value=Number(row.accountCreatedAt||row.createdAt||0)||0;return value>0?Math.min(old||Infinity,value):old;},0);
-    const raceRow = {accountId,ownerUid:'',trackId,name,nickname:name,countryCode,timeMs,replay:replayData,replayHash:await sha256Hex(replayData),carStyle,totalPlaytimeMs:Math.round(currentPlaytimeMs()),raceTimeFrames:frames,frames,uploadId,verified:false,verifiedState:0,pbAt:createdAt,createdAt,accountCreatedAt:localAccountCreatedAt||createdAt,updatedAt:createdAt,source:deploymentSourceOrigin()};
+    const raceRow = {accountId,ownerUid:'',trackId,name,nickname:name,countryCode,timeMs,replay:replayData,replayHash:await sha256Hex(replayData),carStyle,totalPlaytimeMs:Math.round(currentPlaytimeMs()),raceTimeFrames:frames,frames,uploadId:null,verified:false,verifiedState:0,pbAt:createdAt,createdAt,accountCreatedAt:localAccountCreatedAt||createdAt,updatedAt:createdAt,source:deploymentSourceOrigin()};
     if(reconcileGuard&&(!isCurrentLocalPbReconcileIdentity(reconcileGuard.accountId,reconcileGuard.ownerUid)||localPbDrivingActive()))return {saved:false,cancelled:true};
     __pt062RememberStyle(accountId,carStyle);
-    log('info','[FB210] mirror payload normalized',{accountId,trackId,timeMs,frames,uploadId,name,carStyle,hasReplay:true,replayBytes:replayData.length});
     const warmTrack=readTrackSnapshotCache(trackId);
     const warmBest=(warmTrack?.entries||[]).find((entry)=>String(entry.accountId||entry.userId||'')===accountId);
     const warmBestMs=canonicalRaceTimeMs(warmBest);
@@ -11934,13 +11935,31 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
       const pending=previousLocal?.ownerUid===boundOwner&&Array.isArray(previousLocal.pendingPbTimes)?previousLocal.pendingPbTimes:[];
       raceRow.pendingPbTimes=[...new Set([...pending,...(!Number.isFinite(knownBestMs)||timeMs<knownBestMs?[timeMs]:[])])];
     }
-    let localSaved=addLocalRaceRow(raceRow);
+    // Reuse only a pending upload with an exact, same-owner cache binding. A
+    // redundant recording write invalidates even an in-flight Race on that row.
+    let retryId=null;
+    if(reconcileGuard&&reconcileGuard.accountId===accountId&&previousLocal?.ownerUid&&
+      previousLocal.ownerUid===reconcileGuard.ownerUid&&Array.isArray(previousLocal.pendingPbTimes)&&
+      previousLocal.replay===replayData&&previousLocal.replayHash===raceRow.replayHash&&
+      previousLocal.frames===frames&&canonicalRaceTimeMs(previousLocal)===timeMs&&previousLocal.carStyle===carStyle){
+      const id=safeRecordingId(previousLocal.uploadId);
+      if(id&&id===safeRecordingId(payload.uploadId)){
+        // The full pending row survives eviction of the bounded playback cache.
+        const cached=readRecordingStore([id])[0];
+        if(!cached||(cached.recording===replayData&&cached.frames===frames&&
+          cached.carStyle===carStyle&&cached.verifiedState===0))retryId=id;
+      }
+    }
+    const uploadId=retryId||nextUploadId();
+    raceRow.uploadId=uploadId;
+    log('info','[FB210] mirror payload normalized',{accountId,trackId,timeMs,frames,uploadId,name,carStyle,hasReplay:true,replayBytes:replayData.length});
+    let localSaved=!!retryId||addLocalRaceRow(raceRow);
     // Count the original run before network work. Reconciliation is not another finish.
     const localPb=!Number.isFinite(knownBestMs)||timeMs<knownBestMs;
     const pbImprovementMs=localPb&&Number.isFinite(knownBestMs)?Math.max(0,knownBestMs-timeMs):0;
     const dailyActivity=reconcileGuard?null:recordDailyActivity(trackId,timeMs,localPb,pbImprovementMs,accountId,name);
     let canonicalCommitted=false,canonicalConfirmed=false,canonicalSaved=false,canonicalRow=null;
-    writeRecordingStore(uploadId,{recording:replayData,frames,verifiedState:0,carStyle});
+    if(!retryId)writeRecordingStore(uploadId,{recording:replayData,frames,verifiedState:0,carStyle});
     if(dailyActivity?.progress)void syncDailyActivity(dailyActivity);
     if(deferCloud&&localSaved){
       resumeLocalPbAfterTrackLeave.active=true;
@@ -12055,8 +12074,9 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
         confirmedRecordingUploads.set(uploadId,{accountId,replayHash:raceRow.replayHash,frames,carStyle});
         if(confirmedRecordingUploads.size>128)confirmedRecordingUploads.delete(confirmedRecordingUploads.keys().next().value);
         addLocalRaceRow(raceRow);
-        writeRecordingStore(uploadId,{recording:replayData,frames,verifiedState:0,carStyle});
-      } else if (savedRow.replay) {
+        if(!retryId)writeRecordingStore(uploadId,{recording:replayData,frames,verifiedState:0,carStyle});
+      } else if (savedRow.replay && !(retryId===resolvedUploadId&&savedRow.replay===replayData&&
+        (savedRow.frames||savedRow.raceTimeFrames)===frames&&savedRow.carStyle===carStyle&&!savedRow.verifiedState)) {
         writeRecordingStore(resolvedUploadId,{recording:savedRow.replay,frames:savedRow.frames||savedRow.raceTimeFrames,verifiedState:savedRow.verifiedState||0,carStyle:savedRow.carStyle});
       }
       const sourceRow={...savedRow,accountId,userId:accountId,trackId,name:safeDisplayName(savedRow.nickname||savedRow.name||name,accountId),nickname:safeDisplayName(savedRow.nickname||savedRow.name||name,accountId),carStyle:__pt062NormalizeStyle(savedRow.carStyle||carStyle)};
@@ -12121,8 +12141,10 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
           saved:canonicalSaved,cloudConfirmed:canonicalConfirmed,canonicalConflict:!canonicalConfirmed,localSaved,publicationPending:true};
       }
       noteFirebaseQuota(error);
-      localSaved=addLocalRaceRow(raceRow)||localSaved;
-      writeRecordingStore(uploadId,{recording:replayData,frames,verifiedState:0,carStyle});
+      if(!reconcileGuard||!retryId){
+        localSaved=addLocalRaceRow(raceRow)||localSaved;
+        writeRecordingStore(uploadId,{recording:replayData,frames,verifiedState:0,carStyle});
+      }
       retainTrackSnapshotAfterLocalPb(trackId,raceRow);
       log('error',localSaved?'[FB499] Race mirror failed; cached locally':'[FB498] Race could not be saved locally or online',{error:String(error&&(error.message||error)),trackId,accountId});
       const permissionBlocked=/permission|insufficient/i.test(String(error&&(error.message||error)));
@@ -12621,10 +12643,10 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
         if(windowTicket)requestTickets.set(this,windowTicket);
         const claim=claimNativePbXHR(this.__extUrlObj,this.__extMethod);
         const isNativeRecordingRequest=this.__extMethod==='GET'&&/\/recordings$/.test(this.__extUrlObj?.pathname||'');
-        const replayVisualScope=isNativeRecordingRequest?{race:Boolean(nativeGhostRaceClick),epoch:nativeRecordingEpoch,
+        const replayVisualScope=isNativeRecordingRequest?{race:Boolean(nativeGhostRaceClick),launch:ghostLaunch,epoch:nativeRecordingEpoch,
           trackId:currentTrackLoadState?.trackId,nav:rankedTrackNavigationEpoch,load:trackLoadGeneration,
           viewer:activeRankedAccountId(),viewerUid:window.firebase?.auth?.().currentUser?.uid,accountVisit:ghostAccountVisit,authVisit:ghostAuthVisit}:null;
-        const replayVisitCurrent=()=>Boolean(replayVisualScope&&replayVisualScope.epoch===nativeRecordingEpoch&&
+        const replayVisitCurrent=()=>Boolean(replayVisualScope&&replayVisualScope.launch===ghostLaunch&&replayVisualScope.epoch===nativeRecordingEpoch&&
           replayVisualScope.trackId===currentTrackLoadState?.trackId&&replayVisualScope.nav===rankedTrackNavigationEpoch&&
           replayVisualScope.viewer===activeRankedAccountId()&&
           replayVisualScope.viewerUid===window.firebase?.auth?.().currentUser?.uid&&replayVisualScope.accountVisit===ghostAccountVisit&&replayVisualScope.authVisit===ghostAuthVisit);
@@ -12687,16 +12709,18 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
                   originalSend.call(xhr,null);
                   return;
                 }
-                const roster=replayVisualCurrent()?payload.map(row=>row&&({recording:row.recording,owner:row[nativeReplayOwner]})):[];
+                const roster=replayVisualCurrent()?payload.map(row=>row&&({recording:row.recording,owner:row[nativeReplayOwner],frames:row.frames})):[];
                 const publishedStyle=(owner,recording)=>{
                   if(!replayVisualScope?.race||!replayVisualScope.trackId||!replayVisualCurrent()||
-                    owner===replayVisualScope.viewer||!payload.some(row=>row?.recording===recording&&
-                      row[nativeReplayOwner]===owner&&row.verifiedState===1))return null;
+                    !recording)return null;
+                  const matches=payload.filter(row=>row?.recording===recording);
+                  if(!Number.isSafeInteger(matches[0]?.frames)||matches[0].frames<=0||matches.some(row=>row[nativeReplayOwner]!==owner||
+                    row.verifiedState!==1||row.frames!==matches[0].frames))return null;
                   const exact=Object.hasOwn(snapshotRacerDirectoryEntries,owner)?snapshotRacerDirectoryEntries[owner]:null;
                   return exact?.workshopStyle?{wire:exact.workshopStyle,context:exact.cosmeticContext,
                     isCurrent:replayVisitCurrent}:null;
                 };
-                return visualAdapter?visualAdapter.withReplayOwners(roster,()=>handler.call(this,event),publishedStyle):handler.call(this,event);
+                return visualAdapter?visualAdapter.withReplayOwners(roster,()=>handler.call(this,event),publishedStyle,{trackId:replayVisualScope?.trackId,race:replayVisualScope?.race,isCurrent:replayVisitCurrent}):handler.call(this,event);
               };
               const thisHandler=this.onreadystatechange;
             }
@@ -14025,10 +14049,10 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
       personalFilterChanged();
     });
     install();
-    void Promise.all([import('./tools/native-track-search.mjs?v=457'),fetch(new URL('../tracks/search-metadata.json?v=176',eventsModuleUrl)).then(response=>{if(!response.ok)throw Error('Search metadata unavailable');return response.json();})])
+    void Promise.all([import('./tools/native-track-search.mjs?v=458'),fetch(new URL('../tracks/search-metadata.json?v=176',eventsModuleUrl)).then(response=>{if(!response.ok)throw Error('Search metadata unavailable');return response.json();})])
       .then(([module,metadata])=>module.enhanceNativeTrackSearch({document,metadata})).catch(()=>{});
-    setTimeout(()=>void Promise.all([import(new URL('../tools/site-updates.mjs?v=457',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=457',eventsModuleUrl).href)]).then(([module,release])=>{
-      siteUpdateHandle=module.installSiteUpdates({revision:457,document,
+    setTimeout(()=>void Promise.all([import(new URL('../tools/site-updates.mjs?v=458',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=458',eventsModuleUrl).href)]).then(([module,release])=>{
+      siteUpdateHandle=module.installSiteUpdates({revision:458,document,
         onCompatibilityChange:state=>{compatibilityOnlineAllowed=state.onlineAllowed!==false&&onlineServicePageAllowed();},
         isIdle:canOfferSiteUpdate,
         canReload:canOfferSiteUpdate,endpoint:module.CANONICAL_SITE_VERSION_URL});

@@ -23,7 +23,7 @@ export function installNativeCarHooks({window,require:load,runtime,getAccountId}
   }
   const metrics={styleWrites:0,saveEvents:0,authorizedSaves:0};
   const matrixOwners=new WeakMap(),renderers=new WeakSet(),parked=new WeakSet(),candidates=new Map(),restores=[];
-  const replayOwners=new WeakMap(),replayStyles=new WeakMap(),replayCars=new WeakMap(),finishedReplays=new WeakMap(),savedReplays=new WeakMap();let responseOwners=null,responseStyle=null,localReplay=null;
+  const replayVisits=new WeakMap(),replayOwners=new WeakMap(),replayStyles=new WeakMap(),replayCars=new WeakMap(),finishedReplays=new WeakMap(),savedReplays=new WeakMap();let responseOwners=null,responseStyle=null,responseVisit=null,localReplay=null;
   let saveIntent=null,profileStore=null,boundRoot=null,queued=false,dead=false,lastToken=null,identityChanged=false;
   const safe=fn=>{try{return fn();}catch{return null;}};
   const wrap=(target,key,after)=>{
@@ -92,15 +92,18 @@ export function installNativeCarHooks({window,require:load,runtime,getAccountId}
       Array.isArray(stored.selection))return;
     savedReplays.set(recording,{key,accountId:stored.accountId,tokenHash:row.tokenHash,selection:stored.selection});
   }
-  function bindLocalReplay(bytes,recording) {
-    if (!localReplay || !profileStore) return null;
+  function bindLocalReplay(bytes,recording,scope=localReplay) {
+    if (!scope || !profileStore) return null;
     const owner = safe(getAccountId);
     const slot = profileStore.profileSlot, tokenHash = safe(() => profileStore.getCurrentUserProfile().tokenHash);
     if (!/^[a-f0-9]{64}$/.test(owner || '') || !Number.isSafeInteger(slot) || slot < 0 || !tokenHash) return null;
     for (const mode of ['default','undeterministic']) {
-      const key='polytrack_v5_prod_record_'+slot+'_'+mode+'_'+localReplay.trackId;
+      const key='polytrack_v5_prod_record_'+slot+'_'+mode+'_'+scope.trackId;
       const row=safe(()=>JSON.parse(window.localStorage.getItem(key)));
-      if(row?.tokenHash===tokenHash&&row.recording===bytes){loadPbAppearance(key,row,recording);return;}
+      if(row?.tokenHash===tokenHash&&row.recording===bytes&&(!scope.frames||row.frames===scope.frames)){
+        loadPbAppearance(key,row,recording);
+        return;
+      }
     }
     return null;
   }
@@ -109,6 +112,15 @@ export function installNativeCarHooks({window,require:load,runtime,getAccountId}
     const owner=responseOwners?.get(args[0]);
     if(owner&&recording){
       replayOwners.set(recording,owner);
+      // The delayed leaderboard response arrives after the local click scope has ended.
+      if(responseVisit)replayVisits.set(recording,responseVisit.scope);
+      if(responseVisit&&owner===safe(getAccountId)){
+        const matches=responseVisit.rows.filter(row=>row?.recording===args[0]&&row.owner===owner);
+        const frames=matches[0]?.frames;
+        if(Number.isSafeInteger(frames)&&frames>0&&matches.every(row=>row.frames===frames)){
+          safe(()=>bindLocalReplay(args[0],recording,{trackId:responseVisit.scope.trackId,frames}));
+        }
+      }
       const style=safe(()=>responseStyle?.(owner,args[0]));
       if(style)replayStyles.set(recording,style);
     }
@@ -119,13 +131,20 @@ export function installNativeCarHooks({window,require:load,runtime,getAccountId}
     const saved=savedReplays.get(recording),captured=saved??finishedReplays.get(recording);
     const finished=captured?.accountId&&(!confirmedOwner||confirmedOwner===captured.accountId)&&
       captured.accountId===(saved?nativeIdentity(saved.key,saved.tokenHash):safe(getAccountId))?captured:null;
-    const owner=finished?.accountId??(!saved?confirmedOwner:null),entry=owner&&exact(car);
+
     const previous=replayCars.get(car);
-    if(previous&&previous!==recording){replayCars.delete(car);runtime.carDisposed(car);}
+    const visit=replayVisits.get(recording);
+    const appearance=safe(()=>{const visual=replayStyles.get(recording);return visual?.isCurrent()?visual:null;});
+    // The native game also caches a published PB locally, without its Workshop
+    // sidecar. Only the verified Race binding may fill that gap, never Watch.
+    const owner=finished?.accountId??(!saved||visit?.race&&appearance?confirmedOwner:null);
+    const entry=owner&&exact(car);
+    const expired=visit&&(!safe(visit.isCurrent)||(!visit.race&&!finished));
+    if(previous&&(previous!==recording||expired)){replayCars.delete(car);runtime.carDisposed(car);}
+    if(expired)return;
     if(entry&&previous!==recording){
       replayCars.set(car,recording);parked.add(car);
-      const appearance=safe(()=>{const visual=replayStyles.get(recording);return visual?.isCurrent()?visual:null;});
-      runtime.created({car,chassis:entry.node,renderer:entry.renderer,three,replayOwner:owner,publishedReplayStyle:appearance,recordedAppearance:finished?.selection,getReplayStyle:()=>profileStore?.getCurrentUserProfile()?.carStyle});
+      runtime.created({car,chassis:entry.node,renderer:entry.renderer,three,replayOwner:owner,publishedReplayStyle:appearance,isReplayCurrent:visit?.isCurrent,recordedAppearance:finished?.selection,getReplayStyle:()=>profileStore?.getCurrentUserProfile()?.carStyle});
     }
     const root=document.querySelector('.customization-ui');if(root){let list=candidates.get(root);if(!list)candidates.set(root,list=new Set());list.add(car);schedule();}
   });
@@ -167,6 +186,13 @@ export function installNativeCarHooks({window,require:load,runtime,getAccountId}
   document.addEventListener('click',scopeLocalReplay,true);
   document.addEventListener('click',explicitSave,true);document.addEventListener('keydown',explicitSave,true);
   const observer=new window.MutationObserver(schedule);observer.observe(document.body,{childList:true,subtree:true});
-  const api=Object.freeze({savePbAppearance,loadPbAppearance,withReplayOwners(rows,callback,getPublishedStyle){const prior=responseOwners,priorStyle=responseStyle;responseOwners=replayOwnerScope(rows);responseStyle=getPublishedStyle;try{return callback();}finally{responseOwners=prior;responseStyle=priorStyle;}},stats:()=>({...metrics}),dispose(){if(dead)return;dead=true;observer.disconnect();document.removeEventListener('click',scopeLocalReplay,true);document.removeEventListener('click',explicitSave,true);document.removeEventListener('keydown',explicitSave,true);if(boundRoot)runtime.close(boundRoot);for(const restore of restores.reverse())restore();candidates.clear();profileStore=null;lastToken=null;if(window.__polytrackNativeCarVisualHooks===api)delete window.__polytrackNativeCarVisualHooks;}});
+  const api=Object.freeze({savePbAppearance,loadPbAppearance,withReplayOwners(rows,callback,getPublishedStyle,scope){
+    const prior=responseOwners,priorStyle=responseStyle,priorVisit=responseVisit;
+    responseOwners=replayOwnerScope(rows);
+    responseStyle=getPublishedStyle;
+    responseVisit=accountHash.test(scope?.trackId||'')?{scope,rows}:null;
+    try{return callback();}
+    finally{responseOwners=prior;responseStyle=priorStyle;responseVisit=priorVisit;}
+  },stats:()=>({...metrics}),dispose(){if(dead)return;dead=true;observer.disconnect();document.removeEventListener('click',scopeLocalReplay,true);document.removeEventListener('click',explicitSave,true);document.removeEventListener('keydown',explicitSave,true);if(boundRoot)runtime.close(boundRoot);for(const restore of restores.reverse())restore();candidates.clear();profileStore=null;lastToken=null;if(window.__polytrackNativeCarVisualHooks===api)delete window.__polytrackNativeCarVisualHooks;}});
   window.__polytrackNativeCarVisualHooks=api;return api;
 }

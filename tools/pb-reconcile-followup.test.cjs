@@ -226,10 +226,11 @@ test('a service outage stops a six-PB batch after the first read and keeps all P
 test('native leave wakes one bounded reconciliation, while driving resume and queued callbacks do not upload',async()=>{
   let active=true,reads=0;
   const h=productionHarness({rows:[{trackId:'track',timeMs:1000,replay:'r'}],readDoc:async()=>{reads++;return docMissing();}});
+  h.ghostLaunch={};
   h.localPbDrivingActive=()=>active;
   h.resumeLocalPbAfterTrackLeave();h.listeners.get('online')();assert.equal(h.timers.size,0);
   assert.equal((await h.reconcileLocalPersonalBestsToCloud('acct')).deferred,true);assert.equal(reads,0);
-  active=false;h.resumeLocalPbAfterTrackLeave();h.resumeLocalPbAfterTrackLeave();assert.equal(h.timers.size,1);
+  active=false;h.resumeLocalPbAfterTrackLeave();assert.equal(h.ghostLaunch,null);h.resumeLocalPbAfterTrackLeave();assert.equal(h.timers.size,1);
   active=true;const timer=[...h.timers.values()][0];await timer.fn();assert.equal(reads,0);
   active=false;h.storage.set('quota',h.Date.now()+900000);h.firebaseQuotaPaused=()=>true;
   h.resumeLocalPbAfterTrackLeave.active=true;h.resumeLocalPbAfterTrackLeave();

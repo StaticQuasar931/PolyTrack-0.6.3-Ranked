@@ -29,7 +29,7 @@ function harness(disk=new Map()){
     nextUploadId:()=>++serial,currentPlaytimeMs:()=>0,sha256Hex:async x=>hash(x),
     __pt062RememberStyle:()=>{},log:()=>{},readTrackSnapshotCache:()=>null,readOverallSnapshotCache:()=>null,
     canonicalRaceTimeMs:r=>Number(r?.timeMs||0),cleanUserId:x=>String(x||''),
-    deploymentSourceOrigin:()=> 'test',writeRecordingStore:()=>{},resolveManualNameOverride:async(d,a,n)=>n,
+    deploymentSourceOrigin:()=> 'test',writeRecordingStore:()=>{},readRecordingStore:ids=>ids.map(()=>null),resolveManualNameOverride:async(d,a,n)=>n,
     assertCloudOwner:()=>{},claimCloudProfileName:async(d,t,a,u,p,n)=>n,
     showPublicNameAdjustment:()=>{},safeDisplayName:x=>x,
     syncDailyActivity:async()=>{},sendRankedNotification:async()=>{},syncExactCarPreview:async()=>{},

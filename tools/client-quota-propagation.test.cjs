@@ -65,7 +65,7 @@ function harness(){
     accountIdFromPayload:async()=> 'acct',getOrCreateDefaultDisplayName:()=> 'Racer',
     enforceSafeDisplayName:async value=>value,__pt062NormalizeStyle:value=>value,getDefaultCarStyle:()=> 'style',
     setLastKnownName:()=>{},__pt062RememberStyle:()=>{},assertCloudOwner:()=>{},
-    invalidateNativePartialReplayAccount:()=>{},
+    invalidateNativePartialReplayAccount:()=>{},noteProfileShopAccountTransition:()=>{},
     claimCloudProfileName:async(_d,_tx,_id,_uid,_previous,name)=>name,
     showPublicNameAdjustment:()=>{},showCloudOwnerConflict:()=>logs.push(['owner-conflict']),
     updateOverallIdentity:async()=>{},scheduleLocalPbCloudReconcile:()=>{},snapshotOnlyForNewAccount:()=>false,
@@ -372,7 +372,7 @@ test('PB reconciliation tolerates a loaded Firebase SDK before its app is initia
 
 test('profile-schema repair retries legacy permission blocks once, then preserves normal denial backoff',async()=>{
  const h=pbHarness([pb()]);await h.run();const old=h.state();delete old.profileWriteSchemaVersion;h.context.writeJsonStorage('pb-state',{acct:old});h.advance(60000);
- await h.run();assert.equal(h.reads.length,2);assert.equal(h.state().profileWriteSchemaVersion,1);
+ await h.run();assert.equal(h.reads.length,2);assert.equal(h.state().profileWriteSchemaVersion,2);
  h.advance(60000);await h.run();assert.equal(h.reads.length,2,'new policy denial stays backed off across further passes');
 });
 test('profile-schema repair preserves confirmed PB receipts',async()=>{

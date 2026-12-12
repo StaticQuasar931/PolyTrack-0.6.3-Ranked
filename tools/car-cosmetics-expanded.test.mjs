@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CAR_COSMETIC_CATALOG as C,normalizeCarSelection,authorizeCarSelection,carSelectionAllowed,FREE_WORKSHOP_KEYS,carEarnedRequirement,carItemFeedback,carChangedSelectionAllowed} from './car-cosmetics-catalog.mjs';
@@ -30,7 +31,7 @@ test('unrelated local saves preserve locked legacy preferences without equipping
 test('roof centerline follows translated real bounds and is independent of triangle winding order',()=>{const geometry=carAttachmentParts('accessory','roofbox','low')[4].positions,translated=Float32Array.from(geometry,(v,i)=>v+[.37,.6,-.9][i%3]),a=carAttachmentFrames(translated),b=carAttachmentFrames(Float32Array.from([...translated].reduce((all,_,i,src)=>i%9===0?[...src.slice(i,i+9),...all]:all,[])));assert(Math.abs(a.roof.point[0]-.37)<1e-6);assert.deepEqual(a.roof,b.roof);});
 
 test('front and rear combinations persist separately without extending the legacy schema',()=>{const map=new Map(),s={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};saveCarCosmetic(s,account,'crown',[1,2,3,4],123);for(const front of ['splitter','lamps']){assert(saveCarVisuals(s,account,{...C.defaults,accessory:'crown',front,rear:'rearbar'}));const raw=JSON.parse(map.get('polytrack-car-cosmetics-v1:'+account));assert(!('rear' in raw));assert.equal(raw.front,front);assert.deepEqual(raw.paintColors,[1,2,3,4]);assert.equal(raw.paintSavedAt,123);assert.equal(readCarCosmetic(s,account).rear,'rearbar');assert.equal(readCarCosmetic(s,account).front,front);}saveCarCosmetic(s,account,'fin');assert.equal(readCarCosmetic(s,account).rear,'rearbar');assert.equal(readCarCosmetic(s,account).accessory,'fin');assert.equal(readCarCosmetic(s,'b'.repeat(64)).rear,undefined);});
-test('rear save failure rolls back the legacy record and invalid rear values never write',()=>{const map=new Map(),s={getItem:k=>map.get(k)??null,setItem:(k,v)=>{if(k.includes('-rear-'))throw Error('quota');map.set(k,v);},removeItem:k=>map.delete(k)};saveCarCosmetic(s,account,'crown');const before=map.get('polytrack-car-cosmetics-v1:'+account);assert(!saveCarVisuals(s,account,{...C.defaults,front:'lamps',rear:'rearbar'}));assert.equal(map.get('polytrack-car-cosmetics-v1:'+account),before);assert(!saveCarVisuals(s,account,{...C.defaults,rear:'unknown'}));assert.equal(carItemFeedback({category:'accessory',id:'crown'},account).reason,'Requires 1 confirmed podium');});
+test('rear save failure rolls back the legacy record and invalid rear values never write',()=>{const map=new Map(),s={getItem:k=>map.get(k)??null,setItem:(k,v)=>{if(k.includes('-rear-'))throw Error('quota');map.set(k,v);},removeItem:k=>map.delete(k)};saveCarCosmetic(s,account,'crown');const before=map.get('polytrack-car-cosmetics-v1:'+account);assert(!saveCarVisuals(s,account,{...C.defaults,front:'lamps',rear:'rearbar'}));assert.equal(map.get('polytrack-car-cosmetics-v1:'+account),before);assert(!saveCarVisuals(s,account,{...C.defaults,rear:'unknown'}));assert.equal(carItemFeedback({category:'accessory',id:'crown'},account).reason,'Requires a podium in your published Ranked profile. A confirmed first place earns gold.');});
 test('flat logo is surface-only and metal/neon parameters preserve readable paint rather than mirror chrome',()=>{const parts=carAttachmentParts('emblem','crest');assert(parts.every(p=>p.decal&&p.triangles===2));assert(Math.max(...parts.flatMap(p=>[...p.positions].filter((_,i)=>i%3===1)))<.003);const metal=C.finishes.find(f=>f.id==='metallic'),neon=C.finishes.find(f=>f.id==='neon');assert(metal.roughness>=.5&&metal.metalness<=.2);assert(neon.emissive>=.5);});
 
 test('stickers share their art with the Workshop and render as bounded upward-facing decals',async()=>{
@@ -71,7 +72,7 @@ test('native replay parsing attaches only scoped recording objects and restores 
  const canvas={},document={body:{},getElementById:()=>canvas,querySelector:()=>null,addEventListener(){},removeEventListener(){}};
  const window={document,queueMicrotask,MutationObserver:class{observe(){}disconnect(){}}};
  const seen=[],runtime={created:cap=>seen.push(cap),carDisposed(){}};
- const modules={641:{A:Car},1507:{A:Renderer},2522:{A:Profile},4922:{},1754:{A:Recording}};
+ const modules={1312:{sha256:s=>createHash('sha256').update(s).digest('hex')},641:{A:Car},1507:{A:Renderer},2522:{A:Profile},4922:{},1754:{A:Recording}};
  const original=Recording.deserialize,adapter=installNativeCarHooks({window,runtime,require:id=>modules[id]});
  try{
   const renderer=new Renderer();renderer.canvas=canvas;renderer.scene={children:[],add(node){this.children.push(node);}};renderer.addMaterial();
@@ -141,10 +142,10 @@ test('stock Watch binds a saved PB to the matching active profile only during it
  class Recording{static deserialize(bytes){return {bytes};}}
  class Renderer{addMaterial(){}}
  class Car{setCarStyle(){}setVisible(){}addFinishCallback(){}dispose(){}getChassisMatrix(){return this.matrix;}getRecording(){return this.recording;}}
- class Profile{profileSlot=2;getCurrentUserProfile(){return {token:'active',tokenHash:'native-profile'};}setCarStyle(){}}
+ class Profile{profileSlot=2;getCurrentUserProfile(){return {token:'active',tokenHash:'f'.repeat(64)};}setCarStyle(){}}
  const document={body:{},getElementById:()=>canvas,querySelector:()=>null,addEventListener(k,fn){(listeners.get(k)||listeners.set(k,[]).get(k)).push(fn);},removeEventListener(){}};
  const window={document,localStorage:{getItem:key=>storage.get(key)||null},queueMicrotask,setTimeout,MutationObserver:class{observe(){}disconnect(){}}};
- const modules={641:{A:Car},1507:{A:Renderer},2522:{A:Profile},4922:{},1754:{A:Recording}};
+ const modules={1312:{sha256:s=>createHash('sha256').update(s).digest('hex')},641:{A:Car},1507:{A:Renderer},2522:{A:Profile},4922:{},1754:{A:Recording}};
  const adapter=installNativeCarHooks({window,runtime:{created:cap=>seen.push(cap),carDisposed(){}},require:id=>modules[id],getAccountId:()=>account});
  try {
    const renderer=new Renderer();renderer.canvas=canvas;renderer.scene={children:[],add(node){this.children.push(node);}};renderer.addMaterial();
@@ -153,7 +154,10 @@ test('stock Watch binds a saved PB to the matching active profile only during it
    const profile=new Profile(), key='polytrack_v5_prod_record_2_default_'+trackId;
    storage.set(key,JSON.stringify({tokenHash:'different-profile',recording:'same'}));
    click();profile.getCurrentUserProfile();spawn(Recording.deserialize('same'));assert.equal(seen.length,0);
-   storage.set(key,JSON.stringify({tokenHash:'native-profile',recording:'same'}));
+   const tokenHash='f'.repeat(64);
+   storage.set(key,JSON.stringify({tokenHash,recording:'same',frames:17}));
+   storage.set('polytrack-workshop-pb-appearance-v1:'+key,JSON.stringify({key,accountId:account,tokenHash,frames:17,
+     digest:createHash('sha256').update('same').digest('hex'),selection:{sticker:'roundel'}}));
    click();spawn(Recording.deserialize('different'));spawn(adapter.withReplayOwners([{recording:'same'}],()=>Recording.deserialize('same')));
    await Promise.resolve();
    const owned=spawn(Recording.deserialize('same'));

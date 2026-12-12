@@ -239,3 +239,30 @@ test('service errors inside the upload propagate to reconciliation without delet
  await assert.rejects(h.context.mirrorRaceResult('fixture',{accountId,trackId,timeMs:1000,frames:1000,recording:'local-replay',nickname:'Racer',carStyle:'style'},{accountId,ownerUid:'uid'}),e=>e.code==='unavailable');
  assert.equal(h.rows.length,1);assert.equal(h.writes.length,0);
 });
+
+test('retry retains the pending ID and a prepared ghost only on an exact cache hit',async()=>{
+  for(const scenario of ['confirmed','offline','evicted','acknowledged','wrong-bytes','wrong-frames','wrong-style','verified','other-user','different-id']){
+    const h=mirrorHarness({transactionFails:scenario==='offline',cloud:scenario==='acknowledged'?pb({uploadId:44,carStyle:'style'}):null});
+    const row=pb({uploadId:44,carStyle:'style',pendingPbTimes:[1000]});
+    const cached={recording:row.replay,frames:1000,carStyle:'style',verifiedState:0};
+    if(scenario==='wrong-bytes')cached.recording='unrelated';
+    if(scenario==='wrong-frames')cached.frames++;
+    if(scenario==='wrong-style')cached.carStyle='other';
+    if(scenario==='verified')cached.verifiedState=1;
+    if(scenario==='other-user')row.ownerUid='different';
+    h.rows.push(row);
+    const writes=[];
+    h.context.readRecordingStore=ids=>ids.map(id=>id===44&&scenario!=='evicted'?cached:null);
+    h.context.writeRecordingStore=id=>writes.push(id);
+    const result=await h.context.mirrorRaceResult('local-pb-reconcile',{...row,uploadId:scenario==='different-id'?88:row.uploadId,recording:row.replay},{accountId,ownerUid:'uid'});
+    const exact=['confirmed','offline','evicted','acknowledged'].includes(scenario);
+    assert.equal(h.rows[0].uploadId,exact?44:7,scenario);
+    assert.equal(writes.length===0,exact,scenario);
+    assert.equal(result.cloudConfirmed===true,scenario!=='offline',scenario);
+    if(scenario==='acknowledged')assert.equal(h.writes.length,0);
+    if(scenario==='confirmed'){
+      assert.equal(h.writes.filter(w=>w.ref.kind==='races').length,1);
+      assert.equal(h.writes.find(w=>w.ref.kind==='races').value.uploadId,44);
+    }
+  }
+});
