@@ -2,14 +2,23 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 554,
+    "number": 555,
     "version": "0.6.3",
-    "revision": 460,
+    "revision": 461,
     "notes": [
-      "Official leaderboards like Summer 1 can now open on the first 20 results without loading every page. Your position still uses the full standings."
+      "On phones, the Extra Tracks card now keeps the full artwork between the title and track count."
     ]
   },
   "entries": [
+    {
+      "number": 554,
+      "title": "Open official leaderboards from bounded first pages with exact positions",
+      "commit": "685ab7bf568861c97b4066c06bfa2be3ab17a5df",
+      "committedAt": "2026-12-12T11:38:39.000Z",
+      "notes": [
+        "Official leaderboards like Summer 1 can now open on the first 20 results without loading every page. Your position still uses the full standings."
+      ]
+    },
     {
       "number": 553,
       "title": "Make Race Rival, personal placements and Event Standings clearer on compact screens",
@@ -181,15 +190,6 @@ const historyData = {
       "committedAt": "2026-12-02T19:21:04.000Z",
       "notes": [
         "Large track leaderboards can open faster on the first visit. Standings and replay links still use the same results."
-      ]
-    },
-    {
-      "number": 533,
-      "title": "Faster Track Leaderboards",
-      "commit": "2aa7366af87ae3c781a3b2f12e2923ed8092651c",
-      "committedAt": "2026-12-02T17:59:26.000Z",
-      "notes": [
-        "Track leaderboards with saved results can open much faster on slower devices. Racer names, placements and replay links still use the same results."
       ]
     }
   ],

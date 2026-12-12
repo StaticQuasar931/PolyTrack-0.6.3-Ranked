@@ -153,5 +153,25 @@ test('native menu switches, tab switches and reopen repaint immediately; Extra T
     assert.ok(result.ticks.slice(0, 5).every(tick => tick.cachedOnly), 'menu-only repaint must not flush or fetch live standings');
     assert.equal(result.ticks[5].cachedOnly, false, 'normal background cadence still runs');
     assert.equal(result.hiddenCards, 0); assert.equal(result.firstCards, 1); assert.equal(result.secondCards, 1);
+    // Native text strips and padding occupy the remaining 62px of the 174px card.
+    await page.addStyleTag({ content: '.track button{padding:0;border:0}.track-title{height:32px}.track-title p{margin:0}.track .record{height:30px}' });
+    for (const name of ['home-ui.css','responsive-ui.css']) await page.addStyleTag({ path:path.join(repo,name) });
+    const card = page.locator('#second .sq-extra-tracks-entry > button');
+    for (const [width,height] of [[320,568],[390,844],[600,800],[601,800],[844,390],[1366,768]]) {
+      await page.setViewportSize({width,height});
+      const layout = await card.evaluate(button => {
+        const image = button.querySelector('.thumbnail');
+        const bounds = selector => button.querySelector(selector).getBoundingClientRect();
+        return {
+          height: Number.parseFloat(getComputedStyle(image).height),
+          fits: button.scrollHeight <= button.clientHeight &&
+            bounds('.track-title').bottom <= bounds('.thumbnail').top &&
+            bounds('.thumbnail').bottom <= bounds('.record').top
+        };
+      });
+      const phone = width<=600 && height>=width;
+      assert.equal(layout.height, phone ? 112 : 176, 'Extra thumbnail at width '+width);
+      if (phone) assert.ok(layout.fits,'title, image and count fit at width '+width);
+    }
   } finally { await browser.close(); }
 });

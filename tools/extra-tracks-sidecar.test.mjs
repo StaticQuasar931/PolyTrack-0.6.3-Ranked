@@ -18,7 +18,13 @@ test('bounded toolbar rules keep Filters next to Search and only stack on very n
 });
 
 test('event interior polish is scoped, readable and does not change card or artwork geometry', () => {
-  const css = read('events/events.css').split('/* Bounded interior polish:')[1];
+  const tail = read('events/events.css').split('/* Bounded interior polish:')[1];
+  assert.ok(tail);
+  const [css, artwork] = tail.split('/* Phone artwork keeps its complete title instead of filling a narrow crop. */');
+  assert.ok(artwork, 'the next independent artwork section must be present');
+  assert.match(artwork, /^\s*@media\(max-width:700px\) and \(orientation:portrait\)/);
+  assert.match(artwork.split('/* Short landscape')[0], /width:100%!important;height:auto!important;align-self:center!important;object-fit:contain!important/);
+  assert.doesNotMatch(tail, /(?:^|[;{\s])content\s*:(?!\s*none(?:!important)?\s*[;}])/, 'no inserted text in later sections');
   assert.ok(css);
   assert.match(css, /font-size:18px!important;font-variant-numeric:tabular-nums/);
   assert.match(css, /time\{\s*white-space:nowrap;letter-spacing:\.02em/);
