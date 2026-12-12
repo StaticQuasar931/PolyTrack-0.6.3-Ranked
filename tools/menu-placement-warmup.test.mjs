@@ -12,6 +12,7 @@ const flush=()=>new Promise(done=>setImmediate(done));
 function fixture(){
   let options,readerResolve;const reads=[],metadataReads=[],timers=[];const store={};let visible=true;
   const ctx=vm.createContext({URL,Map,Set,Promise,Date,Number,String,Math,Array,Object,
+    savedTrackPersonalBest:()=>null,formatRaceTime:ms=>String(ms),
     eventsModuleUrl:'https://game.test/events/client.mjs',RANK_MODEL:'model',TRACK_CACHE_SCHEMA:6,
     trackCacheGeneration:0,localRaceGeneration:0,placementRenderTimer:0,snapshotTrackStatistics:{},overallCacheGeneration:0,
     trackSnapshotStore:()=>store,readOverallSnapshotCache:()=>null,
@@ -92,7 +93,7 @@ test('Kodub card binds its normal PB placement to exact native identity, not a d
 
 test('ordinary track cards retain name lookup and the original PB element',async()=>{
   const f=fixture();f.ctx.document.querySelector=()=>null;await f.ctx.ensureRecordPlacementUi();
-  const record={},button={querySelector:()=>record},title={textContent:' Summer 1 ',closest:selector=>selector==='.sq-kodub-weekly'?null:button};
+  const record={},button={querySelector:()=>record},title={textContent:' Summer 1 ',closest:selector=>selector==='button'?button:null};
   assert.equal(f.options.resolveTrackId(title,[...f.options.tracks().values()]),id);
   assert.equal(f.options.findRecordElement(title),record);
 });

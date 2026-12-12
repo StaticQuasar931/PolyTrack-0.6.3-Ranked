@@ -255,8 +255,198 @@ test('event finish stays with its own announcer; late results never attach to a 
     assert.equal(await c.finish(),99);
     assert.deepEqual(c.saved,['recorded-run']);
     if(mode==='signedOut'){
-      assert.match(labels[0].textContent,/Signed out/);
+      assert.match(labels[0].textContent,/pending/);
+      assert.doesNotMatch(labels[0].textContent,/signed out|#\d/i);
       c.ghostAccountVisit++;queue.shift()();assert.ok(labels[0].removed);
     }else assert.equal(labels.length,0);
   }
+});
+
+function mountFinish(c){
+  const jobs=[],labels=[],attributes={},slot={textContent:''},classes=new Set();
+  const line={after(node){labels.push(node);node.parentNode=this;},classList:{add:x=>classes.add(x),remove:x=>classes.delete(x)},
+    querySelector:s=>s==='.position'?slot:null};
+  const host={isConnected:true,contains:node=>node.parentNode===line,
+    querySelector:s=>s==='.current'?line:{textContent:'00:00.055'}};
+  c.document.querySelector=()=>host;
+  c.document.createElement=()=>({style:{},setAttribute(k,v){attributes[k]=v;},remove(){this.removed=true;this.parentNode=null;}});
+  c.setTimeout=cb=>jobs.push(cb);
+  return {jobs,labels,slot,attributes,classes,host};
+}
+
+test('guest PB animates an exact full-field comparison, never an upload rank',async()=>{
+  for(const trackId of ['summer1','extra','custom']){
+    const rows=[['aaa',55],['zzz',55],['fast',50],['me',88]].map(([accountId,timeMs])=>({
+      ...confirmed,accountId,timeMs,trackId
+    }));
+    const c=finishContext(rows,[],{result:{trackId,permissionDenied:true}});
+    c.trackId=trackId;
+    c.window.firebase.auth=()=>({currentUser:null});
+    const ui=mountFinish(c);
+    assert.equal(await c.finish(),99);
+    assert.deepEqual(c.saved,['recorded-run']);
+    assert.equal(ui.slot.textContent,'#3');
+    assert.ok(ui.classes.has('show-position'));
+    assert.equal(ui.attributes['aria-label'],'Would place #3 on the published board');
+    assert.equal(ui.labels[0].textContent,'Provisional');
+    c.ghostAccountVisit+=3;
+    ui.jobs.shift()();
+    assert.ok(ui.labels[0].removed);
+    assert.equal(ui.slot.textContent,'');
+  }
+});
+
+function certifiedFixture(n=260){
+  const pin={generation:101,epoch:2,baseUrl:'local'};
+  const rows=Array.from({length:n},(_,i)=>({...confirmed,rank:i+1,globalRank:i+1,fieldSize:n,timingVersion:2,
+    accountId:'r'+String(i).padStart(3,'0'),timeMs:i+1}));
+  const bound=()=>Array.from({length:Math.ceil(n/100)},(_,i)=>({offset:i*100,maxTimeMs:rows[Math.min(i*100+99,n-1)].timeMs}));
+  const manifest=()=>({trackId:'summer1',totalEntries:n,pageSize:100,pageBounds:bound(),sourceComplete:true,ranksExact:true,totalEntriesExact:true});
+  const reader=async kind=>{assert.equal(kind,'track-manifest');return manifest();};
+  reader.packageInfo=()=>pin;
+  reader.certifiedNativeTrackWindow=async({offset,limit,onlyVerified})=>{
+    assert.equal(onlyVerified,false);
+    const self=rows.find(r=>r.accountId==='me');
+    return {rows:rows.slice(offset,offset+limit),own:self?{id:1,frames:self.frames,position:self.rank}:null,total:n,package:{...pin}};
+  };
+  return {reader,rows,pin};
+}
+
+test('certified finish validates the insertion, including a whole tie across a page and own replacement',async()=>{
+  const c=finishContext([]),{reader,rows,pin}=certifiedFixture();
+  const compare=timeMs=>c.certifiedFinishPlace(reader,'summer1',{...confirmed,timeMs},pin,()=>true);
+  rows[99].timeMs=101;rows[99].accountId='aa';
+  assert.equal((await compare(101)).place,101);
+  assert.equal((await compare(261)).place,261);
+  rows[180].accountId='me';
+  assert.equal((await compare(145)).place,145);
+  assert.equal((await compare(181)).entry.rank,181);
+  const slower=await compare(190);
+  assert.equal(slower.faster,true);assert.equal(slower.place,undefined);
+});
+
+test('missing rank, wrong range, wrong epoch or a partial prefix never proves a place',async()=>{
+  for(const bad of ['rank','gap','epoch','owner','track','own lookup','total','partial','time','version']){
+    const c=finishContext([]),{reader,pin}=certifiedFixture();
+    const get=reader.certifiedNativeTrackWindow;
+    reader.certifiedNativeTrackWindow=async req=>{
+      const result=await get(req);
+      if(req.offset===0)return result;
+      const row=result.rows[0];
+      if(bad==='rank')row.rank=9;
+      if(bad==='gap')row.timeMs=0;
+      if(bad==='epoch')result.package.epoch++;
+      if(bad==='owner')row.accountId='me';
+      if(bad==='track')row.trackId='daily';
+      if(bad==='own lookup')delete result.own;
+      if(bad==='total')result.total++;
+      if(bad==='partial')result.rows.pop();
+      if(bad==='time')row.timeMs=1500;
+      if(bad==='version')delete row.timingVersion;
+      return result;
+    };
+    assert.equal(await c.certifiedFinishPlace(reader,'summer1',{...confirmed,timeMs:111},pin,()=>true),null,bad);
+  }
+});
+
+test('late certified placement updates this same screen only, with exact identity, generation and replay',async()=>{
+  for(const mode of ['guest','confirmed','hash','not verified','aba','auth','new track','new run','epoch','rollover','screen']){
+    const c=finishContext([],[],{missing:true,hash:mode==='hash'?'b'.repeat(64):undefined});
+    const {reader,rows,pin}=certifiedFixture();
+    const ui=mountFinish(c);
+    const pending=Promise.withResolvers();
+    if(mode==='guest')c.window.firebase.auth=()=>({currentUser:null});
+    if(['confirmed','hash','not verified'].includes(mode)){
+      rows[54].accountId='me';
+      if(mode==='not verified')rows[54].runVerified=false;
+    }
+    c.publicSnapshotReaderPromise=pending.promise;
+    assert.equal(await c.finish(),99);
+    if(mode==='aba')c.ghostAccountVisit+=3;
+    if(mode==='auth')c.ghostAuthVisit++;
+    if(mode==='new track')c.rankedTrackNavigationEpoch++;
+    if(mode==='new run')c.nativeRecordingEpoch++;
+    if(mode==='rollover')c.publicSnapshotGeneration++;
+    if(mode==='screen')c.document.querySelector=()=>({...ui.host});
+    if(mode==='epoch'){
+      const get=reader.certifiedNativeTrackWindow;
+      reader.certifiedNativeTrackWindow=async req=>{const res=await get(req);pin.epoch++;return res;};
+    }
+    pending.resolve(reader);await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(ui.slot.textContent,mode==='confirmed'||mode==='guest'?'#55':'',mode);
+    if(mode==='confirmed')assert.equal(ui.labels[0].textContent,'Published');
+    assert.deepEqual(c.saved,['recorded-run']);
+  }
+});
+
+test('bounded recovery retries snapshot evidence in place, not the submission',async()=>{
+  const c=finishContext([],[],{missing:true});
+  let now=2000,calls=0;
+  c.Date={now:()=>now};
+  const ui=mountFinish(c),{reader}=certifiedFixture(),get=reader.certifiedNativeTrackWindow;
+  reader.certifiedNativeTrackWindow=async req=>++calls===1?null:get(req);
+  c.publicSnapshotReaderPromise=Promise.resolve(reader);
+  assert.equal(await c.finish(),99);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(ui.slot.textContent,'');
+  now+=1600;ui.jobs.shift()();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(ui.slot.textContent,'#55');
+  assert.deepEqual(c.saved,['recorded-run']);
+});
+
+test('newer or hidden PB in a reused finish node suppresses delayed evidence',async()=>{
+  for(const mode of ['clock','hidden','event']){
+    const c=finishContext([],[],{missing:true}),ui=mountFinish(c);
+    const {reader}=certifiedFixture();
+    const lookup=reader.certifiedNativeTrackWindow;
+    reader.certifiedNativeTrackWindow=async req=>{
+      const original=ui.host.querySelector;
+      ui.host.querySelector=s=>s.includes('.time')&&mode==='clock'?{textContent:'00:00.066'}:
+        s.includes('personal-best')&&mode==='hidden'?null:original(s);
+      if(mode==='event')c.eventUi={isEntered:()=>true};
+      return lookup(req);
+    };
+    c.publicSnapshotReaderPromise=Promise.resolve(reader);
+    assert.equal(await c.finish(),99);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(ui.slot.textContent,'',mode);
+    assert.ok(ui.labels[0].removed);
+  }
+});
+
+test('a faster certified PB cannot be downgraded to a conflicting fallback #1',async()=>{
+  const c=finishContext([],[],{missing:true}),ui=mountFinish(c);
+  const {reader,rows}=certifiedFixture();
+  rows[0].accountId='me';
+  let fallbacks=0;
+  reader.trackWindow=async id=>{
+    fallbacks++;
+    return {trackId:id,offset:0,complete:true,sourceComplete:true,totalEntriesExact:true,
+      ranksExact:true,hasMore:false,totalEntries:1,entries:[{...confirmed,accountId:'other',timeMs:90}]};
+  };
+  c.publicSnapshotReaderPromise=Promise.resolve(reader);
+  assert.equal(await c.finish(),99);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(fallbacks,0);
+  assert.equal(ui.slot.textContent,'');
+  assert.match(ui.labels[0].textContent,/faster/i);
+});
+
+test('a retired finish cannot erase its successor and eviction clears all comparison text',async()=>{
+  const c=finishContext([{...confirmed,accountId:'other',timeMs:60}]),ui=mountFinish(c);
+  assert.equal(await c.finish(),99);
+  assert.equal(ui.slot.textContent,'#1');
+  c.board.entries[0].timeMs=44;
+  assert.equal(await c.finish(),99);
+  ui.jobs.shift()();
+  assert.equal(ui.slot.textContent,'#2');
+  assert.ok(ui.labels[0].removed);
+  c.board.complete=false;c.trackCacheGeneration++;
+  ui.jobs.shift()();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(ui.slot.textContent,'');
+  assert.equal(ui.labels[1].title,'');
+  assert.ok(!ui.classes.has('show-position'));
+  assert.match(ui.labels[1].textContent,/pending/);
 });

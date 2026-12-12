@@ -1,14 +1,23 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 559,
+    "number": 560,
     "version": "0.6.3",
-    "revision": 465,
+    "revision": 466,
     "notes": [
-      "Fixed a problem that blocked event standings checks and replay recovery on newer snapshots. Pending runs still need verification. This update does not change standings or award points."
+      "Personal bests now show a provisional place at the finish when the published field supports it, even when signed out. A delayed comparison can appear without leaving the results screen."
     ]
   },
   "entries": [
+    {
+      "number": 559,
+      "title": "Authenticate compact event snapshots during replay recovery",
+      "commit": "64e38eb6ad25fddaba1299038870778c8f9dbaad",
+      "committedAt": "2026-12-12T17:25:58.000Z",
+      "notes": [
+        "Fixed a problem that blocked event standings checks and replay recovery on newer snapshots. Pending runs still need verification. This update does not change standings or award points."
+      ]
+    },
     {
       "number": 558,
       "title": "Keep Workshop choices and unlock details usable on short screens",
@@ -181,13 +190,6 @@
         "Ranked snapshot 100 adds 1,709 verified results and updates 392 faster personal bests across 49 tracks.",
         "Overall rankings, event standings, profiles, and Workshop data carry forward unchanged."
       ]
-    },
-    {
-      "number": null,
-      "title": "Publish verified PolyTrack Ranked snapshot generation 100",
-      "commit": "84f6a6c217952df62eaaa7984523ede210bdb560",
-      "committedAt": "2026-12-06T08:43:54.000Z",
-      "notes": []
     }
   ],
   "coverage": {
