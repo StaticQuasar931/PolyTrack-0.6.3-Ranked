@@ -184,7 +184,10 @@ html body .menu-ui > .info > .social-links > a > img {
   display: none !important;
 }
 
-.track-selection-ui .tracks-container .track.sq-extra-tracks-entry > .button > .thumbnail {
+@media (max-width: 600px) and (orientation: portrait) {
+  .track-selection-ui .sq-extra-tracks-entry > .button > .thumbnail { display: block; }
+}
+.track-selection-ui .track.sq-extra-tracks-entry > .button > .thumbnail {
   box-sizing: border-box;
   width: 100% !important;
   height: 176px !important;

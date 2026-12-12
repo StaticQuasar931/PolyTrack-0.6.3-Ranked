@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 554,
+  "number": 555,
   "version": "0.6.3",
-  "revision": 460,
+  "revision": 461,
   "notes": [
-    "Official leaderboards like Summer 1 can now open on the first 20 results without loading every page. Your position still uses the full standings."
+    "On phones, the Extra Tracks card now keeps the full artwork between the title and track count."
   ],
-  "preparedAt": "2026-12-12T11:18:50.000Z",
-  "committedAt": "2026-12-12T11:38:39.000Z"
+  "preparedAt": "2026-12-12T12:09:37.866Z",
+  "committedAt": "2026-12-12T12:17:06.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
