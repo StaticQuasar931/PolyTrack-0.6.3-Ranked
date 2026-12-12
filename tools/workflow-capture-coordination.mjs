@@ -1,4 +1,5 @@
-import {readPrivateSnapshotIndex} from './private-snapshot-index.mjs';
+import {expandFullSnapshotIndex,readPrivateSnapshotIndex} from './private-snapshot-index.mjs';
+import {checkRetainedEventCredit} from './check-retained-event-credit.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {createHash, randomUUID} from 'node:crypto';
@@ -43,6 +44,10 @@ async function validateNativeTotalsOverlay(root, value, manifest, capturedBoards
   const overlay = value.nativeEventOverlay, isHash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
   const rebased=overlay?.source==='trusted-published-rebase';
   const allowed=rebased?['version','totalsBaselineDigest','rollingSource','source','publishedBaseline','backendPairingDigest','finiteCoverage','retainedPeriodIds']:['version','totalsBaselineDigest','rollingSource'];
+  if (rebased && Object.hasOwn(overlay, 'permanentSource')) {
+    await checkRetainedEventCredit(root, value, capturedBoards);
+    allowed.push('permanentSource');
+  }
   if (!object(overlay) || overlay.version !== 'native-event-overlay-v1' ||
       !isHash(overlay.totalsBaselineDigest) || Object.keys(overlay).some(key => !allowed.includes(key)))
     throw Error('Invalid native event totals overlay');
@@ -301,7 +306,7 @@ export async function captureBinding(root) {
   if (!/^public-snapshots[1-9]\d*$/.test(directory)) throw Error('Invalid snapshot pointer');
   if (!(await fs.lstat(path.join(root, directory))).isDirectory()) throw Error('Invalid snapshot directory');
   const indexBytes = await readPrivateSnapshotIndex(path.resolve(root,directory,'index.json'));
-  const index = JSON.parse(indexBytes);
+  const index = expandFullSnapshotIndex(JSON.parse(indexBytes));
   if (index.schemaVersion !== 1 || index.generation !== Number(directory.slice(16)) ||
       index.encoding !== 'gzip-xor-a7-v1' || !index.files || Array.isArray(index.files) ||
       typeof index.files !== 'object' || !Object.keys(index.files).length) throw Error('Invalid snapshot index');

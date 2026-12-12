@@ -9,6 +9,31 @@ const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const base=(commit,generation=75)=>`https://cdn.jsdelivr.net/gh/${SNAPSHOT_CDN_REPOSITORY}@${commit.repeat(40)}/public-snapshots${generation}/`;
 const mapping=(count=4)=>({schemaVersion:1,metadataBase:base('a'),payloadBases:['b','c','d','e'].slice(0,count).map(commit=>base(commit))});
 const id='1'.repeat(64),logical='profiles/'+id+'.json';
+test('102 distributes by the fourth digit; older releases keep the first digit',()=>{
+  const map=g=>({schemaVersion:g===102?2:1,metadataBase:base('a',g),payloadBases:['b','c','d','e'].map(k=>base(k,g))});
+  for(const g of [101,102,101]){
+    const m=map(g),valid=parseSnapshotPayloadShards(m);
+    assert.deepEqual(valid,m);
+    assert.equal(parseSnapshotPayloadShards({...m,schemaVersion:g===102?1:2}),null);
+    for(let i=0;i<16;i++)for(let j=0;j<16;j++){
+      const name=i.toString(16)+'00'+j.toString(16)+'d'.repeat(60)+'.bin';
+      assert.equal(snapshotPayloadBase(valid,m.metadataBase,name),m.payloadBases[(g===102?j:i)%4]);
+    }
+    assert.equal(snapshotPayloadBase(valid,m.metadataBase,'index.json'),m.metadataBase);
+  }
+  assert.equal(parseSnapshotPayloadShards({...map(102),payloadBases:map(102).payloadBases.slice(0,2)}),null);
+});
+test('102 compact reader loads the exact profile from its bound immutable payload',async()=>{
+  const payload=await entry(),map={schemaVersion:2,metadataBase:base('a',102),payloadBases:['b','c','d','e'].map(k=>base(k,102))};
+  const calls=[];
+  const read=createPublicSnapshotReader({packed:true,baseUrl:map.metadataBase,payloadShards:map,byteCache:null,fetchImpl:async url=>{
+    const href=String(url);calls.push(href);
+    if(href===map.metadataBase+'index.json')return Response.json({...index(payload.record),generation:102});
+    assert.equal(href,map.payloadBases[parseInt(payload.record.path[3],16)%4]+payload.record.path);
+    return new Response(payload.bytes);
+  }});
+  assert.equal((await read('profile',id)).name,payload.value.name);assert.equal(calls.length,2);
+});
 async function entry(n=1){
   const value={accountId:id,name:'Racer '+n,updatedAt:n},bytes=await encodeSnapshot(value),sha256=hash(bytes);
   return {value,bytes,record:{path:sha256+'.bin',sha256,decodedBytes:Buffer.byteLength(JSON.stringify(value))}};

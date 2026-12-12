@@ -5,7 +5,7 @@ import {readFile, appendFile, mkdtemp, mkdir, writeFile} from 'node:fs/promises'
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {SNAPSHOT_CDN_REPOSITORY,PAYLOAD_SHARDS_META,parseSnapshotPayloadShards,snapshotPayloadShard,snapshotPayloadBase} from './snapshot-payload-shards.mjs';
+import {SNAPSHOT_CDN_REPOSITORY,PAYLOAD_SHARDS_META,parseSnapshotPayloadShards,snapshotPayloadShard,snapshotPayloadBase,snapshotPayloadVersion} from './snapshot-payload-shards.mjs';
 
 export const REPOSITORY = SNAPSHOT_CDN_REPOSITORY;
 export const POINTER_BRANCH = 'cdn-release';
@@ -69,7 +69,7 @@ export async function releasePlan({root, commit, read = file => readFile(path.jo
   const payloadProbes = new Set();
   for (const entry of Object.values(pack.files)) {
     if (!entry || !/^[a-f0-9]{64}$/.test(entry.sha256) || entry.path !== entry.sha256+'.bin') throw Error('Invalid snapshot payload binding');
-    const shard = snapshotPayloadShard(entry.path,PAYLOAD_SHARD_COUNT);
+    const shard = snapshotPayloadShard(entry.path,PAYLOAD_SHARD_COUNT,snapshotPayloadVersion(directory));
     if (!payloadProbes.has(shard)) { probes.add(directory+'/'+entry.path); payloadProbes.add(shard); }
   }
   // Keep the offline proof index intact; the CDN copy can derive the blob path from its digest.
@@ -209,11 +209,11 @@ export function bindSnapshotPackage(plan, snapshotCommit, payloadCommits) {
   let mapping = null, payloadMeta = '';
   if (payloadCommits !== undefined) {
     if (!Array.isArray(payloadCommits) || payloadCommits.some(commit=>!sha(commit))) throw Error('Invalid payload package commits');
-    mapping = parseSnapshotPayloadShards({schemaVersion:1,metadataBase:absolute,payloadBases:payloadCommits.map(commit=>
+    mapping = parseSnapshotPayloadShards({schemaVersion:snapshotPayloadVersion(plan.pointer.snapshotDirectory),metadataBase:absolute,payloadBases:payloadCommits.map(commit=>
       'https://cdn.jsdelivr.net/gh/'+REPOSITORY+'@'+commit+'/'+plan.pointer.snapshotDirectory+'/')});
     if (!mapping || plan.entryHtml.includes(PAYLOAD_SHARDS_META)) throw Error('Invalid payload package binding');
     const covered = new Set(plan.files.filter(file=>file.path.startsWith(plan.pointer.snapshotDirectory+'/'))
-      .map(file=>snapshotPayloadShard(file.path.slice(plan.pointer.snapshotDirectory.length+1),payloadCommits.length)));
+      .map(file=>snapshotPayloadShard(file.path.slice(plan.pointer.snapshotDirectory.length+1),payloadCommits.length,mapping.schemaVersion)));
     if (payloadCommits.some((_,i)=>!covered.has(i))) throw Error('Missing payload package readiness probe');
     payloadMeta = '\n<meta name="'+PAYLOAD_SHARDS_META+'" content="'+JSON.stringify(mapping).replaceAll('"','&quot;')+'">';
   }
@@ -254,7 +254,9 @@ export async function publishAssetTree(plan, git, {partition='all', entryHtml, s
   const entries = listReleaseTreeEntries(plan,git,partition);
   const requiredFiles = new Set(plan.files.map(file=>file.path));
   const snapshotPath = file => file.startsWith(plan.pointer.snapshotDirectory+'/');
-  const payloadShard = file => snapshotPath(file) ? snapshotPayloadShard(file.slice(plan.pointer.snapshotDirectory.length+1),shardCount) : null;
+  const version = snapshotPayloadVersion(plan.pointer.snapshotDirectory);
+  if (version===2 && shardCount!==4) throw Error('Snapshot 102 requires four payload shards');
+  const payloadShard = file => snapshotPath(file) ? snapshotPayloadShard(file.slice(plan.pointer.snapshotDirectory.length+1),shardCount,version) : null;
   const belongs = file => partition==='payload' ? payloadShard(file)===shardIndex : partition==='metadata'
     ? snapshotPath(file) && payloadShard(file)===null || file==='snapshot-current.json' : partition==='snapshot'
     ? snapshotPath(file) || file==='snapshot-current.json'

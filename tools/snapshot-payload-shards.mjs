@@ -3,9 +3,16 @@ export const SNAPSHOT_CDN_REPOSITORY = 'StaticQuasar931/PolyTrack-0.6.3-Ranked';
 export const PAYLOAD_SHARDS_META = 'polytrack-snapshot-payload-shards';
 const basePattern = /^https:\/\/cdn\.jsdelivr\.net\/gh\/StaticQuasar931\/PolyTrack-0\.6\.3-Ranked@([a-f0-9]{40})\/(public-snapshots[1-9]\d*)\/$/;
 
-export function snapshotPayloadShard(path, count) {
-  if (![2,4].includes(count) || typeof path !== 'string' || path.length !== 68 || !/^[a-f0-9]{64}\.bin$/.test(path)) return null;
-  return parseInt(path[0],16) % count;
+// The first nibble puts several large directories on one shard in 102.
+// Pin its alternate routing to the generation, never to the current launcher.
+export function snapshotPayloadVersion(directory) {
+  return directory === 'public-snapshots102' ? 2 : 1;
+}
+
+export function snapshotPayloadShard(path, count, version=1) {
+  if (![2,4].includes(count) || !(version===1 || (version===2 && count===4)) ||
+      typeof path !== 'string' || path.length !== 68 || !/^[a-f0-9]{64}\.bin$/.test(path)) return null;
+  return parseInt(path[version===2 ? 3 : 0],16) % count;
 }
 
 export function parseSnapshotPayloadShards(value) {
@@ -14,15 +21,16 @@ export function parseSnapshotPayloadShards(value) {
       if (value.length > 4096) return null;
       value = JSON.parse(value);
     }
-    if (!value || value.schemaVersion !== 1 || typeof value.metadataBase !== 'string' ||
+    if (!value || typeof value.metadataBase !== 'string' ||
         !Array.isArray(value.payloadBases) || ![2,4].includes(value.payloadBases.length)) return null;
     const metadata = basePattern.exec(value.metadataBase);
-    if (!metadata || metadata[0] !== value.metadataBase || Array.from(value.payloadBases).some(base => {
+    if (!metadata || metadata[0] !== value.metadataBase || value.schemaVersion !== snapshotPayloadVersion(metadata[2]) ||
+        (value.schemaVersion===2 && value.payloadBases.length!==4) || Array.from(value.payloadBases).some(base => {
       const match = typeof base === 'string' ? basePattern.exec(base) : null;
       return !match || match[0] !== base || match[2] !== metadata[2];
     }) ||
         new Set([value.metadataBase,...value.payloadBases]).size !== value.payloadBases.length+1) return null;
-    return Object.freeze({schemaVersion:1,metadataBase:value.metadataBase,payloadBases:Object.freeze([...value.payloadBases])});
+    return Object.freeze({schemaVersion:value.schemaVersion,metadataBase:value.metadataBase,payloadBases:Object.freeze([...value.payloadBases])});
   } catch { return null; }
 }
 
@@ -36,6 +44,6 @@ export function documentSnapshotPayloadShards() {
 
 export function snapshotPayloadBase(mapping, packageBase, path) {
   if (!mapping || mapping.metadataBase !== packageBase) return packageBase;
-  const shard = snapshotPayloadShard(path,mapping.payloadBases.length);
+  const shard = snapshotPayloadShard(path,mapping.payloadBases.length,mapping.schemaVersion);
   return shard === null ? packageBase : mapping.payloadBases[shard];
 }

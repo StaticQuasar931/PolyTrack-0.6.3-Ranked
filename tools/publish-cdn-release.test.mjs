@@ -542,7 +542,10 @@ test('the current shipped snapshot fits per-package CDN budgets without dropping
   for(let shardIndex=0;shardIndex<4;shardIndex++){
     const payload=await publishAssetTree(plan,git,{partition:'payload',shardIndex});payloads.push(payload);
     assert.ok(payload.archiveBytes<49000000);
-    for(const file of selected){assert.equal(snapshotPayloadShard(file.slice(plan.pointer.snapshotDirectory.length+1),4),shardIndex);
+    for(const file of selected){
+      const name=file.slice(plan.pointer.snapshotDirectory.length+1);
+      const digit=plan.pointer.snapshotDirectory==='public-snapshots102'?3:0;
+      assert.equal(parseInt(name[digit],16)%4,shardIndex);
       assert.ok(!union.has(file),'payload partitions must be disjoint');union.add(file);}
   }
   assert.deepEqual([...union].filter(file=>file.startsWith(plan.pointer.snapshotDirectory+'/')).sort(),snapshotFiles.sort(),'all original snapshot files retained exactly once');
