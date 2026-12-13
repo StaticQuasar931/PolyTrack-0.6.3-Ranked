@@ -2,14 +2,23 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 572,
+    "number": 573,
     "version": "0.6.3",
-    "revision": 477,
+    "revision": 478,
     "notes": [
-      "Open Mount Eridanus from the featured tile or Event Standings before its first standings arrive. Practice runs are not submitted."
+      "Reviewed display names now stay consistent on saved leaderboards, profiles and event replay labels. Times and points are unchanged."
     ]
   },
   "entries": [
+    {
+      "number": 572,
+      "title": "Open the new Kodub week before its first standings arrive",
+      "commit": "4e361c3a40b5b0d5b57c8fc7453e07a802ce72e0",
+      "committedAt": "2026-12-13T20:42:05.000Z",
+      "notes": [
+        "Open Mount Eridanus from the featured tile or Event Standings before its first standings arrive. Practice runs are not submitted."
+      ]
+    },
     {
       "number": 570,
       "title": "Restore indexed Watch and Race for long verified recordings",
@@ -191,15 +200,6 @@ const historyData = {
       "committedAt": "2026-12-12T09:21:54.000Z",
       "notes": [
         "Race your own ghost with its saved Workshop parts, including after Retry. When no local recording is available, verified Race ghosts can use the published look."
-      ]
-    },
-    {
-      "number": 551,
-      "title": "Show published leaderboard comparisons on personal bests",
-      "commit": "cf9153d9874f9a6a1da33bb4d74f941ea429ddf6",
-      "committedAt": "2026-12-12T08:31:22.000Z",
-      "notes": [
-        "New personal bests now show where they would place on a complete published leaderboard, or why placement is pending."
       ]
     }
   ],

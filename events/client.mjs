@@ -1,5 +1,5 @@
-import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=477';
-import {readSavedArchiveTrack} from './archive-track.mjs?v=477';
+import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=478';
+import {readSavedArchiveTrack} from './archive-track.mjs?v=478';
 import {preparePublishedEventGhost} from './public-replay.mjs';
 import {getPlaybackWorkerBridge} from '../tools/playback-worker-bridge.mjs';
 const {connectSavedPlayback,createSavedPractice,decoratePracticeRow}=(()=>{
@@ -276,9 +276,9 @@ import {createEventSession,keepEventBest,matchingEventRuns} from './session.mjs'
 import {installNativeLocalBinding} from './native-binding.mjs?v=153';
 import {installFinishCapture} from './native-finish.mjs';
 import {prepareOwnEventGhost} from './native-replay.mjs';
-import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=477';
-import {finishOrdinal} from '../tools/finish-presentation.mjs?v=477';
-import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=477';
+import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=478';
+import {finishOrdinal} from '../tools/finish-presentation.mjs?v=478';
+import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=478';
 const eventAwardRowRestricted=row=>publishedEventAwardPresentation(row).status==='held';
 const STORE='polytrack-062-events-v1',QUEUE=STORE+'-queue',BEST=STORE+'-best';
 const SUBMISSION_RETRY=STORE+'-submission-retry-v1';
@@ -2191,7 +2191,7 @@ export function installEvents(bridge){
       const payload=replayCache.get(key)||await readReplay?.(period.id,row.accountId,row.pending?row.runId:null,{timeMs:row.timeMs,trackId:period.trackId,runId:row.runId||null,replayHash:row.replayHash});
       if(!current())throw Error('Event replay context changed.');
       if(!payload)throw Error(session.archive?'Saved archived replay is unavailable.':'Saved event replay unavailable.');
-      const ghost=await preparePublishedEventGhost({require:bridge.require(),row:payload,period,entry:row,viewer:session.accountId});
+      const ghost=await preparePublishedEventGhost({require:bridge.require(),row:payload,period,entry:{...row,name:displayName(row)},viewer:session.accountId});
       if(!current())throw Error('Event replay context changed.');
       if(!ghost)throw Error('Saved event replay unavailable.');
       replayFailures.delete(ghostKey);replayCache.set(key,payload);preparedGhosts.set(ghostKey,ghost);
