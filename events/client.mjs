@@ -1,5 +1,5 @@
-import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=469';
-import {readSavedArchiveTrack} from './archive-track.mjs?v=469';
+import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=470';
+import {readSavedArchiveTrack} from './archive-track.mjs?v=470';
 import {preparePublishedEventGhost} from './public-replay.mjs';
 import {getPlaybackWorkerBridge} from '../tools/playback-worker-bridge.mjs';
 import {eventFinishPlace} from './placement.mjs';
@@ -7,9 +7,9 @@ import {createEventSession,keepEventBest,matchingEventRuns} from './session.mjs'
 import {installNativeLocalBinding} from './native-binding.mjs?v=153';
 import {installFinishCapture} from './native-finish.mjs';
 import {prepareOwnEventGhost} from './native-replay.mjs';
-import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=469';
-import {finishOrdinal} from '../tools/finish-presentation.mjs?v=469';
-import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=469';
+import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=470';
+import {finishOrdinal} from '../tools/finish-presentation.mjs?v=470';
+import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=470';
 const eventAwardRowRestricted=row=>publishedEventAwardPresentation(row).status==='held';
 const STORE='polytrack-062-events-v1',QUEUE=STORE+'-queue',BEST=STORE+'-best';
 const SUBMISSION_RETRY=STORE+'-submission-retry-v1';
@@ -939,17 +939,17 @@ export function createNormalKodubErpDecorator(bridge){
 export function renderInterimStandings(view,bridge,title,redraw){
   const {board,interim,period}=view,{access,capture}=interim;
   const label=access.label(capture);
-  const signature=JSON.stringify([label,view.page,bridge.filterRevision?.(),bridge.identityRevision?.()]);
+  const signature=JSON.stringify([label,view.page,bridge.filterRevision?.(),bridge.identityRevision?.(),board.__pt062EventRows?.version]);
   if(view.signature===signature)return;
   view.signature=signature;
   if(view.watch)view.watch.disabled=true;
   const container=board.querySelector('.container'),total=board.querySelector('.total-players');
   container.replaceChildren();
   container.setAttribute('aria-busy','false');
-  board.querySelector('h2').textContent='Saved non-final standings';
-  board.querySelector('h3').textContent=title;
-  board.title='Read-only event capture. Counts and places are frozen, not live or final.';
-  if(!label){
+  // Keep the native leaderboard heading. The track already has its own title.
+  board.querySelector('h3').textContent=eventName(period.kind)+' | Practice only | Non-final';
+  board.title=title+'. No event submissions or awards.';
+  if(!label||!capture){
     total.textContent='Standings changed. Reopen Events.';
     total.setAttribute('aria-label',total.textContent);
     board.querySelector('.pages').replaceChildren();
@@ -960,12 +960,29 @@ export function renderInterimStandings(view,bridge,title,redraw){
   const filtered=bridge.filterRows?.(capture.rows,{event:true,trackId:period.trackId,complete:false});
   const visible=filtered?.active?new Set(filtered.rows.map(row=>row.accountId)):null;
   const rows=visible?capture.rows.filter(row=>visible.has(row.accountId)):capture.rows;
+  const pages=board.querySelector('.pages'),focused=pages.ownerDocument.activeElement;
+  const restore=pages.contains(focused);
   const page=renderEventPagination(view,rows.length,redraw);
-  total.textContent=label+(visible?' | '+rows.length+' visible':'')+' | Page '+(page.page+1)+' of '+page.pageCount;
-  total.setAttribute('aria-label',total.textContent);
+  if(restore){
+    const controls=[...pages.querySelectorAll('button:not(:disabled)')];
+    const same=controls.find(button=>button.getAttribute('aria-label')===focused.getAttribute('aria-label'));
+    (same||controls[0]||board.querySelector('button.back'))?.focus({preventScroll:true});
+  }
+  total.textContent=label+(visible?' | '+rows.length+' visible':'');
+  total.setAttribute('aria-label',total.textContent+' | Page '+(page.page+1)+' of '+page.pageCount);
+  const findMe=board.querySelector('.sq-event-find-me');
+  if(findMe){
+    const mine=rows.findIndex(row=>row.accountId===view.accountId);
+    findMe.disabled=mine<0;
+    findMe.onclick=()=>{
+      if(mine<0||!access.current()||!board.contains(findMe))return;
+      view.changePage(Math.floor(mine/20));
+      board.querySelector('button.main.self')?.scrollIntoView({block:'nearest'});
+    };
+  }
   const renderer=board.__pt062EventRows;
   if(!rows.length||renderer?.version!==1){
-    container.textContent=rows.length?'Saved standings renderer unavailable.':!capture.entrants?'No entrants at this cutoff. Practice only.':'No saved results match your filters.';
+    container.textContent=rows.length?'Saved standings renderer unavailable.':!capture.entrants?'No entrants at this cutoff. Practice only.':!capture.rows.length?'No verified results at this cutoff.':'No saved results match your filters.';
     return;
   }
   for(const row of rows.slice(page.offset,page.offset+20)){
@@ -1045,9 +1062,9 @@ export function installEvents(bridge){
     }).catch(()=>permanent).finally(()=>{permanentFetching=null;tick();});
     return permanentFetching;
   }
-  async function loadCatalog(force=false){
+  async function loadCatalog(force=false,cachedOnly=false){
     if(fetching)return fetching;if(!force&&catalogAt&&now()<catalogFreshUntil)return catalog;
-    fetching=bridge.readCatalog().then(storeCatalog).catch(error=>{catalogAt=now();catalogFreshUntil=eventCatalogFreshUntil(catalog.periods,catalogAt);if(!catalog.periods?.length)throw error;return catalog;}).finally(()=>{fetching=null;tick();});
+    fetching=bridge.readCatalog().then(storeCatalog).catch(error=>{catalogAt=now();catalogFreshUntil=eventCatalogFreshUntil(catalog.periods,catalogAt);if(!catalog.periods?.length)throw error;return catalog;}).finally(()=>{fetching=null;tick({cachedOnly});});
     return fetching;
   }
   async function snapshot(period,force=false){
@@ -1156,71 +1173,165 @@ export function installEvents(bridge){
     try{capture=installFinishCapture({Car:binding.Car,bindCar:car=>{const context=binding.bindCar(car);if(context){latestFinish=null;sessions.bind(context);}return context;},shouldCapture:context=>context.accountId===bridge.accountId()&&activePeriods().some(period=>period.trackId===context.trackId),validateFinish:binding.validateFinish,onFinish:captured,onError:()=>message('Event recording could not be captured. Your normal PB still saves.')});}
     catch(error){binding.stop();throw error;}
   }
-  const interimFor=p=>typeof bridge.readInterimEvent==='function'&&p?.scheduleOnly===true&&
-    ['weekly','daily','kodub'].includes(p.kind)&&p.archived!==true&&!p.historyOnly;
-  async function openInterim(period){
+  let pendingPreview=null;
+  let previewNotice=null;
+  function clearPreviewNotice(){
+    previewNotice?.remove();previewNotice=null;
+  }
+  function previewFailure(text='Saved event standings unavailable. Reopen Events to check again.'){
+    if(dialog){message(text);return false;}
+    clearPreviewNotice();
+    if(typeof bridge.showRankedTrackNavigationError==='function'){
+      try{
+        bridge.showRankedTrackNavigationError(text);
+        previewNotice=document.getElementById('rankedTrackNavigationError');
+        if(!previewNotice||previewNotice.getClientRects().length)return false;
+        // The track selection menu may be hidden behind a mounted preview.
+        clearPreviewNotice();
+      }catch{}
+    }
+    const notice=previewNotice=document.createElement('div'),closeButton=document.createElement('button');
+    notice.className='overall-empty compact sq-preview-error';notice.setAttribute('role','alert');
+    notice.style.cssText='position:fixed;z-index:2147483647;left:50%;bottom:12px;transform:translateX(-50%);max-width:90vw;padding:12px;background:#17264e;color:white;pointer-events:auto';
+    notice.textContent=text;
+    closeButton.type='button';closeButton.className='button';closeButton.textContent='Close';
+    closeButton.onclick=()=>{if(previewNotice===notice)clearPreviewNotice();};
+    notice.append(closeButton);document.body.append(notice);
+    return false;
+  }
+  const interimKeys=['id','kind','trackId','startsAt','endsAt','maxRp','entrantLimit'];
+  // Guest IDs bind the lifetime of a read-only visit, never a run or an award.
+  const previewViewer=id=>typeof id==='string'&&(EVENT_RECORD_HASH.test(id)||/^guest-[a-zA-Z0-9_.:-]{1,122}$/.test(id));
+  // A missing package reader must not turn a snapshot schedule into a race.
+  // Older live-service clients have neither a package reader nor snapshot mode.
+  const interimFor=p=>p?.scheduleOnly===true&&
+    ['weekly','daily','kodub'].includes(p.kind)&&p.archived!==true&&!p.historyOnly&&
+    (typeof bridge.readInterimEvent==='function'||bridge.snapshotOnly?.()===true);
+  async function openFeaturedKodub(period,isCurrent){
+    if(dialog||period?.kind!=='kodub'||typeof isCurrent!=='function'||!interimKeys.every(k=>Object.hasOwn(period,k)))return false;
+    const assignment={...period},viewer=bridge.accountId(),epoch=bridge.normalEventSnapshotEpoch?.(),source=bridge.readInterimEvent;
+    let cancelled=false;
+    const current=()=>{
+      if(cancelled)return false;
+      try{
+        cancelled=isCurrent()!==true||viewer!==bridge.accountId()||epoch!==bridge.normalEventSnapshotEpoch?.()||
+          source!==bridge.readInterimEvent||bridge.snapshotOnly?.()!==true||
+          now()<assignment.startsAt||now()>=assignment.endsAt;
+      }catch{cancelled=true;}
+      return !cancelled;
+    };
+    if(!previewViewer(viewer)||!Number.isSafeInteger(epoch)||epoch<0||typeof source!=='function'||
+       !Number.isSafeInteger(assignment.startsAt)||!Number.isSafeInteger(assignment.endsAt)||!current())return false;
+    const token=++requestId,attempt=++entryRequest;
+    pendingPreview=attempt;
+    try{
+      await loadCatalog(false,true);
+      if(dialog||requestId!==token||entryRequest!==attempt||!current())return false;
+      // The tile describes a selection, not proof. Read only the catalog object.
+      const matches=catalog.periods.filter(p=>interimFor(p)&&p.enabled!==false&&interimKeys.every(k=>p[k]===assignment[k]));
+      if(matches.length!==1)return false;
+      return (await openInterim(matches[0],current))===true;
+    }catch{return false;}
+    finally{if(pendingPreview===attempt)pendingPreview=null;}
+  }
+  async function openInterim(period,featuredCurrent=null,previewOnly=false){
+    clearPreviewNotice();
+    // The featured tile already reports its own failures.
+    const unavailable=text=>featuredCurrent?false:previewFailure(text);
     const viewer=bridge.accountId(),epoch=bridge.normalEventSnapshotEpoch?.(),source=bridge.readInterimEvent;
-    const keys=['id','kind','trackId','startsAt','endsAt','maxRp','entrantLimit'];
-    const original={...period};
+    const original={...period},visit=bridge.previewVisit?.();
     const eligible=()=>{
-      if(!EVENT_RECORD_HASH.test(viewer)||typeof viewer!=='string'||!Number.isSafeInteger(epoch)||epoch<0||
+      if(bridge.previewVisit?.()!==visit||featuredCurrent&&!featuredCurrent())return false;
+      if(!previewViewer(viewer)||!Number.isSafeInteger(epoch)||epoch<0||
+         !original.id||typeof original.trackId!=='string'||!EVENT_RECORD_HASH.test(original.trackId)||
+         !Number.isSafeInteger(original.startsAt)||!Number.isSafeInteger(original.endsAt)||
          bridge.accountId()!==viewer||bridge.normalEventSnapshotEpoch?.()!==epoch||bridge.readInterimEvent!==source||
          bridge.snapshotOnly?.()!==true||!interimFor(period)||period.enabled===false||
          now()<original.startsAt||now()>=original.endsAt||snapshotFetching.has(original.id))return false;
       const live=(catalog.periods||[]).filter(p=>p?.id===original.id);
       return live.length===1&&interimFor(live[0])&&live[0].enabled!==false&&
-        keys.every(k=>original[k]===live[0][k]&&period[k]===original[k]);
+        interimKeys.every(k=>original[k]===live[0][k]&&period[k]===original[k]);
     };
     const hasBoard=()=>{
       const saved=cache.get(original.id);
       return saved&&(saved._eventSnapshotEpoch===undefined||saved._eventSnapshotEpoch===epoch);
     };
-    if(!eligible()){
-      shell();body('<p role="status">Event selection changed. Reopen Events to check again.</p>');
-      return false;
-    }
-    if(hasBoard())return undefined;
-    shell();selectView('home');selected=null;
+    if(!eligible())return unavailable('Event selection changed. Reopen Events to check again.');
+    if(typeof source!=='function'||hasBoard())return unavailable();
+    // Keep the originating screen (including a null dialog) until the handoff.
     const owner=dialog,token=++requestId,attempt=++entryRequest;
     const wanted=()=>dialog===owner&&requestId===token&&entryRequest===attempt&&bridge.accountId()===viewer;
-    body('<p role="status">Checking saved event standings...</p>');
+    if(owner&&!featuredCurrent)message('Checking saved event standings...');
     let result=null;
+    if(!owner)pendingPreview=attempt;
     try{result=await source(period,()=>wanted()&&eligible()&&!hasBoard());}catch{}
-    if(!wanted())return false;
+    finally{if(pendingPreview===attempt)pendingPreview=null;}
+    if(!wanted()||bridge.previewVisit?.()!==visit||bridge.normalEventSnapshotEpoch?.()!==epoch||
+       bridge.readInterimEvent!==source||bridge.snapshotOnly?.()!==true)return false;
     // A real indexed board belongs to the original 561 path, even if empty.
-    if(eligible()&&result?.kind==='primary')return undefined;
-    let retired=false;
+    if(!featuredCurrent&&!previewOnly&&result?.kind==='primary'&&eligible()&&!hasBoard())return undefined;
+    // The reader returns null for both an absent period and an unreadable
+    // package. Only a matching authenticated capture can authorize practice.
+    const capture=result?.kind==='interim'?result.capture:null;
+    const cutoff=typeof capture?.cutoff==='string'?Date.parse(capture.cutoff):NaN;
+    let retired=!Array.isArray(capture?.rows)||!Number.isSafeInteger(capture.entrants)||
+      capture.entrants<capture.rows.length||!Number.isSafeInteger(cutoff)||
+      cutoff<original.startsAt||cutoff>=original.endsAt||cutoff>now();
+    // A committed field belongs to its visit, not the next request's counter.
+    let committed=false;
     const current=()=>{
-      if(!retired)retired=!eligible()||hasBoard()||result?.kind!=='interim'||!result.current();
+      if(!retired){
+        retired=!!featuredCurrent&&!committed&&!wanted()||!eligible()||!!hasBoard();
+        if(!retired){
+          try{retired=result.current?.()!==true;}catch{retired=true;}
+        }
+      }
       return !retired;
     };
-    if(!current()){
-      body('<p role="status">Saved event standings unavailable. Reopen Events to check again.</p>');
-      return false;
+    if(!current())return unavailable();
+    const stamp=new Date(cutoff).toISOString().slice(0,19).replace('T',' ')+' UTC';
+    const label='Saved at '+stamp+' | '+capture.rows.length+' verified / '+capture.entrants+(capture.entrants===1?' entrant':' entrants');
+    const access={current,label:()=>current()?label:null};
+    const previous=nativeView?.interim?.mounted&&nativeView.interim===archiveIntent?.interim&&
+      !nativeView.interim.opening&&nativeView.interim.access.current()?archiveIntent:null;
+    if(!featuredCurrent&&previous&&interimKeys.every(key=>previous.period[key]===original[key])&&
+       nativeView.root.isConnected&&nativeView.root.__pt062EventWatch?.trackId===original.trackId){
+      // Refresh the existing native page without dispatching a second track click.
+      if(dialog)close();
+      message('');previous.interim.access=access;previous.interim.capture=capture;
+      nativeView.signature='';syncNativeBoard(previous);
+      return archiveIntent===previous&&current();
     }
-    const capture=result.capture;
-    const access={current,label:()=>current()?capture.rows.length+' verified / '+capture.entrants+
-      ' entrants at capture | Practice only | Non-final | '+capture.cutoff.slice(0,19).replace('T',' ')+' UTC':null};
     // A transient non-submitting visit only. Never confirm a schedule, write a
     // snapshot, enter a race, or merge local PBs into the frozen field.
     sessions.leave();eventIntent=null;
     const accountId=viewer;
-    const intent=archiveIntent={archive:true,period,periodId:period.id,trackId:period.trackId,accountId,
+    // Share the non-submitting navigation slot, not the archive UI or replay mode.
+    const intent=archiveIntent={period,periodId:period.id,trackId:period.trackId,accountId,
       interim:{access,capture,opening:true}};
-    close();message('');nativeOpenPermit=true;
+    // A featured visit has no dialog. Keep its request token and focused tile
+    // intact until the bridge replays the original native click.
+    if(!featuredCurrent)close();
+    message('');intent.interim.origin=document.activeElement;nativeOpenPermit=intent;
     try{
-      if(await bridge.openTrack(period.trackId)===false)throw Error('Track unavailable');
+      if(!access.current())throw Error('Event selection changed');
+      const opened=await bridge.openTrack(period.trackId);
+      if(opened===false||featuredCurrent&&opened!==true)throw Error('Track unavailable');
     }catch{
       if(archiveIntent===intent){
-        archiveIntent=null;
-        if(bridge.accountId()===accountId){shell();body('<p>Saved event track unavailable.</p>');}
+        archiveIntent=previous?.interim.access.current()?previous:null;
+        syncNativeBoard(archiveIntent);
+        if(bridge.accountId()===accountId&&bridge.previewVisit?.()===visit&&bridge.normalEventSnapshotEpoch?.()===epoch)
+          return unavailable('Saved event track unavailable.');
       }
       return false;
-    }finally{nativeOpenPermit=false;}
+    }finally{if(nativeOpenPermit===intent)nativeOpenPermit=false;}
     if(archiveIntent!==intent)return false;
     if(!access.current()||bridge.accountId()!==accountId){archiveIntent=null;clearNativeView();return false;}
     intent.interim.opening=false;
-    tick({cachedOnly:true});return archiveIntent===intent&&current();
+    tick({cachedOnly:true});
+    committed=archiveIntent===intent&&current();
+    return committed;
   }
   async function race(period,{direct=false}={}){
     if(interimFor(period)){
@@ -1254,21 +1365,32 @@ export function installEvents(bridge){
     }
     catch(error){const ownsIntent=!!intent&&sessions.current()===intent&&eventIntent===intent;if(ownsIntent){sessions.leave();eventIntent=null;}if((attempt===entryRequest||ownsIntent)&&accountId===bridge.accountId()){shell();message(error.message);body('<p>The event track could not be opened. Your saved records are unchanged.</p>');}return false;}
   }
-  async function openEvent({kind,trackId}={}){
+  async function openEvent({kind,trackId,previewOnly=false}={}){
     const viewer=bridge.accountId(),epoch=bridge.normalEventSnapshotEpoch?.();
-    archiveIntent=null;sessions.leave();eventIntent=null;tick();
-    shell();selectView('home');selected=null;const token=++requestId;
-    body('<p>Checking event availability...</p>');
+    const snapshotMode=bridge.snapshotOnly?.()===true,direct=previewOnly||snapshotMode,visit=bridge.previewVisit?.();
+    clearPreviewNotice();
+    if(!direct||!archiveIntent?.interim||archiveIntent.interim.opening)archiveIntent=null;
+    sessions.leave();eventIntent=null;tick({cachedOnly:direct});
+    if(!direct){shell();selectView('home');selected=null;body('<p>Checking event availability...</p>');}
+    const owner=dialog,token=++requestId,attempt=++entryRequest;
+    const wanted=()=>dialog===owner&&token===requestId&&attempt===entryRequest&&bridge.accountId()===viewer&&
+      (bridge.snapshotOnly?.()===true)===snapshotMode&&
+      (!direct||bridge.previewVisit?.()===visit&&bridge.normalEventSnapshotEpoch?.()===epoch);
+    const unavailable=text=>{if(wanted()){if(direct)return previewFailure(text);body('<p>'+escape(text)+'</p>');}return false;};
+    if(direct&&!owner)pendingPreview=attempt;
     try{
       if(!['daily','weekly','kodub'].includes(kind)||!/^[a-f0-9]{64}$/.test(trackId||''))throw Error('Invalid event assignment.');
-      await loadCatalog();if(!dialog||token!==requestId)return false;
+      await loadCatalog();if(!wanted())return false;
       const matches=activePeriods().filter(p=>p.kind===kind&&p.trackId===trackId);
-      if(matches.length!==1){body('<p>This '+escape(kind)+' event is unavailable for this track. No event race was opened.</p>');return false;}
-      if(interimFor(matches[0])&&(bridge.accountId()!==viewer||bridge.normalEventSnapshotEpoch?.()!==epoch)){
-        body('<p>Event selection changed. Reopen Events to check again.</p>');return false;
+      if(matches.length!==1)return unavailable('This '+kind+' event is unavailable for this track. No event race was opened.');
+      // A featured preview must never fall through to race() on a primary board.
+      if(previewOnly){
+        if(!interimFor(matches[0]))return unavailable('Saved event standings unavailable.');
+        return await openInterim(matches[0],null,true);
       }
       knownPeriods.set(matches[0].id,matches[0]);return await race(matches[0],{direct:true});
-    }catch{if(dialog&&token===requestId)body('<p>Event availability could not be checked. Try again from Events. No event race was opened.</p>');return false;}
+    }catch{return unavailable('Event availability could not be checked. Try again from Events. No event race was opened.');}
+    finally{if(pendingPreview===attempt)pendingPreview=null;}
   }
   function close(){dialog?.__sqArchiveReplayLabels?.disconnect();entryRequest++;if(!dialog)return;dialog.remove();dialog=null;selected=null;requestId++;returnFocus?.isConnected&&returnFocus.focus({preventScroll:true});}
   function shell(){
@@ -1902,6 +2024,7 @@ export function installEvents(bridge){
   }
   function clearNativeView(){
     if(!nativeView)return;
+    if(nativeView.interim)clearPreviewNotice();
     clearCarLoads(nativeView);
     if(nativeView.footerClickGuard)nativeView.nativeButtonWrapper?.removeEventListener('click',nativeView.footerClickGuard,true);
     nativeView.carObserver?.disconnect();nativeView.deferredCarRows?.clear();if(nativeView.contextMenuHandler)nativeView.board.removeEventListener('contextmenu',nativeView.contextMenuHandler);
@@ -1917,7 +2040,7 @@ export function installEvents(bridge){
       nativeView.buttonPlaceholder.replaceWith(nativeView.nativeButtonWrapper);
     }
     nativeView.board.replaceChildren(nativeView.nativeMarkup);
-    nativeView.board.classList.remove('sq-event-board');
+    nativeView.board.classList.remove('sq-event-board','sq-active-preview');
     if(nativeView.nativeDisplay.value)nativeView.board.style.setProperty('display',nativeView.nativeDisplay.value,nativeView.nativeDisplay.priority);else nativeView.board.style.removeProperty('display');
     if(nativeView.nativeTitle)nativeView.board.title=nativeView.nativeTitle;else nativeView.board.removeAttribute('title');
     nativeView.pb?.remove();nativeView.pbTitle?.remove();
@@ -2015,14 +2138,18 @@ export function installEvents(bridge){
   function syncNativeBoard(session){
     const root=document.querySelector('.track-info-ui');
     if(session?.interim){
+      // Native Play removes the preview during practice. Keep captured()'s
+      // no-submit guard until native Back/leave or a new track takes ownership.
+      if(!root&&session===archiveIntent&&session.interim.playing){
+        session.interim.mounted=false;clearNativeView();return;
+      }
       const current=session===archiveIntent&&isTrackNavigationCurrent(session.trackId,session.accountId);
       const binding=root?.__pt062EventWatch;
       const matched=binding?.version===1&&binding.trackId===session.trackId;
-      if(!current||session.interim.opening||!matched){
-        if(session===archiveIntent&&(!current||(!session.interim.opening&&(root||session.interim.mounted))))archiveIntent=null;
+      if(!current||!matched){
+        if(session===archiveIntent&&(!current||session.interim.mounted||!session.interim.opening&&root))archiveIntent=null;
         clearNativeView();return;
       }
-      session.interim.mounted=true;
     }
     if(!session||!root){clearNativeView();return;}
     const period=session.period||knownPeriods.get(session.periodId)||(catalog.periods||[]).find(p=>p.id===session.periodId);
@@ -2039,13 +2166,16 @@ export function installEvents(bridge){
       const nativeMarkup=document.createDocumentFragment();while(original.firstChild)nativeMarkup.append(original.firstChild);
       const board=original;board.classList.add('sq-event-board');root.classList.add('sq-event-layout-ready');
       document.getElementById('polytrackTrackFreshness')?.remove();
-      board.title=archiveMode?'Frozen archived standings. Practice runs are not submitted.':'A number toggles one event ghost. T then a number selects the top group. Hold two numbers for a range. C clears ghosts.';
+      if(!session.interim)board.title=archiveMode?'Frozen archived standings. Practice runs are not submitted.':'A number toggles one event ghost. T then a number selects the top group. Hold two numbers for a range. C clears ghosts.';
       board.style.setProperty('display','flex','important');
       board.append(nativeMarkup.cloneNode(true));
       board.querySelector('.total-players').classList.remove('fade-in');
-      board.querySelector('h2').textContent=archiveMode?'Archived event leaderboard':'Event leaderboard';
+      if(session.interim)board.classList.add('sq-active-preview');
+      else board.querySelector('h2').textContent=archiveMode?'Archived event leaderboard':'Event leaderboard';
       let buttonWrapper=board.querySelector('.button-wrapper'),nativeButtonWrapper=null,buttonPlaceholder=null,nativeButtons=null,eventBack=null;
-      if(!archiveMode){
+      // The ordinary board can still disable its own pin after an async lookup.
+      // Keep the cloned footer for saved previews; Back forwards to nativeBack.
+      if(!archiveMode&&!session.interim){
         nativeButtonWrapper=nativeMarkup.querySelector('.button-wrapper');
         if(nativeButtonWrapper){
           nativeButtons=new Map([...nativeButtonWrapper.children].map(button=>[button,{clone:button.cloneNode(true),onclick:button.onclick,disabled:button.disabled}]));
@@ -2058,18 +2188,32 @@ export function installEvents(bridge){
         }
       }
       if(archiveMode){buttonWrapper.querySelectorAll('button:not(.back)').forEach(button=>button.remove());bridge.filterButton?.(buttonWrapper);}
+      else if(session.interim){
+        const verified=buttonWrapper.querySelector('.only-verified');
+        if(verified){
+          verified.disabled=true;verified.classList.remove('disabled');verified.setAttribute('aria-pressed','true');
+          verified.title='Only verified results were saved.';
+        }
+        bridge.filterButton?.(buttonWrapper);
+        const findMe=buttonWrapper.querySelector('.icon-button.first');
+        if(findMe){
+          findMe.classList.add('sq-event-find-me');findMe.disabled=true;
+          findMe.title='Find your saved event result';findMe.setAttribute('aria-label',findMe.title);
+        }
+      }
       else{
         const verified=buttonWrapper.querySelector('.only-verified');verified.classList.add('disabled');verified.setAttribute('aria-pressed','false');verified.title='Show only verified event runs';
         bridge.filterButton?.(buttonWrapper);const findMe=buttonWrapper.querySelector('.icon-button.first');findMe.disabled=false;findMe.classList.add('sq-event-find-me');findMe.title='Find your event result';findMe.setAttribute('aria-label','Find your event result');
         const refresh=document.createElement('button');refresh.type='button';refresh.className='button icon-button sq-event-refresh';refresh.setAttribute('aria-label','Refresh event standings');refresh.title='Refresh event standings';refresh.innerHTML='<img class="button-icon" src="images/refresh.svg" alt="">';board.querySelector('h2').append(refresh);
       }
       const side=root.querySelector('.side-panel'),watch=side?.querySelector('button.watch'),opponents=side?.querySelector('.opponents-container');let pbTitle=null,pb=null,opponentsNote=null;
-      if(!archiveMode){pbTitle=document.createElement('div');pbTitle.className='personal-best-title sq-event-personal-title';pbTitle.textContent='Event personal best';pb=document.createElement('div');pb.className='personal-best sq-event-personal';pb.style.setProperty('display','flex','important');const normalPb=side?.querySelector('.personal-best-title');if(normalPb)normalPb.before(pbTitle,pb);opponentsNote=document.createElement('div');opponentsNote.className='opponents-container sq-event-opponents';opponentsNote.textContent='Event ghosts are not available. Normal PB ghosts are not used.';opponents?.after(opponentsNote);}
-      const contextMenuHandler=archiveMode?null:event=>event.stopPropagation();
+      const racing=!archiveMode&&!session.interim;
+      if(racing){pbTitle=document.createElement('div');pbTitle.className='personal-best-title sq-event-personal-title';pbTitle.textContent='Event personal best';pb=document.createElement('div');pb.className='personal-best sq-event-personal';pb.style.setProperty('display','flex','important');const normalPb=side?.querySelector('.personal-best-title');if(normalPb)normalPb.before(pbTitle,pb);opponentsNote=document.createElement('div');opponentsNote.className='opponents-container sq-event-opponents';opponentsNote.textContent='Event ghosts are not available. Normal PB ghosts are not used.';opponents?.after(opponentsNote);}
+      const contextMenuHandler=racing?event=>event.stopPropagation():null;
       const view=nativeView={root,board,nativeMarkup,nativeButtonWrapper,buttonPlaceholder,nativeButtons,eventBack,nativeBack,nativeDisplay,nativeTitle,pb,pbTitle,watch,watchDisabled:watch?.disabled,opponents,opponentsNote,period,periodId:period.id,accountId,page:0,onlyVerified:false,signature:'',carStyles:new WeakMap(),archive:archiveMode,snapshot:session.snapshot,contextMenuHandler};
       view.interim=session.interim;
       view.deferredCarRows=new Set();
-      if(!archiveMode){if(typeof IntersectionObserver==='function')view.carObserver=new IntersectionObserver(entries=>handleEventCarIntersections(view,entries,renderCachedCar),{root:board.querySelector('.container'),rootMargin:'50px'});board.addEventListener('contextmenu',contextMenuHandler);
+      if(racing){if(typeof IntersectionObserver==='function')view.carObserver=new IntersectionObserver(entries=>handleEventCarIntersections(view,entries,renderCachedCar),{root:board.querySelector('.container'),rootMargin:'50px'});board.addEventListener('contextmenu',contextMenuHandler);
         const verified=buttonWrapper.querySelector('.only-verified');verified.onclick=()=>{view.onlyVerified=!view.onlyVerified;verified.classList.toggle('disabled',!view.onlyVerified);verified.setAttribute('aria-pressed',String(view.onlyVerified));view.page=0;view.signature='';view.quickSignature='';syncNativeBoard(session);};
         const findMe=buttonWrapper.querySelector('.sq-event-find-me');findMe.onclick=()=>{const index=eventDisplayRows(period,{onlyVerified:view.onlyVerified}).rows.findIndex(row=>row.accountId===accountId);if(index<0){message(view.onlyVerified?'Your run is not verified yet. Turn off Only verified to see it.':'Your event result is not in these loaded standings.');return;}view.page=Math.floor(index/20);view.signature='';view.quickSignature='';syncNativeBoard(session);const mine=board.querySelector('button.main.self');mine?.scrollIntoView({block:'nearest'});mine?.focus({preventScroll:true});};
         board.querySelector('.sq-event-refresh').onclick=async()=>{const button=board.querySelector('.sq-event-refresh');button.disabled=true;profilesAt=0;view.carRendererRetryAt=0;try{await snapshot(period,true);await readReceipt(period.id,accountId,true);if(nativeView!==view||bridge.accountId()!==accountId||sessions.current()!==session)return;view.signature='';syncNativeBoard(session);}catch{if(nativeView===view)message('Event standings could not refresh. Your saved event PB is unchanged.');}finally{button.disabled=false;}};
@@ -2082,10 +2226,16 @@ export function installEvents(bridge){
         };
         nativeButtonWrapper.addEventListener('click',view.footerClickGuard,true);
       }
-      board.querySelector('.back').onclick=()=>{
+      board.querySelector('.back').onclick=event=>{
         if(nativeView!==view||!board.isConnected||bridge.accountId()!==view.accountId)return;
+        // focusTrackFromRanked releases the previous panel with a synthetic Back.
+        // Do not cancel the already validated destination or restore the old tab.
+        if(event?.isTrusted===false&&view.interim&&nativeOpenPermit===archiveIntent&&
+           archiveIntent?.interim?.opening&&archiveIntent.trackId!==session.trackId){
+          clearNativeView();nativeBack?.click();return;
+        }
         const request=++entryRequest;
-        sessions.leave();eventIntent=null;if(view.archive)archiveIntent=null;
+        sessions.leave();eventIntent=null;if(view.archive||view.interim)archiveIntent=null;
         tick();nativeBack?.click();restoreTrackSelectionAfterBack(request,view.accountId);
       };
     }
@@ -2094,6 +2244,13 @@ export function installEvents(bridge){
       renderInterimStandings(view,bridge,periodName(period),()=>{
         if(nativeView===view&&archiveIntent===session)syncNativeBoard(session);
       });
+      if(!view.interim.mounted){
+        view.interim.mounted=true;view.interim.playing=false;
+        const focus=document.activeElement;
+        if(focus===document.body||focus===view.interim.origin||!focus?.isConnected)
+          view.board.querySelector('button.back')?.focus({preventScroll:true});
+        view.interim.origin=null;
+      }
       return;
     }
     if(view.archive){syncNativeArchiveBoard(view);return;}
@@ -2279,6 +2436,12 @@ export function installEvents(bridge){
     syncNativeBoard(session||archiveIntent);
     if(activeChanged)bridge.eventLayoutChanged?.();
   }
+  // Without a loading dialog, Escape must also cancel a pending direct launch.
+  window.addEventListener('keydown',event=>{
+    if(event.key!=='Escape'||event.defaultPrevented||event.repeat||dialog||nativeView)return;
+    if(pendingPreview===entryRequest){entryRequest++;pendingPreview=null;}
+    if(archiveIntent?.interim?.opening)archiveIntent=null;
+  },true);
   document.addEventListener('keydown',event=>{
     if(event.defaultPrevented||event.repeat||event.ctrlKey||event.altKey||event.metaKey||!nativeView?.board?.getClientRects().length||dialog||document.querySelector('.sq-extra-overlay:not([hidden]),.sq-partial-replay-dialog[open]'))return;
     const target=event.target;
@@ -2294,7 +2457,16 @@ export function installEvents(bridge){
       if(navigation.page)nativeView.changePage?.(navigation.page-1);
       return;
     }
-    if(nativeView.interim)return;
+    if(nativeView.interim){
+      if(event.key==='Escape'){
+        // The keyboard's synthetic click is a user cancellation, not a handoff.
+        if(archiveIntent?.interim?.opening)archiveIntent=null;
+        event.preventDefault();event.stopImmediatePropagation();board.querySelector('button.back')?.click();return;
+      }
+      const step=['ArrowLeft','a','A'].includes(event.key)?-1:['ArrowRight','d','D'].includes(event.key)?1:0;
+      if(step){event.preventDefault();event.stopImmediatePropagation();nativeView.changePage?.(nativeView.page+step);}
+      return;
+    }
     const code=String(event.code||'').match(/^(?:Digit|Numpad)([0-9])$/);
     const digit=code?Number(code[1])||10:/^[0-9]$/.test(event.key)?Number(event.key)||10:null;
     let action=null;
@@ -2352,6 +2524,13 @@ export function installEvents(bridge){
       e.preventDefault();e.stopImmediatePropagation();const period=activePeriods().find(p=>p.id===button.dataset.eventId&&p.kind===button.dataset.eventKind);if(period)void race(period,{direct:true});else void open();return;
     }
     if(button.matches('.track-info-ui .side-panel button.watch')&&(nativeView||eventIntent||sessions.current())){e.preventDefault();e.stopImmediatePropagation();watchEvent();return;}
+    if(button.matches('.track-info-ui .side-panel button.play')&&nativeView?.interim){
+      if(archiveIntent?.interim!==nativeView.interim||!nativeView.interim.access.current()){
+        e.preventDefault();e.stopImmediatePropagation();tick({cachedOnly:true});return;
+      }
+      nativeView.interim.playing=true;
+      return;
+    }
     if(button.matches('.track-info-ui .side-panel button.play')&&(nativeView&&!nativeView.archive||eventIntent||sessions.current())&&!nativePlayPermit){e.preventDefault();e.stopImmediatePropagation();void playEvent();return;}
     if(button.closest('.sq-events-overlay,.sq-event-inline,.sq-event-board,.sq-events-entry,.sq-event-track-buttons'))return;
     if(e.isTrusted&&(button.querySelector('.track-title')||/^(Back|Exit|Multiplayer)$/.test(button.textContent.trim()))){
@@ -2365,6 +2544,9 @@ export function installEvents(bridge){
   // Native refresh replaces its wrappers. Restore cached cards before the next paint,
   // rather than waiting for an idle tick or guessing the duration of navigation.
   const nativeMenuObserver=new MutationObserver(records=>{
+    // The native track can mount before openTrack resolves. Bind it before paint.
+    if(archiveIntent?.interim&&!nativeView?.interim&&document.querySelector('.track-info-ui')?.__pt062EventWatch?.trackId===archiveIntent.trackId)
+      syncNativeBoard(archiveIntent);
     const rebuilt=records.some(record=>[...record.addedNodes].some(node=>node.nodeType===1&&
       (node.matches('.community-track-versions')||node.querySelector('.community-track-versions'))));
     if(rebuilt)tick({cachedOnly:true});
@@ -2418,7 +2600,7 @@ export function installEvents(bridge){
     ensureCapture();
     tick({cachedOnly:true});
   }
-  return {invalidateSnapshot(){
+  return {openFeaturedKodub,invalidateSnapshot(){
     if(archiveIntent?.interim)syncNativeBoard(archiveIntent);
   },prepareCapture,decorateNormalLeaderboardRow:(button,row,trackId)=>{normalKodubErp.decorate(button,row,trackId);normalRollingErp.decorate(button,row,trackId);},invalidateNormalLeaderboardERP:normalKodubErp.invalidate,captureReady:()=>!!capture,finishPositions,isTrackNavigationCurrent,isEntered:trackId=>sessions.current()?.trackId===trackId,featuredSection:selection=>{void standingsPreview.load();if(selection?.matches?.('.track-selection-ui'))featuredSelection=selection;return ensureFeaturedSection(document,selection);},open,openEvent,totals,tick,flush,getOwnReplay,resumeRace,refreshCatalog:loadCatalog,leave(){entryRequest++;sessions.leave();eventIntent=null;archiveIntent=null;tick();}};
 }
