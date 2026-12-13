@@ -366,6 +366,16 @@ export function generateFallbackName(seed) {
   return PROFILE_NAME_WORD_A[hash % 93] + PROFILE_NAME_WORD_B[Math.floor(hash / 13) % 94];
 }
 
+// Presentation only. Do not apply reviewed aliases to name claims or saved account data.
+export function reviewedRacerAlias(accountId) {
+  return accountId === 'f4bcbba12dcb6ddc01bd140e74466c116eb1293f24f18fe0bb412edafb92a563' ? generateFallbackName(accountId) : '';
+}
+
+export function publicRacerRow(row) {
+  const alias = reviewedRacerAlias(row?.accountId || row?.userId);
+  return alias ? {...row, name: alias, nickname: alias} : row;
+}
+
 export function safePublicName(value, accountId = '') {
   const decision = moderatePublicName(value);
   return decision.blocked ? (generateFallbackName(accountId || decision.clean) || 'Guest') : decision.clean;

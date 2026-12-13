@@ -457,7 +457,8 @@ test('archived final uses ordinary event and replay keys, verified selection rea
   const view={period:archive,page:0,onlyVerified:false,snapshot,visibleRows:verifiedEntries};
   const selected={periodId:period.id,accountId:viewer,targetAccountId:row.accountId,targetTimeMs:row.timeMs,
     targetRunId:row.runId,targetReplayHash:row.replayHash,targetPending:false};
-  const code=take(client,'  const eventReplayKey=','  function eventGhostSelection(')+
+  bridge.displayName=(accountId,name)=>accountId===row.accountId?'Reviewed Racer':name;
+  const code=take(client,'  const displayName=row=>',';\n')+';\n'+take(client,'  const eventReplayKey=','  function eventGhostSelection(')+
     take(client,'  function replayFailure(','  async function selectEventRows(')+
     take(client,'  function watchEvent(){','  async function playEvent(){');
   const watch=runInNewContext(code+'\nwatchEvent;',{
@@ -470,7 +471,7 @@ test('archived final uses ordinary event and replay keys, verified selection rea
       assert.equal(v,viewer);assert.equal(p.id,period.id);
       assert.equal(payload.trackId,p.trackId);assert.equal(payload.accountId,entry.accountId);
       assert.equal(payload.runId,entry.runId);assert.equal(sha(payload.replay),entry.replayHash);
-      assert.equal(payload.timeMs,entry.timeMs);return {synthetic:true};
+      assert.equal(payload.timeMs,entry.timeMs);assert.equal(entry.name,'Reviewed Racer');return {synthetic:true};
     }
   });
   await watch();

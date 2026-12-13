@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 572,
+  "number": 573,
   "version": "0.6.3",
-  "revision": 477,
+  "revision": 478,
   "notes": [
-    "Open Mount Eridanus from the featured tile or Event Standings before its first standings arrive. Practice runs are not submitted."
+    "Reviewed display names now stay consistent on saved leaderboards, profiles and event replay labels. Times and points are unchanged."
   ],
-  "preparedAt": "2026-12-13T20:42:04.688Z",
-  "committedAt": "2026-12-13T20:42:05.000Z"
+  "preparedAt": "2026-12-13T23:31:56.691Z",
+  "committedAt": "2026-12-13T23:31:57.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

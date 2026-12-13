@@ -73,7 +73,7 @@
     moderators: '0.6.2_moderators'
   });
 
-  const eventsModuleUrl=new URL('./events/client.mjs?v=477',document.currentScript?.src||location.href).href;
+  const eventsModuleUrl=new URL('./events/client.mjs?v=478',document.currentScript?.src||location.href).href;
   let nativePartialReplaySelection=null,nativePartialReplayRevision=0;
   const exactSelfBoards=new WeakMap(),exactSelfIds=new Map();
   let nativeGhostRaceClick=null,ghostLaunch=null;
@@ -94,14 +94,14 @@
   },true);
   document.addEventListener('click',selectExactSelf,true);
   document.addEventListener('click',nativePartialReplayStartupClick,true);
-  const nativePartialReplayReady=import(new URL('../tools/partial-replay-selection.mjs?v=477',eventsModuleUrl).href)
+  const nativePartialReplayReady=import(new URL('../tools/partial-replay-selection.mjs?v=478',eventsModuleUrl).href)
     .then(installNativePartialReplayFallback).catch(error=>{console.warn('Native partial replay controls unavailable',error);return null;});
   let helpControlsModule=null,releaseInfoModule=null,installedRevisionNotice=null,siteUpdateHandle=null,siteUpdateMenuState=null;
-  const helpControlsPromise=Promise.all([import(new URL('../tools/help-controls.mjs?v=477',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=477',eventsModuleUrl).href),import(new URL('../tools/site-update-menu-state.mjs?v=477',eventsModuleUrl).href)]).then(([module,release,menuState])=>{
+  const helpControlsPromise=Promise.all([import(new URL('../tools/help-controls.mjs?v=478',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=478',eventsModuleUrl).href),import(new URL('../tools/site-update-menu-state.mjs?v=478',eventsModuleUrl).href)]).then(([module,release,menuState])=>{
       siteUpdateMenuState=menuState;releaseInfoModule=release;return helpControlsModule=module;}).catch(()=>null);
   const rankedFiltersModuleUrl=new URL('../tools/ranked-filters.mjs',eventsModuleUrl).href;
   const extraTracksBaseUrl=new URL('../extra-tracks/',eventsModuleUrl);
-  const extraCatalogRevision='477';
+  const extraCatalogRevision='478';
   const extraTrackIdsKey='polytrack-0.6.3-extra-track-ids-v1';
   const unrankedExtraBestKey='polytrack-0.6.3-unranked-extra-bests-v1';
   // Persist the oversized challenge policy even when it is launched from saved Custom Tracks.
@@ -142,7 +142,7 @@
     return kodubHistoryLoad;
   }
   async function nativeWeeklyFeed(){
-    kodubAdapter=await import(new URL('./kodub-weekly.mjs?v=477',eventsModuleUrl).href);
+    kodubAdapter=await import(new URL('./kodub-weekly.mjs?v=478',eventsModuleUrl).href);
     await ensureEventUi();
     const response=await kodubAdapter.loadKodubWeekly({baseUrl:eventsModuleUrl,brokerUrl:rankedBrokerUrl(),fetcher:rankedWeeklyFetch});
     nativeWeeklySelection=response.current;
@@ -190,7 +190,7 @@
     const epoch=warmLocalWeeklyCatalog.snapshotEpoch||0,isCurrent=()=>epoch===(warmLocalWeeklyCatalog.snapshotEpoch||0);
     localWeeklyCatalogUntil=Date.now()+60000;
     const request=(async()=>{
-      kodubAdapter ||= await import(new URL('./kodub-weekly.mjs?v=477',eventsModuleUrl).href);
+      kodubAdapter ||= await import(new URL('./kodub-weekly.mjs?v=478',eventsModuleUrl).href);
       if(!isCurrent())return;
       const feed=await kodubAdapter.loadKodubWeekly({baseUrl:eventsModuleUrl,brokerUrl:rankedBrokerUrl(),fetcher:rankedWeeklyFetch});
       if(!isCurrent())return;
@@ -337,7 +337,7 @@
         let payload=await response.json();
         if(!current())throw Error('Event snapshot generation changed');
         if(daily&&!readEventSnapshot(payload,daily))throw Error('Event service returned standings for a different period.');
-        if(payload?.pagination){const {completeRankedSnapshot}=await import('./tools/ranked-live-snapshot.mjs?v=477');const saved=await readPublicSnapshotBackup(id==='totals'?'event-totals':'event',id);payload=await completeRankedSnapshot(payload,{saved,kind:id==='totals'?'event-totals':'event',trackId:id,endpoint:rankedBrokerUrl(),fetchImpl:rankedFetch});}
+        if(payload?.pagination){const {completeRankedSnapshot}=await import('./tools/ranked-live-snapshot.mjs?v=478');const saved=await readPublicSnapshotBackup(id==='totals'?'event-totals':'event',id);payload=await completeRankedSnapshot(payload,{saved,kind:id==='totals'?'event-totals':'event',trackId:id,endpoint:rankedBrokerUrl(),fetchImpl:rankedFetch});}
         if(!current())throw Error('Event snapshot generation changed');
         if(daily&&!readEventSnapshot(payload,daily))throw Error('Event service returned standings for a different period.');
         return {...payload,_eventLiveCheckedAt:Date.now()};
@@ -767,7 +767,7 @@
     if(saved){if(!saveOnly){saved.click();extraTracksUi?.close();}return;}
     const importButton=[...document.querySelectorAll('.track-selection-ui > .bar > button')].find(button=>button.querySelector('img[src*="import.svg"]'));
     if(!importButton)throw Error('Open Custom Tracks, then try again.');
-    const {reserveTrackSpace}=await import(new URL('../tools/track-import-storage.mjs?v=477',eventsModuleUrl).href);
+    const {reserveTrackSpace}=await import(new URL('../tools/track-import-storage.mjs?v=478',eventsModuleUrl).href);
     await window.__ptRankedDataStorageReady;
     await window.__ptRankedDataStorage?.flush();
     reserveTrackSpace(localStorage,code.length,{preserveCaches:true,onEvict:(key,raw)=>{
@@ -1285,7 +1285,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
   }
   const jsonStorageCache=new Map();
   // Only downloaded caches move. Native saves, replays and pending uploads stay compatible.
-  if(typeof window==='object')window.__ptRankedDataStorageReady=import('./tools/ranked-data-storage.mjs?v=477').then(async module=>{
+  if(typeof window==='object')window.__ptRankedDataStorageReady=import('./tools/ranked-data-storage.mjs?v=478').then(async module=>{
     const storage=module.createRankedDataStorage({storage:localStorage,indexedDB:window.indexedDB,eventTarget:window});
     window.__ptRankedDataStorage=storage;
     await storage.ready;
@@ -1640,7 +1640,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     }catch(error){noteFirebaseQuota(error);log('error','[STREAK401] Daily activity was not queued',String(error?.message||error));return null;}
   }
   async function getDailyActivityController(){
-    if(!dailyActivityModulePromise)dailyActivityModulePromise=import('./tools/daily-activity-sync.mjs?v=477').catch(error=>{dailyActivityModulePromise=null;throw error;});
+    if(!dailyActivityModulePromise)dailyActivityModulePromise=import('./tools/daily-activity-sync.mjs?v=478').catch(error=>{dailyActivityModulePromise=null;throw error;});
     const {createDailyActivitySync}=await dailyActivityModulePromise;
     if(!dailyActivityController)dailyActivityController=createDailyActivitySync({
       now:()=>Date.now(),
@@ -2070,7 +2070,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
       if(isSelf&&target)target.before(host);else if(target)target.append(host);else content.append(host);
       const entries=new Map((readOverallSnapshotCache()?.entries||overallEntriesCache||[]).map(row=>[cleanUserId(row.userId||row.accountId||''),row]));
       content.__localFriendsCleanup=module.mountLocalFriends(host,{store:module.createLocalFriends({accountId,storage}),viewedId:isSelf?null:viewedId,
-        resolveRacer:id=>{const row=entries.get(id)||{};const identity=typeof rankedIdentityForRacer==='function'?rankedIdentityForRacer({...row,accountId:id}):row;return {name:safeDisplayName(identity.name||getLastKnownName(id)||'Saved racer',id)};},
+        resolveRacer:id=>{const row=entries.get(id)||{};const identity=typeof rankedIdentityForRacer==='function'?rankedIdentityForRacer({...row,accountId:id}):row;return {name:safeDisplayName(identity.name||getLastKnownName(id)||'Saved racer',id,'public')};},
         loadScoring:loadPlannerScoringIndex,localFinishes:()=>isSelf?cachedProfileFinishes(accountId,entry).filter(row=>row.local===true||row.localPending===true):[],
         allowTrack:id=>TRACK_CATALOG.has(id)&&trackInfo(id).type!=='custom'&&!plannerTrackExpired(id),trackName:id=>trackInfo(id).name,
         onOpenRacer:id=>openRankedProfile(id),onOpenTrack:id=>void focusTrackFromRanked(id,{source:'local-friends'}),formatTime:formatRaceTime,isCurrent:current});
@@ -2271,7 +2271,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
           if(owned){button.removeAttribute('data-cosmetic-shop-link');button.removeAttribute('aria-haspopup');button.removeAttribute('data-cosmetic-locked');button.removeAttribute('data-cosmetic-previewable');button.removeAttribute('aria-disabled');button.querySelector('small')?.remove();button.title='Owned profile design. Server checks publication.';button.setAttribute('aria-label',option[1]+'. Owned profile design.');}
           else{button.dataset.cosmeticLocked='true';button.dataset.cosmeticShopLink='';button.setAttribute('aria-haspopup','dialog');delete button.dataset.cosmeticPreviewable;button.removeAttribute('aria-disabled');const price=host.priceForUi(kind,value),cost=price===null?'Available in the Style shop':price+' Style Coins in the Style shop';button.title='Open in Shop. '+cost;button.setAttribute('aria-label','View '+option[1]+' in Shop. '+cost);const note=button.querySelector('small');if(note)note.textContent=price===null?'Style shop':price+' Style Coins';}
         }
-      },getPreviewIdentity:()=>({accountId,name:safeDisplayName(entry.name||'Racer',accountId)}),openStudio:reward=>content.__profileHubOpen?.('studio',reward)===true,openAchievements:()=>content.__profileHubOpen?.('achievements')===true,getPreviewController:()=>content.__cosmeticPreviewController,
+      },getPreviewIdentity:()=>({accountId,name:safeDisplayName(entry.name||'Racer',accountId,'public')}),openStudio:reward=>content.__profileHubOpen?.('studio',reward)===true,openAchievements:()=>content.__profileHubOpen?.('achievements')===true,getPreviewController:()=>content.__cosmeticPreviewController,
         applyDraft:(grant,context)=>{
           if(!current()||!context.isCurrent()||context.accountId!==accountId)return false;
           const option=PROFILE_COSMETIC_OPTIONS[grant.slot]?.find(row=>row[0]===grant.value);if(!option)return false;
@@ -2448,8 +2448,8 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     const favoriteName=current.favoriteTrackId?trackInfo(current.favoriteTrackId).name:'';
     const title=cosmeticTitleText(entry,current);
     const previewBadges=profileBadgeMarkup(entry,true,current);
-    const showcaseRow=(cls,rank,caption,tag)=>`<div class="showcase-row ${cls}"><strong>${rank>0?'#'+rank:entry.provisional?'Prov.':'N/A'}</strong><span><b>${escapeHtml(safeDisplayName(entry.name||'Racer',accountId))}<span class="showcase-badges" data-cosmetic-badge-preview>${previewBadges}</span></b><small>${caption}</small><span class="showcase-meta"><span>${Number.isSafeInteger(entry.raceCount)?entry.raceCount.toLocaleString('en-US')+' ranked tracks':''}</span>${!entry.localOnly&&Number.isFinite(entry.weightedTracks)?'<span>'+entry.weightedTracks.toFixed(2)+'x weight</span>':''}<span class="overall-racer-title" data-cosmetic-title-preview>${escapeHtml(title)}</span></span></span><em>${tag}</em></div>`;
-    const livePreview=`<section class="profile-customizer-preview" aria-label="Profile preview"><header><b>LIVE PREVIEW</b><small>Car and Overall RP row</small></header><div class="profile-preview-stage">${carModelPreview(entry.carStyle,entry.carColorId||entry.carColors,accountId,entry).replace('<div ','<div data-studio-preview-part="stage" role="button" tabindex="0" aria-label="Edit car backdrop" ')}<span><b data-studio-preview-part="nameFont" role="button" tabindex="0" aria-label="Edit name typography">${escapeHtml(safeDisplayName(entry.name||'Racer',accountId))}</b><small data-studio-preview-part="title" role="button" tabindex="0" aria-label="Edit racer title" class="profile-preview-title" data-cosmetic-title-preview>${escapeHtml(title)}</small></span></div><div class="profile-row-showcase">${showcaseRow('showcase-self',entry.localOnly||entry.provisional?0:Math.max(0,Math.trunc(Number(entry.rank)||0)),!entry.localOnly&&Number.isFinite(entry.score)?formatRp(entry.score)+' RP':'No published RP','Overall')}</div><div class="profile-customizer-actions"><span role="status" aria-live="polite">Preview changes here. Publish to save and share.</span><button class="button" type="button" data-save-profile-cosmetics data-account-id="${escapeHtml(accountId)}">Publish design</button><button class="button studio-discard" type="button" data-discard-profile-cosmetics>Discard changes</button></div></section>`;
+    const showcaseRow=(cls,rank,caption,tag)=>`<div class="showcase-row ${cls}"><strong>${rank>0?'#'+rank:entry.provisional?'Prov.':'N/A'}</strong><span><b>${escapeHtml(safeDisplayName(entry.name||'Racer',accountId,'public'))}<span class="showcase-badges" data-cosmetic-badge-preview>${previewBadges}</span></b><small>${caption}</small><span class="showcase-meta"><span>${Number.isSafeInteger(entry.raceCount)?entry.raceCount.toLocaleString('en-US')+' ranked tracks':''}</span>${!entry.localOnly&&Number.isFinite(entry.weightedTracks)?'<span>'+entry.weightedTracks.toFixed(2)+'x weight</span>':''}<span class="overall-racer-title" data-cosmetic-title-preview>${escapeHtml(title)}</span></span></span><em>${tag}</em></div>`;
+    const livePreview=`<section class="profile-customizer-preview" aria-label="Profile preview"><header><b>LIVE PREVIEW</b><small>Car and Overall RP row</small></header><div class="profile-preview-stage">${carModelPreview(entry.carStyle,entry.carColorId||entry.carColors,accountId,entry).replace('<div ','<div data-studio-preview-part="stage" role="button" tabindex="0" aria-label="Edit car backdrop" ')}<span><b data-studio-preview-part="nameFont" role="button" tabindex="0" aria-label="Edit name typography">${escapeHtml(safeDisplayName(entry.name||'Racer',accountId,'public'))}</b><small data-studio-preview-part="title" role="button" tabindex="0" aria-label="Edit racer title" class="profile-preview-title" data-cosmetic-title-preview>${escapeHtml(title)}</small></span></div><div class="profile-row-showcase">${showcaseRow('showcase-self',entry.localOnly||entry.provisional?0:Math.max(0,Math.trunc(Number(entry.rank)||0)),!entry.localOnly&&Number.isFinite(entry.score)?formatRp(entry.score)+' RP':'No published RP','Overall')}</div><div class="profile-customizer-actions"><span role="status" aria-live="polite">Preview changes here. Publish to save and share.</span><button class="button" type="button" data-save-profile-cosmetics data-account-id="${escapeHtml(accountId)}">Publish design</button><button class="button studio-discard" type="button" data-discard-profile-cosmetics>Discard changes</button></div></section>`;
     const podiumChoice=`<div class="profile-cosmetic-podium"><div><b>TOP THREE ROWS</b><small>Choose which colors appear on your top-three finishes.</small></div><div class="profile-podium-choices" role="group" aria-label="Top-three row colors"><button class="button ${current.overridePodium?'':'selected'}" type="button" data-cosmetic-podium="classic" aria-pressed="${!current.overridePodium}">Podium colors</button><button class="button ${current.overridePodium?'selected':''}" type="button" data-cosmetic-podium="own" aria-pressed="${current.overridePodium}">My design</button></div></div>`;
     const tab=(id,label)=>`<button type="button" class="studio-tab" id="studio-tab-${id}" role="tab" data-studio-tab="${id}" aria-selected="${id==='nameplate'}" tabindex="${id==='nameplate'?0:-1}" aria-controls="studio-panel-${id}">${label}</button>`;
     const panel=(id,body)=>`<div class="studio-panel" id="studio-panel-${id}" role="tabpanel" aria-labelledby="studio-tab-${id}" data-studio-panel="${id}" ${id==='nameplate'?'':'hidden'}>${body}</div>`;
@@ -2487,8 +2487,8 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
   async function openDeveloperInformation(practiceOnly=false,returnFocus=document.activeElement){
     await initializePracticeHistory();
     practiceObserver?.sample();
-    const module=await import('./tools/developer-diagnostics.mjs?v=477');
-    const {collectLocalDiagnostics}=await import('./tools/local-diagnostics.mjs?v=477');
+    const module=await import('./tools/developer-diagnostics.mjs?v=478');
+    const {collectLocalDiagnostics}=await import('./tools/local-diagnostics.mjs?v=478');
     const localData=await collectLocalDiagnostics({storage:localStorage,hashToken:sha256Hex,localRows:readLocalRaceRows(),trackInfo,practiceRows:id=>practiceHistory?.list(id)||[],profileInfo:id=>overallEntriesCache.find(row=>cleanUserId(row.userId||row.accountId)===id)||{name:getLastKnownName(id)},activeId:activeRankedAccountId()});
     module.openDiagnostics({practiceOnly,returnFocus,report:includePublicId=>{
       const account=activeRankedAccountId(),entry=overallEntriesCache.find(row=>cleanUserId(row.userId||row.accountId)===account);
@@ -2572,16 +2572,16 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     practiceSetupPromise=(async()=>{
       let storage;try{storage=window.localStorage;}catch{}
       if(!practiceHistory){
-        const module=await importPracticeStartupModule('./tools/practice-history.mjs?v=477');
+        const module=await importPracticeStartupModule('./tools/practice-history.mjs?v=478');
         practiceHistory=module.createPracticeHistory({storage,onChange:schedulePracticeProfileRefresh});practiceAdviceFor=module.practiceAdvice;
       }
       if(!localInsights){
-        const module=await importPracticeStartupModule('./tools/local-insights.mjs?v=477');
-        localInsights=module.createLocalInsights({storage,revision:477});
-        if(window.__polytrackAnalyticsAllowed===true)void import('./tools/usage-analytics.mjs?v=477').then(module=>{workerUsageCounters=module.createWorkerUsageCounters({window});module.installUsageAnalytics({document,window,revision:477,readUsage:()=>localInsights?.usageSnapshot(),readWorkerUsage:()=>workerUsageCounters?.snapshot()});}).catch(()=>{});
-        void import('./tools/control-usage.mjs?v=477').then(module=>module.installControlUsage({document,record:(menu,control)=>localInsights?.control(menu,control)})).catch(()=>{});
+        const module=await importPracticeStartupModule('./tools/local-insights.mjs?v=478');
+        localInsights=module.createLocalInsights({storage,revision:478});
+        if(window.__polytrackAnalyticsAllowed===true)void import('./tools/usage-analytics.mjs?v=478').then(module=>{workerUsageCounters=module.createWorkerUsageCounters({window});module.installUsageAnalytics({document,window,revision:478,readUsage:()=>localInsights?.usageSnapshot(),readWorkerUsage:()=>workerUsageCounters?.snapshot()});}).catch(()=>{});
+        void import('./tools/control-usage.mjs?v=478').then(module=>module.installControlUsage({document,record:(menu,control)=>localInsights?.control(menu,control)})).catch(()=>{});
       }
-      const profileModule=await importPracticeStartupModule('./tools/practice-profile.mjs?v=477');renderPracticeProfile=profileModule.renderPracticeProfile;installPracticeProfileControls=profileModule.installPracticeProfileControls;capturePracticeProfileView=profileModule.capturePracticeProfileView;restorePracticeProfileView=profileModule.restorePracticeProfileView;
+      const profileModule=await importPracticeStartupModule('./tools/practice-profile.mjs?v=478');renderPracticeProfile=profileModule.renderPracticeProfile;installPracticeProfileControls=profileModule.installPracticeProfileControls;capturePracticeProfileView=profileModule.capturePracticeProfileView;restorePracticeProfileView=profileModule.restorePracticeProfileView;
       const account=activeRankedAccountId(),own=overallEntriesCache.find(row=>cleanUserId(row.userId||row.accountId)===account);
       practiceHistory.observeCoverage(account,Math.max(currentPlaytimeMs(),Number(own?.totalPlaytimeMs||0)));
       document.addEventListener('toggle',event=>{if(event.target.matches?.('.profile-guide')&&event.target.open)localInsights.action('planner-open');},true);
@@ -2605,7 +2605,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     if(Date.now()<practiceRetryAfter)return Promise.resolve();
     practiceInitPromise=(async()=>{
       await initializePracticeResources();
-      const native=await importPracticeStartupModule('./tools/practice-native.mjs?v=477');
+      const native=await importPracticeStartupModule('./tools/practice-native.mjs?v=478');
       for(let attempt=0;attempt<10;attempt++){
         const require=__pt062WebpackRequire();
         if(require){
@@ -3121,7 +3121,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     const fragment=document.createElement('div');
     // This renderer requires a positive item index even in a detached container.
     // Strip its ordinal before attachment. Neither lookup returns a position.
-    renderer.render(fragment,{rank:fragment.childElementCount+1,name:row.nickname||row.name||'You',countryCode:row.countryCode,
+    renderer.render(fragment,{rank:fragment.childElementCount+1,name:globalThis.__polytrackNamePolicy?.reviewedRacerAlias?.(account)||row.nickname||row.name||'You',countryCode:row.countryCode,
       timeMs:ms,runAt:row.pbAt||row.createdAt,accountId:account,pending:true,isSelf:true});
     const button=fragment.querySelector('button.main.self'),place=button?.querySelector('.position');
     const time=button?.querySelector('.left p:not(.position)');
@@ -3465,7 +3465,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
       normalizeReplayPayloadString(row.replay||row.recording||'')===payload.recording);
     let prepared;
     if(own&&payload.verifiedState===0){
-      const module=await import(new URL('../tools/local-pb-lifecycle.mjs?v=477',eventsModuleUrl).href);
+      const module=await import(new URL('../tools/local-pb-lifecycle.mjs?v=478',eventsModuleUrl).href);
       const options={accountId:context.accountId,trackId:context.trackId,recordingId:selectedRow.recordingId,isSelf:true,explicitSelection:true};
       try{prepared=await module.prepareOwnLocalPbPlayback(own,payload,options);}
       catch(error){
@@ -3726,7 +3726,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
       const frames = safePositiveInt(entry?.time?.numberOfFrames || entry?.frames || entry?.raceTimeFrames || elapsedMs || 1, 1);
       const userId = String(entry?.userId || entry?.accountId || entry?.id || `user-${rank}`);
       const recordingId = buildRecordingId(entry, rank);
-      const safeName = String(entry?.nickname || entry?.name || getLastKnownName(userId) || 'Guest').slice(0, 24);
+      const safeName = globalThis.__polytrackNamePolicy?.reviewedRacerAlias?.(entry?.userId||entry?.accountId)||String(entry?.nickname || entry?.name || getLastKnownName(userId) || 'Guest').slice(0, 24);
       const carStyle = __pt062NormalizeStyle(entry?.carStyle || __pt062GetRememberedStyle(userId) || entry?.carColorId || entry?.carColors || '');
       const createdAt = pbTimestamp(entry) || Date.now();
       return {
@@ -3845,7 +3845,11 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     return makeFallbackName(accountId || decision.clean) || 'Guest';
   }
 
-  function safeDisplayName(value, accountId=''){
+  function safeDisplayName(value, accountId='', surface=''){
+    if(surface==='public'){
+      const alias=globalThis.__polytrackNamePolicy?.reviewedRacerAlias?.(accountId);
+      if(alias)return alias;
+    }
     const decision = moderationDecision(value);
     return decision.blocked ? (makeFallbackName(accountId || decision.clean) || 'Guest') : decision.clean;
   }
@@ -3938,6 +3942,8 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
   }
 
   function canonicalDisplayName(accountId, embeddedName='',embeddedIdentityAt=0,names=null){
+    const alias=globalThis.__polytrackNamePolicy?.reviewedRacerAlias?.(accountId);
+    if(alias)return alias;
     const id=String(accountId||'').slice(0,128);
     const live=Array.isArray(overallEntriesCache)?overallEntriesCache.find(entry=>String(entry.userId||entry.accountId||'')===id):null;
     const cached=readOverallSnapshotCache()?.entries?.find(entry=>String(entry.userId||entry.accountId||'')===id);
@@ -4021,7 +4027,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
         if(file.size>16384)throw Error('Recovery file is too large.');
         const value=JSON.parse(await file.text()),user=window.firebase?.auth?.();
         if(!user)throw Error('Open Ranked once, then try again.');
-        const module=await import('./tools/cloud-signin-recovery.mjs?v=477');
+        const module=await import('./tools/cloud-signin-recovery.mjs?v=478');
         const result=await module.restoreCloudSignIn(value,{auth:user,accountId,origin:location.origin,pathname:location.pathname,isCurrent:()=>activeRankedAccountId()===accountId});
         cloudOwnerConflicts.delete(accountId);
         if(result.alreadyCorrect){
@@ -4091,7 +4097,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
   }
   let firebaseAuthAppLoader=null;
   function ensureFirebaseAuthApp(notifyViews=true){
-    if(!firebaseAuthAppLoader)firebaseAuthAppLoader=import('./tools/firebase-auth-app.mjs?v=477').then(({createFirebaseAuthApp})=>createFirebaseAuthApp({window,loadScript,resolveFirebaseConfig,waitForInitialAuth,assertOnlineCompatibility,expectedOwnerUid:()=>{const id=activeRankedAccountId();return (readJsonStorage(LOCAL_PB_RECONCILE_STATE_KEY,{})||{})[id]?.acknowledgedOwnerUid||'';},allowAnonymousCreation:()=>{const row=(readJsonStorage(LOCAL_PB_RECONCILE_STATE_KEY,{})||{})[activeRankedAccountId()];return !Object.keys(row?.confirmed||{}).length&&!Object.keys(row?.permissionDenied||{}).length;}})).catch(error=>{firebaseAuthAppLoader=null;throw error;});
+    if(!firebaseAuthAppLoader)firebaseAuthAppLoader=import('./tools/firebase-auth-app.mjs?v=478').then(({createFirebaseAuthApp})=>createFirebaseAuthApp({window,loadScript,resolveFirebaseConfig,waitForInitialAuth,assertOnlineCompatibility,expectedOwnerUid:()=>{const id=activeRankedAccountId();return (readJsonStorage(LOCAL_PB_RECONCILE_STATE_KEY,{})||{})[id]?.acknowledgedOwnerUid||'';},allowAnonymousCreation:()=>{const row=(readJsonStorage(LOCAL_PB_RECONCILE_STATE_KEY,{})||{})[activeRankedAccountId()];return !Object.keys(row?.confirmed||{}).length&&!Object.keys(row?.permissionDenied||{}).length;}})).catch(error=>{firebaseAuthAppLoader=null;throw error;});
     return firebaseAuthAppLoader.then(ensure=>ensure()).then(app=>{
       const auth=app.auth();
       if(workshopAuth!==auth){
@@ -4105,7 +4111,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
   }
   let firebaseUsageModule=null,firebaseUsageModulePromise=null,firebaseUsageRetryAt=0;
   async function observeFirestore(database){
-    if(!firebaseUsageModulePromise&&Date.now()>=firebaseUsageRetryAt)firebaseUsageModulePromise=import(new URL('../tools/firebase-usage.mjs?v=477',eventsModuleUrl).href).then(module=>{firebaseUsageModule=module;return module;}).catch(()=>{firebaseUsageModulePromise=null;firebaseUsageRetryAt=Date.now()+60000;return null;});
+    if(!firebaseUsageModulePromise&&Date.now()>=firebaseUsageRetryAt)firebaseUsageModulePromise=import(new URL('../tools/firebase-usage.mjs?v=478',eventsModuleUrl).href).then(module=>{firebaseUsageModule=module;return module;}).catch(()=>{firebaseUsageModulePromise=null;firebaseUsageRetryAt=Date.now()+60000;return null;});
     if(!database||!firebaseUsageModule&&Date.now()<firebaseUsageRetryAt)return database;
     // Await the early-started observer, but never block saving on diagnostics failure.
     const module=firebaseUsageModule||await withTimeout(firebaseUsageModulePromise,1500,'Usage observer unavailable').catch(()=>{firebaseUsageRetryAt=Date.now()+60000;return null;});
@@ -4235,7 +4241,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     assertCloudOwner(accountId,ownerUid,previous);
     if(!accountId||!ownerUid||previous&&(previous.accountId!==accountId||previous.ownerUid!==ownerUid))throw Object.assign(new Error('Cloud account identity mismatch.'),{code:'account-session-conflict'});
     if(previous?.name===requestedName&&previous?.nickname===requestedName)return requestedName;
-    if(!profileNameModulePromise)profileNameModulePromise=import(new URL('../tools/unique-profile-name.mjs?v=477',eventsModuleUrl).href).catch(error=>{profileNameModulePromise=null;throw error;});
+    if(!profileNameModulePromise)profileNameModulePromise=import(new URL('../tools/unique-profile-name.mjs?v=478',eventsModuleUrl).href).catch(error=>{profileNameModulePromise=null;throw error;});
     const {claimProfileNameWithLegacyBridge}=await profileNameModulePromise;
     const result=await claimProfileNameWithLegacyBridge({registryMode:publicNameRegistryMode,tx,db:d,accountId,ownerUid,previous,requestedName,isNameAllowed:name=>!moderationDecision(name).blocked});
     if(result.legacy)legacyNameTransactions.add(tx);
@@ -4738,7 +4744,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     // Events have separate cards; never decorate the ordinary version of a track.
     document.querySelectorAll('.sq-weekly-title').forEach(title=>title.classList.remove('sq-weekly-title'));
   }
-  const recordPlacementModuleUrl=new URL('../tools/record-placement.mjs?v=477',eventsModuleUrl).href;
+  const recordPlacementModuleUrl=new URL('../tools/record-placement.mjs?v=478',eventsModuleUrl).href;
   let recordPlacementUi=null,recordPlacementUiPromise=null,recordPlacementWarningShown=false;
   let recordPlacementOverallKey='',recordPlacementOverallPlacements=null,recordPlacementOverallSnapshot=null;
   let placementSnapshotGeneration=-1;
@@ -5312,7 +5318,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
         await runFirebaseTransaction(d,async tx=>{
           const snap=await tx.get(profileRef),previous=snap.exists?snap.data():null;
           if(previous){
-            if(!profileNameModulePromise)profileNameModulePromise=import(new URL('../tools/unique-profile-name.mjs?v=477',eventsModuleUrl).href).catch(error=>{profileNameModulePromise=null;throw error;});
+            if(!profileNameModulePromise)profileNameModulePromise=import(new URL('../tools/unique-profile-name.mjs?v=478',eventsModuleUrl).href).catch(error=>{profileNameModulePromise=null;throw error;});
             const chosen=await (await profileNameModulePromise).claimProfileNameWithLegacyBridge({registryMode:publicNameRegistryMode,tx,db:d,accountId,ownerUid:previous.ownerUid,previous,requestedName:replacement,isNameAllowed:name=>(isReservedOwnerName&&name===requestedClean)||!moderationDecision(name).blocked});replacement=chosen.name;
             tx.set(profileRef,{name:replacement,nickname:replacement,updatedAt:createdAt},{merge:true});
           }
@@ -7597,7 +7603,7 @@ function rankingScopeMarkup(category,scope='total'){
   function loadRankingDisplayPolicy(){
     if(rankingDisplayPolicy)return Promise.resolve(rankingDisplayPolicy);
     if(rankingDisplayPolicyRequest)return rankingDisplayPolicyRequest;
-    rankingDisplayPolicyRequest=import('./tools/ranking-display-policy.mjs?v=477').then(module=>{
+    rankingDisplayPolicyRequest=import('./tools/ranking-display-policy.mjs?v=478').then(module=>{
       rankingDisplayPolicy=module;
       if(isElementVisible(document.getElementById('overallLeaderboardPanel')))
         renderEntries(overallEntriesCache,overallLoadState,{preservePage:true,quietRows:true});
@@ -7636,7 +7642,7 @@ function rankingScopeMarkup(category,scope='total'){
   function loadFieldRpModule(){
     if(fieldRpModule)return Promise.resolve(fieldRpModule);
     if(fieldRpModuleRequest)return fieldRpModuleRequest;
-    const request=import('./tools/field-rp.mjs?v=477').then(module=>{
+    const request=import('./tools/field-rp.mjs?v=478').then(module=>{
       fieldRpModule=module;
       if(overallCategory==='field'&&isElementVisible(document.getElementById('overallLeaderboardPanel')))
         renderEntries(overallEntriesCache,overallLoadState,{preservePage:true,quietRows:true});
@@ -7648,7 +7654,7 @@ function rankingScopeMarkup(category,scope='total'){
   function loadAverageScopeSource(){
     if(averageScopeExtraIds)return Promise.resolve(averageScopeExtraIds);
     if(averageScopeSourceRequest)return averageScopeSourceRequest;
-    const request=import('./tools/ranking-scope-model.mjs?v=477').then(module=>{
+    const request=import('./tools/ranking-scope-model.mjs?v=478').then(module=>{
       averageScopeExtraIds=module.SCOPED_AVERAGE_EXTRA_TRACK_IDS;
       if(overallCategory==='average'&&isElementVisible(document.getElementById('overallLeaderboardPanel')))
         renderEntries(overallEntriesCache,overallLoadState,{preservePage:true,quietRows:true});
@@ -7725,7 +7731,7 @@ function rankingScopeMarkup(category,scope='total'){
     const races = Number(row?.raceCount || 0) || 0;
     const totalTracks = Number(row?.totalTracks || TOTAL_TRACKS) || TOTAL_TRACKS;
     const safeUserId = cleanUserId(row?.userId || row?.accountId || '');
-    const safeName = escapeHtml(safeDisplayName(row?.nickname || row?.name || 'Guest',safeUserId));
+    const safeName = escapeHtml(safeDisplayName(row?.nickname || row?.name || 'Guest',safeUserId,'public'));
     const savedCarStyle = __pt062NormalizeStyle(row?.carStyle || __pt062GetRememberedStyle(safeUserId) || '');
     const podiumScope=scopedPodiumCategory()?rankingMetricFor(entry):null;
     const best = categoryTrackMarkup(overallCategory==='field'||podiumScope?entry:row);
@@ -7841,7 +7847,7 @@ function rankingScopeMarkup(category,scope='total'){
   let opponentPresetModule=null,opponentPresetPromise=null,opponentPreset=null;
   function ensureOpponentShortcut(){
     if(opponentPresetPromise)return opponentPresetPromise;
-    opponentPresetPromise=import('./tools/opponent-presets.mjs?v=477').then(module=>{
+    opponentPresetPromise=import('./tools/opponent-presets.mjs?v=478').then(module=>{
       opponentPresetModule=module;opponentPreset=module.loadOpponentPreset(localStorage);return module;
     }).catch(error=>{opponentPresetPromise=null;log('warn','[GHOST-SHORTCUT]',String(error?.message||error));return null;});
     return opponentPresetPromise;
@@ -7883,7 +7889,7 @@ function rankingScopeMarkup(category,scope='total'){
     let filteredIds=[];
     if(value?.mode==='filters'){
       await ensurePersonalFilters();
-      const core=await import(new URL('../tools/filter-groups.mjs?v=477',eventsModuleUrl).href),source=personalFilterDataSource();
+      const core=await import(new URL('../tools/filter-groups.mjs?v=478',eventsModuleUrl).href),source=personalFilterDataSource();
       const data=requested?{...source,boards:[...source.boards.filter(board=>board.trackId!==trackId),{trackId,entries:rows,complete:true}]}:source;
       const result=core.filterGroupRows(rows,{...personalFilterRuntime.getFilter(),enabled:true,scope:'all',mode:'normal'},
         {...core.prepareGroupFilterData(data),trackId,complete:(id,kind)=>kind==='track'?data.boards.some(board=>board.trackId===id&&board.complete===true):snapshot.complete===true});
@@ -7901,7 +7907,7 @@ function rankingScopeMarkup(category,scope='total'){
     try{
       const module=await ensureOpponentShortcut();if(!module)return;
       module.openOpponentPresetDialog({document,storage:localStorage,returnFocus,
-        getProfiles:()=>[...personalFilterDataSource().profiles,...Object.entries(snapshotRacerDirectoryEntries).map(([accountId,row])=>({...row,accountId}))],
+        getProfiles:()=>[...personalFilterDataSource().profiles,...Object.entries(snapshotRacerDirectoryEntries).map(([accountId,row])=>({...row,accountId}))].map(row=>globalThis.__polytrackNamePolicy?.publicRacerRow?.(row)??row),
         renderRacer:row=>carModelPreview(row.carStyle,row.carColorId||row.carColors,row.userId||row.accountId,row),onRenderRacers:root=>hydrateOverallCarModels(root),
         onSave:value=>{opponentPreset=value;localInsights?.action('ghost-shortcut-saved');},
         onRun:opponentShortcutBoard()?async value=>{await applyOpponentShortcut(value);personalFilterMenu?.close?.();}:null});
@@ -7929,7 +7935,7 @@ function rankingScopeMarkup(category,scope='total'){
   }
   function ensurePersonalFilters(){
     if(personalFilterPromise)return personalFilterPromise;
-    personalFilterPromise=import(new URL('../tools/filter-runtime.mjs?v=477',eventsModuleUrl).href).then(module=>{
+    personalFilterPromise=import(new URL('../tools/filter-runtime.mjs?v=478',eventsModuleUrl).href).then(module=>{
       personalFilterRuntime=module.createFilterRuntime({storage:localStorage,getData:personalFilterDataSource,onChange:personalFilterChanged});
       window.__pt062PersonalFilters={apply:applyPersonalFilters,open:openPersonalFilterMenu,revision:()=>personalFilterRuntime.getRevision(),active:()=>personalFilterRuntime.active(),state:()=>personalFilterRuntime.getFilter(),button:personalFilterButton};
       refreshPersonalFilterButtons();return personalFilterRuntime;
@@ -7949,10 +7955,10 @@ function rankingScopeMarkup(category,scope='total'){
   async function openPersonalFilterMenu(show=true){
     await ensurePersonalFilters();if(!personalFilterRuntime)return;
     if(!personalFilterMenu){
-      if(!document.getElementById('personalFilterCss')){const link=document.createElement('link');link.id='personalFilterCss';link.rel='stylesheet';link.href=new URL('../tools/filter-menu.css?v=477',eventsModuleUrl).href;document.head.appendChild(link);}
-      const [ui,core]=await Promise.all([import(new URL('../tools/filter-menu.mjs?v=477',eventsModuleUrl).href),import(new URL('../tools/filter-groups.mjs?v=477',eventsModuleUrl).href)]);
+      if(!document.getElementById('personalFilterCss')){const link=document.createElement('link');link.id='personalFilterCss';link.rel='stylesheet';link.href=new URL('../tools/filter-menu.css?v=478',eventsModuleUrl).href;document.head.appendChild(link);}
+      const [ui,core]=await Promise.all([import(new URL('../tools/filter-menu.mjs?v=478',eventsModuleUrl).href),import(new URL('../tools/filter-groups.mjs?v=478',eventsModuleUrl).href)]);
       personalFilterMenu=ui.mountFilterMenu({document,root:document.body,storage:localStorage,
-        getRows:()=>personalFilterDataSource().profiles,getTracks:personalFilterTracks,
+        getRows:()=>personalFilterDataSource().profiles.map(row=>globalThis.__polytrackNamePolicy?.publicRacerRow?.(row)??row),getTracks:personalFilterTracks,
         onOpponentShortcut:button=>void openOpponentShortcutMenu(button),
         renderRacer:row=>carModelPreview(row.carStyle,row.carColorId||row.carColors,row.userId||row.accountId,row),onRenderRacers:root=>hydrateOverallCarModels(root),
         getFilter:()=>personalFilterRuntime.getFilter(),onApply:filter=>personalFilterRuntime.setFilter(filter),onToggle:()=>personalFilterRuntime.toggle(),
@@ -8269,7 +8275,7 @@ function rankingScopeMarkup(category,scope='total'){
     }).join('');
   }
   function renderEventEntryRow(row,index){
-    const id=cleanUserId(row.accountId),name=escapeHtml(safeDisplayName(row.nickname||row.name,id));
+    const id=cleanUserId(row.accountId),name=escapeHtml(safeDisplayName(row.nickname||row.name,id,'public'));
     const points=value=>value==null?'N/A':Math.round(value).toLocaleString();
     const rank=row.rank==null?'N/A':'#'+row.rank,rp=points(row.rp);
     const rpLabel=row.rp==null?'Verified Event RP unavailable':`Verified Event RP - ${rp}. Pending runs are excluded.`;
@@ -8393,7 +8399,9 @@ function rankingScopeMarkup(category,scope='total'){
       return key?numeric(row[key]):null;
     };
     return rows.filter(row=>{
-      const text=normalize([row.nickname,row.name,row.userId,row.accountId,row.trackId,row.leader?.nickname,row.leader?.name].filter(Boolean).join(' '));
+      const publicRow=globalThis.__polytrackNamePolicy?.publicRacerRow;
+      const racer=publicRow?.(row)??row,leader=publicRow?.(row.leader)??row.leader;
+      const text=normalize([racer.nickname,racer.name,row.userId,row.accountId,row.trackId,leader?.nickname,leader?.name].filter(Boolean).join(' '));
       return words.every(word=>text.includes(word))&&filters.every(filter=>{
         const value=metric(row,filter.category);if(value===null)return false;
         switch(filter.operator){case '>':return value>filter.value;case '>=':return value>=filter.value;case '<':return value<filter.value;case '<=':return value<=filter.value;case '!=':return value!==filter.value;default:return value===filter.value;}
@@ -8511,7 +8519,7 @@ function rankingScopeMarkup(category,scope='total'){
     if(detail)row={...row,leader:detail.entries[0],recordMs:entryTimeMs(detail.entries[0])};
     if(row.leader&&typeof overlaySnapshotRacerDirectory==='function')row={...row,leader:overlaySnapshotRacerDirectory([row.leader],row.updatedAt)[0]};
     const leaderId=cleanUserId(row.leader?.accountId||row.leader?.userId||'');
-    const leaderName=escapeHtml(safeDisplayName(row.leader?.nickname||row.leader?.name||'Unknown racer',leaderId));
+    const leaderName=escapeHtml(safeDisplayName(row.leader?.nickname||row.leader?.name||'Unknown racer',leaderId,'public'));
     const age=row.updatedAt?ageLabel(row.updatedAt):'age unknown';
     const weightParts=finishWeightParts({...row.leader,trackId:row.trackId,fieldSize:row.fieldSize,weight:row.weight});
     const snapshot=detail||readTrackSnapshotCache(row.trackId);
@@ -8525,7 +8533,7 @@ function rankingScopeMarkup(category,scope='total'){
     const leaderLine=!row.leader?(personalLeader?'No matching racer in saved results':topTrackDetails.get(topTrackDetailsKey(row))?.status==='done'?'Record unavailable in this snapshot':'Loading record...'):`${personalLeader?'Group leader':'#1'} ${leaderIsViewer?'<span class="overall-track-you">YOU</span>':leaderName} · ${row.recordMs?formatRaceTime(row.recordMs):'time unavailable'}`;
     const matchingBoard=snapshot?.entries?.length===row.fieldSize&&cleanUserId(snapshot.entries[0]?.accountId||snapshot.entries[0]?.userId||'')===leaderId&&entryTimeMs(snapshot.entries[0])===row.recordMs;
     const runnerUp=matchingBoard?snapshot.entries[1]:null;
-    const runnerUpLine=runnerUp?'#2 '+escapeHtml(safeDisplayName(runnerUp.name||runnerUp.nickname,runnerUp.accountId||runnerUp.userId))+' · '+formatRaceTime(entryTimeMs(runnerUp)):'You lead this track';
+    const runnerUpLine=runnerUp?'#2 '+escapeHtml(safeDisplayName(runnerUp.name||runnerUp.nickname,runnerUp.accountId||runnerUp.userId,'public'))+' · '+formatRaceTime(entryTimeMs(runnerUp)):'You lead this track';
     const viewerLine=leaderIsViewer?runnerUpLine:viewer?`<span class="overall-track-you">YOU</span> #${viewerIndex+1} of ${snapshot.entries.length} · ${formatRaceTime(entryTimeMs(viewer))}`:savedBest?`<span class="overall-track-you">YOU</span> ${savedBest.local?'Local PB':savedBest.place?'#'+savedBest.place+' of '+row.fieldSize:'PB'} · ${formatRaceTime(savedBest.timeMs)}`:!activeId||snapshot?.complete===true||ownProfile&&ownProfile._localPlacementsOnly!==true?'No saved record':ownUnavailable?'Record unavailable':'Loading your record...';
     const pbDate=pbTimestamp(row.leader)?`PB ${formatLocalPbDate(row.leader)}`:`Board updated ${age}`;
     return `<div class="overall-entry overall-track-entry track-type-${escapeHtml(row.type)} ${index===0?'top-1':index===1?'top-2':index===2?'top-3':''}" data-track-id="${escapeHtml(row.trackId)}" tabindex="0" role="button" aria-label="Open ${escapeHtml(row.name)}" style="animation-delay:${(Math.min(index%OVERALL_PAGE_SIZE,7)*.015).toFixed(3)}s"><span class="overall-rank">#${index+1}</span><span class="overall-name">${trackThumbnailMarkup(row.trackId)}<span class="overall-name-label"><span class="overall-name-main">${escapeHtml(row.name)}</span><span class="overall-racer-meta"><span class="track-type-label ${escapeHtml(row.type)}">${escapeHtml(trackInfo(row.trackId).displayType||row.type)}</span><span>${escapeHtml(topTrackPopulationLabel(row))}</span></span></span></span><div class="overall-mid">${categoryTrackObservationMarkup(row,index+1)}<div class="overall-best"><span class="overall-best-line"><b>${leaderLine}</b></span><span class="overall-best-line">${viewerLine}</span><span class="overall-best-line muted">${escapeHtml(pbDate)}</span></div></div><div class="overall-stats" title="${escapeHtml(rankedWeightTitle(row.trackId,row.fieldSize,false,{...row.leader,trackId:row.trackId,fieldSize:row.fieldSize,weight:row.weight}))}"><div class="overall-score">${row.weight.toFixed(2)}x</div><div class="overall-score-unit">TRACK WEIGHT</div></div></div>`;
@@ -8832,7 +8840,7 @@ function rankingScopeMarkup(category,scope='total'){
     const base=new URL(eventsModuleUrl),url=new URL(selection.trackUrl);
     let code;
     if(url.origin===base.origin){
-      const {readKodubPracticeTrack}=await import(new URL('../tools/kodub-practice-track.mjs?v=477',eventsModuleUrl).href);
+      const {readKodubPracticeTrack}=await import(new URL('../tools/kodub-practice-track.mjs?v=478',eventsModuleUrl).href);
       const match=/\/assets\/([a-f0-9]{64})\.track$/.exec(url.pathname);
       code=await readKodubPracticeTrack({id:selection.trackId,codeHash:match?.[1],trackUrl:url.href},{decode,baseUrl:base.href,isCurrent:current});
     }else code=await kodubAdapter.readLiveKodubTrack(selection,{brokerUrl:rankedBrokerUrl(),fetcher:rankedWeeklyFetch,decode,isCurrent:current});
@@ -8965,7 +8973,7 @@ function rankingScopeMarkup(category,scope='total'){
     if(kodubTrackHistory.has(id)||id===nativeWeeklySelection?.trackId){
       const record=kodubTrackHistory.get(id);
       if(!record?.trackUrl)throw Error('This weekly track is not included in the saved track files yet.');
-      const {readKodubPracticeTrack}=await import(new URL('../tools/kodub-practice-track.mjs?v=477',eventsModuleUrl).href);
+      const {readKodubPracticeTrack}=await import(new URL('../tools/kodub-practice-track.mjs?v=478',eventsModuleUrl).href);
       const code=await readKodubPracticeTrack(record,{decode:value=>__pt062WebpackRequire()?.(9117)?.A?.fromExportString(value),baseUrl:eventsModuleUrl,isCurrent});
       if(!isCurrent()||!code)return false;
       return await importRankedTrackCode(code,isCurrent);
@@ -9108,7 +9116,7 @@ function rankingScopeMarkup(category,scope='total'){
     if(Date.now()<plannerScoringRetryAt)return Promise.resolve(null);
     const epoch=profileSnapshotEpoch;
     const request=Promise.all([readPublicSnapshotBackup('overall-manifest'),readPublicSnapshotBackup('overall-results'),
-      import('./tools/planner-scoring-source.mjs?v=477')]).then(async([overall,packed,module])=>{
+      import('./tools/planner-scoring-source.mjs?v=478')]).then(async([overall,packed,module])=>{
       const index=await module.buildPlannerScoringSourceFromManifest(overall,packed);
       if(epoch!==profileSnapshotEpoch)return null;
       plannerScoringIndex={...index,epoch,updatedAt:overall.updatedAt};return plannerScoringIndex;
@@ -9435,7 +9443,7 @@ function savedEventPlannerRoutes(catalog, boards, permanent, best, accountId, ri
       readJsonStorage('polytrack-062-events-v1-best',{}),accountId,rivalId,at);
   }
   function eventPlannerMarkup(entry,self,isSelf,routes,availability){
-    const rival=isSelf?'Your next event points':`Your event plan against <strong class="planner-rival-name">&quot;${escapeHtml(safeDisplayName(entry.name,entry.userId))}&quot;</strong>`;
+    const rival=isSelf?'Your next event points':`Your event plan against <strong class="planner-rival-name">&quot;${escapeHtml(safeDisplayName(entry.name,entry.userId,'public'))}&quot;</strong>`;
     // Each route carries its pre-filter benefit reference.
     const card=r=>`<button type="button" class="profile-guide-track" data-planner-event="${escapeHtml(r.period.id)}" data-event-kind="${r.period.kind}" data-event-track="${escapeHtml(r.trackId)}"><span class="profile-guide-image">${trackThumbnailMarkup(r.trackId)}</span><span class="profile-guide-copy"><b>${r.currentTime?'Improve':'Try'} <strong>${escapeHtml(trackInfo(r.trackId).name)}</strong></b><small>Aim for ${formatRaceTime(r.targetTime)} · +${r.gain} Event RP at this target</small><small>${r.currentTime?'Verified event PB: '+formatRaceTime(r.currentTime):'No verified event PB yet'}</small>${r.localTime&&(!r.currentTime||r.localTime<r.currentTime)?`<small>Local attempt: ${formatRaceTime(r.localTime)} · not included in points yet</small>`:''}<small>${r.minimumTime?formatRaceTime(r.minimumTime)+' or faster earns more points':'Target uses a published time/RP pair; intermediate points unavailable'}${r.rivalRp===null?'':' · rival: '+r.rivalRp+' RP'}</small></span><span class="profile-helpfulness" title="Event RP gained at this target compared with your best matching event route (100%). Not your chance of success."><b>${routeBenefitPercent(r.gain,r.benefitReference)}%</b><small>RELATIVE GAIN</small></span></button>`;
     return `<details class="profile-guide without-carry"><summary>${routes.slice(0,3).map(r=>`<span class="route-preview-item"><span class="route-preview-image">${trackThumbnailMarkup(r.trackId)}</span><span class="route-preview-copy"><b>${r.period.kind==='kodub'?'Kodub weekly':r.period.kind==='permanent'?'Permanent':r.period.kind} event</b><strong>${escapeHtml(trackInfo(r.trackId).name)}</strong><small>Aim for ${formatRaceTime(r.targetTime)}</small><small>+${r.gain} Event RP at target</small></span></span>`).join('')||(routes.filteredOut?'<span>No event routes match these filters</span>':routes.dataAvailable?'<span>Maximum points reached in loaded events</span>':'<span>Not enough event data</span>')}<em class="route-open-label">Full plan</em></summary><div class="profile-guide-body"><header><div><div class="profile-guide-controls"><label class="profile-guide-metric">Improve <select data-planner-metric aria-label="Leaderboard to improve">${Object.entries(PLANNER_METRICS).map(([k,v])=>`<option value="${k}" ${k==='events'?'selected':''} ${availability[k]?'':'disabled title="Not enough information at this time"'}>${v}${availability[k]?'':' (not enough data)'}</option>`).join('')}</select></label>${plannerFilterMarkup()}</div><h4>${rival}</h4></div></header><p>Saved standings. Gains use the shown target. Points count after verification; repeated runs do not stack.</p><div class="profile-guide-grid">${routes.missing?.length?'<p>Some events lack enough saved data for a recommendation.</p>':''}${routes.map(card).join('')||(routes.filteredOut?'<p>No event routes match these filters. Change a filter to see more options.</p>':routes.dataAvailable?'<p>You have reached the points cap in these loaded events. Check the next event for more opportunities.</p>':'<p>Not enough information at this time. Open an active event leaderboard first.</p>')}</div></div></details>`;
@@ -9511,7 +9519,7 @@ function savedEventPlannerRoutes(catalog, boards, permanent, best, accountId, ri
     const weight=knownFinishWeight(projectedFinish(finish,benefit.targetRank,field))||rankedTrackWeight(finish.trackId,field);
     return {...finish,...benefit,currentRank:yourRank,currentFieldSize:finish.fieldSize,fieldSize:field,
       weight,kind:'rival',playedBefore:yourRank>0,estimatedGain:yourGain,rivalEstimatedLoss:rivalLoss,
-      rivalRank:theirRank,rivalName:safeDisplayName(targetEntry?.name,targetEntry?.userId),
+      rivalRank:theirRank,rivalName:safeDisplayName(targetEntry?.name,targetEntry?.userId,'public'),
       rivalDirection:Number(targetEntry?.rank||Infinity)<Number(selfEntry?.rank||Infinity)?'catch':'pressure',
       baselineScore:before,simulationComplete:true};
   }
@@ -9988,7 +9996,7 @@ function compactPlannerEvidenceLabel(action) {
     const allCarrying=(allowDefense?(plannerFinishes||[]):[]).filter((finish)=>Number(finish.fieldSize||0)>=2).sort((a,b)=>Number(b.contribution||0)-Number(a.contribution||0)).map((finish)=>recommendationAction(finish,'carry',scoringEntry,simulationFinishes)).filter(Boolean);
     const carrying=allCarrying.filter((action)=>plannerTrackAllowed(action.trackId,played)&&!priorityIds.has(action.trackId)).slice(0,3).map(action=>({...action,benefitReference:Math.max(0,...allCarrying.map(row=>Number(row.value)||0))}));
     const strongest=allCarrying[0]||null;
-    const racerName=escapeHtml(safeDisplayName(entry.name,entry.userId));
+    const racerName=escapeHtml(safeDisplayName(entry.name,entry.userId,'public'));
     const context=isSelf?`Your next moves`:`Your plan against <strong class="planner-rival-name">&quot;${racerName}&quot;</strong>`;
     const actionVerb=(action)=>action.kind==='start'?'Start':action.kind==='rival'?'Pass them on':action.kind==='carry'?'Protect':'Improve';
     const cards=(rows)=>{const values=rows.filter(Boolean);return values.length?values.map((action)=>guideTrackCard(action,Number(action.benefitReference||0),actionVerb(action))).join(''):`<p class="profile-guide-empty">${simulationFinishes.filter(f=>Number(f.rank)>0&&Number(f.fieldSize)>=2).length<Number(plannerEntry?.raceCount||0)?'Complete scoring data is not available yet. Refresh Ranked after the next server update.':'No scoring improvement found in these standings. Try another category or refresh the data.'}</p>`;};
@@ -10181,7 +10189,7 @@ function compactPlannerEvidenceLabel(action) {
   }
   function openRankedProfile(userId){
     if(deferProfileHubRefresh(document.getElementById('overallProfileContent'),userId))return;
-    if(!compactProfilePresentationLoad)compactProfilePresentationLoad=import('./tools/profile-compact-presentation.mjs?v=477').then(module=>{
+    if(!compactProfilePresentationLoad)compactProfilePresentationLoad=import('./tools/profile-compact-presentation.mjs?v=478').then(module=>{
       compactProfilePresentation=module;
       const current=document.getElementById('overallProfilePopup');
       if(current?.dataset.profileUser&&isElementVisible(current))openRankedProfile(current.dataset.profileUser);
@@ -10267,7 +10275,7 @@ function compactPlannerEvidenceLabel(action) {
     const rankIndex=overallEntriesCache.findIndex((row)=>cleanUserId(row.userId)===cleanUserId(entry.userId));
     const above=rankIndex>0?overallEntriesCache[rankIndex-1]:null;
     const below=rankIndex>=0&&rankIndex<overallEntriesCache.length-1?overallEntriesCache[rankIndex+1]:null;
-    const rankTooltip=[above?`Above: #${above.rank} ${safeDisplayName(above.name,above.userId)}`:'No racer above',`This racer: #${entry.rank} ${safeDisplayName(entry.name,entry.userId)}`,below?`Below: #${below.rank} ${safeDisplayName(below.name,below.userId)}`:'No racer below'].join(' | ');
+    const rankTooltip=[above?`Above: #${above.rank} ${safeDisplayName(above.name,above.userId,'public')}`:'No racer above',`This racer: #${entry.rank} ${safeDisplayName(entry.name,entry.userId,'public')}`,below?`Below: #${below.rank} ${safeDisplayName(below.name,below.userId,'public')}`:'No racer below'].join(' | ');
     const loadedNames=cachedFinishes.map((finish)=>trackInfo(finish.trackId).name).slice(0,20);
     const tracksTooltip=loadedNames.length?`Loaded: ${loadedNames.join(', ')}${cachedFinishes.length>20?' and more':''}`:'No track details loaded';
     const localCreated=isSelf?readLocalRaceRows().filter((row)=>cleanUserId(row.accountId||row.userId)===cleanUserId(entry.userId)).reduce((old,row)=>Number(row.createdAt||0)>0?Math.min(old||Infinity,Number(row.createdAt)):old,0):0;
@@ -10333,7 +10341,7 @@ function compactPlannerEvidenceLabel(action) {
     content.__achievementCleanup?.();content.__achievementEpoch=(content.__achievementEpoch||0)+1;
     content.__studioDraftHistory?.dispose();content.__studioDraftHistory=null;content.__cosmeticPreviewController?.dispose();content.__cosmeticPreviewController=null;
     content.__localFriendsCleanup?.();content.__localFriendsCleanup=null;content.__applyProfileTrackScope=null;content.__socialEpoch=(content.__socialEpoch||0)+1;
-    content.innerHTML=`<div class="profile-hero"><div class="profile-car-column">${carModelPreview(carStyle,entry.carColorId||entry.carColors,entry.userId,entry)}<div class="profile-achievement-row profile-podium-wide" data-podium-kind="${podium.kind}"><span class="profile-achievement-label">${escapeHtml(podium.label)}</span><div class="profile-achievement-medals">${achievements}</div><span class="profile-ranked-count">${Number(entry.raceCount||0)} ${entry.localOnly?'saved':'ranked'} track${Number(entry.raceCount||0)===1?'':'s'}</span></div></div><div class="profile-identity"><span class="profile-kicker">${entry.localOnly?'LOCAL PB PROFILE':'RANKED PROFILE'}</span><h3>${escapeHtml(safeDisplayName(entry.name||'Guest',entry.userId))}${countryFlagMarkup(entry.countryCode)}${isSelf?'<span class="overall-you-tag">YOU</span>':''}</h3><div class="profile-identity-extras">${profileIdentityExtras}</div><div class="profile-stat-strip profile-stat-primary">${primaryStats}</div><details class="profile-more-stats"><summary>More profile stats</summary><div class="profile-stat-strip profile-stat-secondary">${secondaryStats}</div></details></div></div>${isSelf?'<div class="profile-achievement-journey" data-profile-hub-pending role="group" aria-label="Racer progress and design loading"><button type="button" disabled><strong>Achievements</strong></button><button type="button" disabled><strong>Racer Studio</strong></button><button type="button" disabled><strong>Shop</strong></button></div>':''}${isSelf?profileCustomizerMarkup(entry):''}<section class="profile-highlights"><header><h4>Racer highlights</h4><p>Strong results and tracks worth another try.</p></header><div class="profile-results">${resultCards}</div></section>${guideMarkup}${isSelf?renderPracticeProfile(practiceProfileOptions(uid,cachedFinishes)):''}<section class="profile-track-history"><header><div><span class="profile-kicker">TRACK BREAKDOWN</span><h4>Track results</h4></div></header><div class="profile-track-head"><button type="button" data-profile-sort="season" data-profile-user="${uid}" class="${profileSort==='season'?'active':''}" aria-label="Sort by season and track number">Season${profileSortArrow('season')}</button><button type="button" data-profile-sort="track" data-profile-user="${uid}" class="${profileSort==='track'?'active':''}" aria-label="Sort by track name">Track${profileSortArrow('track')}</button><button type="button" data-profile-sort="weight" data-profile-user="${uid}" class="${profileSort==='weight'?'active':''}" aria-label="Sort by track weight">Weight & age${profileSortArrow('weight')}</button><button type="button" data-profile-sort="place" data-profile-user="${uid}" class="${profileSort==='place'?'active':''}" aria-label="Sort by finishing result">Result${profileSortArrow('place')}</button><button type="button" data-profile-sort="time" data-profile-user="${uid}" class="${profileSort==='time'?'active':''}" aria-label="Sort by personal best time">Time${profileSortArrow('time')}</button><button type="button" data-profile-sort="percent" data-profile-user="${uid}" class="${profileSort==='percent'?'active':''}" title="Lower is better. Last-place finishes and missing results stay at the bottom." aria-label="Sort by placement percentage">Top %${profileSortArrow('percent')}</button></div><div class="profile-track-list">${trackRows}</div></section><p class="profile-disclaimer">Saved results and local PBs are shown. Missing placements load from complete saved boards when available.</p>`;
+    content.innerHTML=`<div class="profile-hero"><div class="profile-car-column">${carModelPreview(carStyle,entry.carColorId||entry.carColors,entry.userId,entry)}<div class="profile-achievement-row profile-podium-wide" data-podium-kind="${podium.kind}"><span class="profile-achievement-label">${escapeHtml(podium.label)}</span><div class="profile-achievement-medals">${achievements}</div><span class="profile-ranked-count">${Number(entry.raceCount||0)} ${entry.localOnly?'saved':'ranked'} track${Number(entry.raceCount||0)===1?'':'s'}</span></div></div><div class="profile-identity"><span class="profile-kicker">${entry.localOnly?'LOCAL PB PROFILE':'RANKED PROFILE'}</span><h3>${escapeHtml(safeDisplayName(entry.name||'Guest',entry.userId,'public'))}${countryFlagMarkup(entry.countryCode)}${isSelf?'<span class="overall-you-tag">YOU</span>':''}</h3><div class="profile-identity-extras">${profileIdentityExtras}</div><div class="profile-stat-strip profile-stat-primary">${primaryStats}</div><details class="profile-more-stats"><summary>More profile stats</summary><div class="profile-stat-strip profile-stat-secondary">${secondaryStats}</div></details></div></div>${isSelf?'<div class="profile-achievement-journey" data-profile-hub-pending role="group" aria-label="Racer progress and design loading"><button type="button" disabled><strong>Achievements</strong></button><button type="button" disabled><strong>Racer Studio</strong></button><button type="button" disabled><strong>Shop</strong></button></div>':''}${isSelf?profileCustomizerMarkup(entry):''}<section class="profile-highlights"><header><h4>Racer highlights</h4><p>Strong results and tracks worth another try.</p></header><div class="profile-results">${resultCards}</div></section>${guideMarkup}${isSelf?renderPracticeProfile(practiceProfileOptions(uid,cachedFinishes)):''}<section class="profile-track-history"><header><div><span class="profile-kicker">TRACK BREAKDOWN</span><h4>Track results</h4></div></header><div class="profile-track-head"><button type="button" data-profile-sort="season" data-profile-user="${uid}" class="${profileSort==='season'?'active':''}" aria-label="Sort by season and track number">Season${profileSortArrow('season')}</button><button type="button" data-profile-sort="track" data-profile-user="${uid}" class="${profileSort==='track'?'active':''}" aria-label="Sort by track name">Track${profileSortArrow('track')}</button><button type="button" data-profile-sort="weight" data-profile-user="${uid}" class="${profileSort==='weight'?'active':''}" aria-label="Sort by track weight">Weight & age${profileSortArrow('weight')}</button><button type="button" data-profile-sort="place" data-profile-user="${uid}" class="${profileSort==='place'?'active':''}" aria-label="Sort by finishing result">Result${profileSortArrow('place')}</button><button type="button" data-profile-sort="time" data-profile-user="${uid}" class="${profileSort==='time'?'active':''}" aria-label="Sort by personal best time">Time${profileSortArrow('time')}</button><button type="button" data-profile-sort="percent" data-profile-user="${uid}" class="${profileSort==='percent'?'active':''}" title="Lower is better. Last-place finishes and missing results stay at the bottom." aria-label="Sort by placement percentage">Top %${profileSortArrow('percent')}</button></div><div class="profile-track-list">${trackRows}</div></section><p class="profile-disclaimer">Saved results and local PBs are shown. Missing placements load from complete saved boards when available.</p>`;
     if(moreOpen)content.querySelector('.profile-more-stats').open=true;
     const newPractice=content.querySelector('.polytrack-practice-profile');
     if(newPractice)newPractice.__ppDispose=installPracticeProfileControls(newPractice);
@@ -10509,7 +10517,7 @@ function compactPlannerEvidenceLabel(action) {
     const isCurrent=()=>snapshotUpdateRequest===job&&!job.controller.signal.aborted&&origin?.isConnected&&origin===document.getElementById('overallFreshness')&&isElementVisible(document.getElementById('overallLeaderboardPanel'))&&!['overallHelpPopup','overallProfilePopup'].some(id=>isElementVisible(document.getElementById(id)));
     let module;
     try{
-      module=await import('./tools/snapshot-update-check.mjs?v=477');
+      module=await import('./tools/snapshot-update-check.mjs?v=478');
       if(!isCurrent())return;
       snapshotUpdateChecker||=module.createSnapshotUpdateCheck();
       const generation=Number(/public-snapshots([0-9]+)\//.exec(document.querySelector('meta[name="polytrack-snapshot"]')?.content||'')?.[1]);
@@ -10862,7 +10870,7 @@ function prepareOverallFirstPreview(value,normalize,{model,schema,averageFinish,
 
   function rankedFetch(url, options = {}) {
     const headers = new Headers(options.headers || {});
-    headers.set('X-PolyTrack-Revision', String(477));
+    headers.set('X-PolyTrack-Revision', String(478));
     return observedWorkerFetch(url, {...options, headers});
   }
 
@@ -11020,7 +11028,7 @@ function prepareOverallFirstPreview(value,normalize,{model,schema,averageFinish,
     if(Date.now()<localOverallInitRetryAt)return null;
     if(!localOverallControllerPromise)localOverallControllerPromise=(async()=>{
       const readerPromise=publicSnapshotReaderPromise||readPublicSnapshotBackup('snapshot-meta').then(()=>publicSnapshotReaderPromise);
-      const [module,reader]=await Promise.all([import('./tools/overall-local-controller.mjs?v=477'),readerPromise]);
+      const [module,reader]=await Promise.all([import('./tools/overall-local-controller.mjs?v=478'),readerPromise]);
       if(!reader?.packageInfo)throw Error('Static package information is unavailable');
       localOverallReader=reader;localOverallObservedAccount=activeRankedAccountId();
       localOverallController=module.createLocalOverallController({storage:localStorage,read:(...args)=>reader(...args),
@@ -11116,8 +11124,8 @@ function prepareOverallFirstPreview(value,normalize,{model,schema,averageFinish,
     return false;
   }
   function ensurePublicSnapshotReader(){
-    if(!publicSnapshotReaderPromise)publicSnapshotReaderPromise=import('./tools/public-snapshot-client.mjs?v=477').then(async module=>{
-      const recoveryModule=await import('./tools/snapshot-metadata-recovery.mjs?v=477');
+    if(!publicSnapshotReaderPromise)publicSnapshotReaderPromise=import('./tools/public-snapshot-client.mjs?v=478').then(async module=>{
+      const recoveryModule=await import('./tools/snapshot-metadata-recovery.mjs?v=478');
       const reader=module.createPublicSnapshotReader({baseUrl:new URL(document.querySelector('meta[name="polytrack-snapshot"]')?.content||'./public-snapshots/',document.baseURI),packed:Boolean(document.querySelector('meta[name="polytrack-snapshot"]')),bootstrap:true,optimizedIndex:true,eventPackage,publication:module.readSnapshotPublicationMeta(document),prepareRecording:ptPrepareGatedRecording,beforeGenerationChange:allowSnapshotGenerationChange,onPlaybackFailure:detail=>{noteDeveloperEvent('replay',detail.code);console.warn('[PolyTrack replay] '+detail.code+': Saved replay unavailable. Check for a newer snapshot or try again.');},onRead:metric=>noteDeveloperEvent(metric.source==='memory'?'cache':'snapshot',String(metric.kind).toUpperCase(),metric.durationMs,metric.source==='failed'?0:200),onGenerationChange:()=>{
         nativeRecordingEpoch++;nativeRecordingMemory.clear();nativeRecordingRequests.clear();nativeRecordingRetryAt.clear();
         invalidateNativePartialReplay(true);
@@ -11212,7 +11220,7 @@ function prepareOverallFirstPreview(value,normalize,{model,schema,averageFinish,
       if(!contentType.includes('application/json'))throw new Error('Ranked edge was replaced by a network filter');
       let payload=await response.json();
       if(payload?.pagination){
-        const {completeRankedSnapshot}=await import('./tools/ranked-live-snapshot.mjs?v=477');
+        const {completeRankedSnapshot}=await import('./tools/ranked-live-snapshot.mjs?v=478');
         payload=await completeRankedSnapshot(payload,{saved,kind,trackId,endpoint,fetchImpl:rankedFetch});
       }
       clearRankedEdgeFailure();
@@ -13958,7 +13966,7 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
 
   function matchNativeResult(rows,name,time){
     if(!name||!time)return null;
-    const matches=rows.filter(row=>safeDisplayName(row.nickname||row.name||'',row.accountId||row.userId)===name&&canonicalRaceTimeMs(row)>0&&formatRaceTime(canonicalRaceTimeMs(row))===time);
+    const matches=rows.filter(row=>safeDisplayName(row.nickname||row.name||'',row.accountId||row.userId,'public')===name&&canonicalRaceTimeMs(row)>0&&formatRaceTime(canonicalRaceTimeMs(row))===time);
     return matches.length===1?matches[0]:null;
   }
 
@@ -14242,7 +14250,7 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
       if(candidate){merged[field]=candidate.row[field];if(field==='profileCosmetics')merged.cosmeticsUpdatedAt=candidate.at;}
     }
     const named=candidates.find(item=>item.row.name||item.row.nickname);
-    if(named){merged.name=named.row.name||named.row.nickname;merged.nickname=merged.name;}
+    if(named){merged.name=globalThis.__polytrackNamePolicy?.reviewedRacerAlias?.(accountId)||named.row.name||named.row.nickname;merged.nickname=merged.name;}
     const cosmeticContext=Object.keys(overallRow).length?null:(typeof snapshotRacerDirectoryEntries!=='undefined'?snapshotRacerDirectoryEntries[accountId]?.cosmeticContext:null)||null;
     return {...racer,...overallRow,...merged,
       identityUpdatedAt:Math.max(...candidates.map(item=>item.at),0),cosmeticContext,userId:accountId,
@@ -14268,7 +14276,7 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
       nameEl.appendChild(extras);
     }
     extras.dataset.signature=signature;
-    const displayName=safeDisplayName(entry.name||entry.nickname||'',accountId);
+    const displayName=safeDisplayName(entry.name||entry.nickname||'',accountId,'public');
     if(displayName){
       const textNodes=Array.from(nameEl.childNodes||[]).filter(node=>node.nodeType===3);
       if(textNodes.length)textNodes[0].nodeValue=displayName;
@@ -14539,7 +14547,7 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
       const savedProfile=await readPublicSnapshotBackup('profile',userId);
       const panel=document.getElementById('overallLeaderboardPanel');
       const list=panel?.querySelector('#overallLeaderboardList');
-      if(list)list.insertAdjacentHTML('afterbegin',`<div class="overall-empty compact"><strong>${escapeHtml(savedProfile?.name||visibleName||'This racer')}</strong><span>${savedProfile?'Snapshot profile · '+Math.max(0,Number(savedProfile.pbCount)||0)+' personal bests · '+(Math.max(0,Number(savedProfile.totalPlaytimeMs)||0)/3600000).toFixed(1)+' hours played':'The track result is saved.'}</span><span>This racer is not in the published Overall rankings. Overall RP and placement are unavailable.</span></div>`);
+      if(list)list.insertAdjacentHTML('afterbegin',`<div class="overall-empty compact"><strong>${escapeHtml(globalThis.__polytrackNamePolicy?.reviewedRacerAlias?.(userId)||savedProfile?.name||visibleName||'This racer')}</strong><span>${savedProfile?'Snapshot profile · '+Math.max(0,Number(savedProfile.pbCount)||0)+' personal bests · '+(Math.max(0,Number(savedProfile.totalPlaytimeMs)||0)/3600000).toFixed(1)+' hours played':'The track result is saved.'}</span><span>This racer is not in the published Overall rankings. Overall RP and placement are unavailable.</span></div>`);
     }
   }
 
@@ -14608,7 +14616,7 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
   });
 
   function boot(){
-    void import('./tools/finish-presentation.mjs?v=477').then(module=>{finishPresentationModule=module;module.enhanceFinishAnnouncers(document);}).catch(()=>{});
+    void import('./tools/finish-presentation.mjs?v=478').then(module=>{finishPresentationModule=module;module.enhanceFinishAnnouncers(document);}).catch(()=>{});
     void initializePracticeHistory();
     setInterval(()=>{const popup=document.getElementById('overallProfilePopup');if(popup&&isElementVisible(popup))schedulePracticeProfileRefresh();},30000);
     // Warm only same-origin schedule assets, never the database, before menus open.
@@ -14629,10 +14637,10 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
       personalFilterChanged();
     });
     install();
-    void Promise.all([import('./tools/native-track-search.mjs?v=477'),fetch(new URL('../tracks/search-metadata.json?v=176',eventsModuleUrl)).then(response=>{if(!response.ok)throw Error('Search metadata unavailable');return response.json();})])
+    void Promise.all([import('./tools/native-track-search.mjs?v=478'),fetch(new URL('../tracks/search-metadata.json?v=176',eventsModuleUrl)).then(response=>{if(!response.ok)throw Error('Search metadata unavailable');return response.json();})])
       .then(([module,metadata])=>module.enhanceNativeTrackSearch({document,metadata})).catch(()=>{});
-    setTimeout(()=>void Promise.all([import(new URL('../tools/site-updates.mjs?v=477',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=477',eventsModuleUrl).href)]).then(([module,release])=>{
-      siteUpdateHandle=module.installSiteUpdates({revision:477,document,
+    setTimeout(()=>void Promise.all([import(new URL('../tools/site-updates.mjs?v=478',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=478',eventsModuleUrl).href)]).then(([module,release])=>{
+      siteUpdateHandle=module.installSiteUpdates({revision:478,document,
         onCompatibilityChange:state=>{compatibilityOnlineAllowed=state.onlineAllowed!==false&&onlineServicePageAllowed();},
         isIdle:canOfferSiteUpdate,
         canReload:canOfferSiteUpdate,endpoint:module.CANONICAL_SITE_VERSION_URL});
@@ -14699,7 +14707,7 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
       if(event.target.closest?.('[data-open-practice]')){const section=document.querySelector('#overallProfileContent .polytrack-practice-profile');if(section){section.open=true;section.querySelector('summary')?.focus({preventScroll:true});section.scrollIntoView({block:'nearest'});}return;}
       const clear=event.target.closest?.('[data-clear-practice-history]');if(!clear)return;
       const account=activeRankedAccountId();
-      void import('./tools/developer-diagnostics.mjs?v=477').then(module=>module.openClearPracticeConfirmation({returnFocus:clear,onConfirm:()=>{if(activeRankedAccountId()!==account)throw Error('Racer changed; nothing cleared');practiceHistory?.clear(account);const section=document.querySelector('#overallProfileContent .polytrack-practice-profile');if(section)section.outerHTML=renderPracticeProfile({rows:[],coverage:practiceHistory?.coverage(account)});void refreshOpenProfilePlanner();}})).catch(()=>{if(clear.isConnected)clear.textContent='History controls unavailable - try again';});
+      void import('./tools/developer-diagnostics.mjs?v=478').then(module=>module.openClearPracticeConfirmation({returnFocus:clear,onConfirm:()=>{if(activeRankedAccountId()!==account)throw Error('Racer changed; nothing cleared');practiceHistory?.clear(account);const section=document.querySelector('#overallProfileContent .polytrack-practice-profile');if(section)section.outerHTML=renderPracticeProfile({rows:[],coverage:practiceHistory?.coverage(account)});void refreshOpenProfilePlanner();}})).catch(()=>{if(clear.isConnected)clear.textContent='History controls unavailable - try again';});
     });
     for(const type of ['pointerover','focusin'])document.addEventListener(type,event=>{const info=event.target.closest?.('.planner-explanation');if(info)info.open=true;});
     for(const type of ['pointerout','focusout'])document.addEventListener(type,event=>{const info=event.target.closest?.('.planner-explanation');if(info&&!info.contains(event.relatedTarget))info.open=false;});
@@ -14726,7 +14734,7 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
     });
   }
 
-  const nativeLeaderboardLatencyUrl = new URL('./tools/leaderboard-latency-hook.mjs?v=477', document.currentScript?.src || location.href).href;
+  const nativeLeaderboardLatencyUrl = new URL('./tools/leaderboard-latency-hook.mjs?v=478', document.currentScript?.src || location.href).href;
   void import(nativeLeaderboardLatencyUrl).then(({installNativeInitialOpenLatencyHook})=>installNativeInitialOpenLatencyHook({onInitialOpen:()=>{
       const host=document.querySelector('.track-info-ui > .leaderboard-ui:not(.sq-event-board)');
       ensureNativeAllRunsDefault(host,undefined,callback=>callback(),()=>{});
