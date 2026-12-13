@@ -6109,5 +6109,29 @@
     "codeModifiedAt": "2026-11-21T18:56:43.000Z",
     "sizeBytes": 49418,
     "category": "Kodub weekly"
+  },
+  {
+    "id": "kodub-4df77efda24c12795b033b3eed6fa014bfd6b6b654cad38781581e4ef3c73dc0",
+    "trackId": "4df77efda24c12795b033b3eed6fa014bfd6b6b654cad38781581e4ef3c73dc0",
+    "name": "Mount Eridanus",
+    "author": "Vanya + Sam + Zephyr",
+    "source": "Kodub weekly",
+    "sourceUrl": "https://www.kodub.com/apps/polytrack",
+    "tags": [
+      "kodub-weekly"
+    ],
+    "tier": "Community",
+    "archiveImport": true,
+    "trackPath": "events/kodub/assets/5d8a279545b6f609e00c4770d6d1f73e2badc6ed3a0804d77bd192b6e5256468.track",
+    "thumbnailUrl": "events/kodub/assets/3c0308ac85dcf47ac779f971f0434ffa8f2c9f0684ac17f83a986fd43d0c92fa.webp",
+    "description": "Official Kodub weekly selection. Captured weekly end: 2026-12-20T20:00:00.000Z. Start date not asserted.",
+    "weeklyEndsAt": "2026-12-20T20:00:00.000Z",
+    "dateProvenance": "events/kodub/selections.json",
+    "codeHash": "5d8a279545b6f609e00c4770d6d1f73e2badc6ed3a0804d77bd192b6e5256468",
+    "codeName": "Mount Eridanus",
+    "codeAuthor": "Vanya + Sam + Zephyr",
+    "codeModifiedAt": "2026-12-08T22:04:27.000Z",
+    "sizeBytes": 99035,
+    "category": "Kodub weekly"
   }
 ]
