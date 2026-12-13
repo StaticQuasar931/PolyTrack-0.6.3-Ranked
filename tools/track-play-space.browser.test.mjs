@@ -64,6 +64,27 @@ test('Space follows the visible board when the outgoing picker still holds focus
   assert.deepEqual(await page.evaluate(()=>[counts.play,counts.wrong]),[1,1]);
 });
 
+test('saved practice preview: heading or retiring card plays once, deliberate Back still activates Back',async t=>{
+  const page=await fixture(t,true);
+  await page.evaluate(()=>{
+    const board=document.querySelector('#track .leaderboard-ui');
+    board.classList.add('sq-active-preview');
+    board.insertAdjacentHTML('afterbegin','<h3 tabindex="-1">Practice only</h3><button class="back">Back</button>');
+    board.querySelector('button.back').onclick=()=>counts.back=(counts.back||0)+1;
+    document.body.insertAdjacentHTML('beforeend','<section class="track-selection-ui hidden"><button class="sq-event-card">Weekly</button></section>');
+    const card=document.querySelector('.sq-event-card');
+    card.onclick=()=>counts.wrong++;
+    card.focus();
+  });
+  await page.keyboard.press('Space');
+  assert.deepEqual(await page.evaluate(()=>[counts.play,counts.wrong]),[1,0]);
+  await page.locator('#track h3').focus();
+  await page.keyboard.down('Space');await page.keyboard.down('Space');await page.keyboard.up('Space');
+  assert.equal(await page.evaluate(()=>counts.play),2);
+  await page.locator('button.back').focus();await page.keyboard.press('Space');
+  assert.deepEqual(await page.evaluate(()=>[counts.play,counts.back,counts.wrong]),[2,1,0]);
+});
+
 test('held Space cannot launch repeatedly or activate a racer on keyup after Play changes screens',async t=>{
   const page=await fixture(t);await page.evaluate(()=>{hideOnPlay=true;});await page.locator('button.main').focus();
   await page.keyboard.down('Space');await page.keyboard.down('Space');await page.keyboard.up('Space');

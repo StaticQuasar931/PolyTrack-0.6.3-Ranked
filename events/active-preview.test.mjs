@@ -74,6 +74,7 @@ function dom(){
       if(this.tag==='main')log.push(html);
     }
     matches(s){
+      if(s==='.side-panel button.play')return this.matches('button.play')&&this.parent?.matches('.side-panel');
       if(s==='.track-info-ui .side-panel button.play')return this.matches('button.play');
       if(s==='.track-info-ui .side-panel button.watch')return this.matches('button.watch');
       if(s==='button:not(.back)')return this.tag==='button'&&!this.matches('.back');
@@ -193,7 +194,9 @@ test('featured guest uses the exact catalog period, including on a cold load; re
   };
   assert.equal(await f.ui.openFeaturedKodub(identity,()=>true),true);
   assert.equal(f.read,f.period);assert.notEqual(f.read,identity);assert.deepEqual(f.log,[]);
-  assert.equal(f.document.activeElement,f.query('button.back'));
+  assert.equal(f.document.activeElement,f.query('h3'));
+  assert.equal(f.document.activeElement.tabIndex,-1);
+  assert.equal(f.query('button.back').disabled,false);
   assert.equal(f.query('button.main.self'),null);assert.ok(f.query('.sq-event-find-me').disabled);
   const first=f.rows().map(b=>b.value.accountId);
   f.query('.back').click();f.root.remove();assert.equal(await f.open(),true);
@@ -288,7 +291,9 @@ for(const kind of ['daily','weekly','kodub']){
     assert.ok(f.rows().every(b=>b.disabled&&b.value.accountId!==f.viewer&&b.value.timeMs.numberOfFrames!==41305));
     assert.equal(f.query('.personal-best').textContent,'WAITING 00:41.305');
     assert.ok(f.query('.sq-event-find-me').disabled&&f.query('.only-verified').disabled&&f.query('.watch').disabled);
-    assert.equal(f.document.activeElement,f.query('button.back'));
+    assert.equal(f.document.activeElement,f.query('h3'));
+    assert.equal(f.document.activeElement.tabIndex,-1);
+    assert.equal(f.query('button.back').disabled,false);
     const first=f.rows()[0];gate.resolve(true);assert.equal(await pending,true);
     assert.equal(f.rows()[0],first,'settling must not remount the board');
     assert.deepEqual(f.log,[]);f.clean();
@@ -331,6 +336,20 @@ test('paging retains keyboard focus, verified ranks and the native Back handoff 
   assert.equal(f.query('.back'),f.nativeBack);assert.equal(f.query('h3').textContent,'Version');
   assert.equal(f.query('.sq-event-find-me'),null);assert.equal(f.query('.watch').disabled,false);
   assert.equal(f.query('.only-verified').disabled,false);f.clean();
+});
+
+test('a saved practice Play belongs to one button and launches only once per mounted view',async()=>{
+  const f=fixture('weekly');
+  assert.equal(await f.open(),true);
+  const button=f.query('button.play'),guard=f.ui.savedPlayGuard(button);
+  assert.equal(guard(),true);
+  assert.equal(f.ui.savedPlayGuard(f.query('button.watch'))(),false);
+  f.clickSide('button.play');
+  assert.equal(guard(),false);
+  let prevented=0,stopped=0;
+  f.clickSide('button.play',()=>prevented++,()=>stopped++);
+  assert.deepEqual([prevented,stopped],[1,1]);
+  f.clean();
 });
 
 test('practice cannot queue a run or promote a waiting PB',async()=>{

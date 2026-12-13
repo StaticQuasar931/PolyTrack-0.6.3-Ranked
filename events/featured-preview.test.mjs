@@ -124,7 +124,9 @@ function together({viewer='guest-offline-001',waiting=false,mutate,rollover=fals
     f.root.remove();button.isConnected=true;
   };
   f.field=()=>{
-    assert.equal(f.document.activeElement,f.query('button.back'));
+    assert.equal(f.document.activeElement,f.query('h3'));
+    assert.equal(f.document.activeElement.tabIndex,-1);
+    assert.equal(f.query('button.back').disabled,false);
     assert.equal(f.query('h2').textContent,'Leaderboard');
     assert.match(f.query('h3').textContent,/Practice only.*Non-final/);
     assert.match(f.query('.total-players').textContent,/2026-12-12 21:58:42 UTC.*28 verified \/ 29 entrants/);
