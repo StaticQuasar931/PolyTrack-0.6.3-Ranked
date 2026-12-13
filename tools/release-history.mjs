@@ -2,14 +2,23 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 570,
+    "number": 572,
     "version": "0.6.3",
-    "revision": 476,
+    "revision": 477,
     "notes": [
-      "Longer saved replays that passed verification can now start in Watch and Race again."
+      "Open Mount Eridanus from the featured tile or Event Standings before its first standings arrive. Practice runs are not submitted."
     ]
   },
   "entries": [
+    {
+      "number": 570,
+      "title": "Restore indexed Watch and Race for long verified recordings",
+      "commit": "33dac5243e54aa97b3d24e3a08617836b40810bd",
+      "committedAt": "2026-12-13T14:50:47.000Z",
+      "notes": [
+        "Longer saved replays that passed verification can now start in Watch and Race again."
+      ]
+    },
     {
       "number": 569,
       "title": "Keep saved personal replays playable without a false first place",
@@ -191,15 +200,6 @@ const historyData = {
       "committedAt": "2026-12-12T08:31:22.000Z",
       "notes": [
         "New personal bests now show where they would place on a complete published leaderboard, or why placement is pending."
-      ]
-    },
-    {
-      "number": 550,
-      "title": "Keep rival accessories after restarting a race",
-      "commit": "8d171b1fbc66c41b1ff69cffa7355659b70db964",
-      "committedAt": "2026-12-12T07:59:38.000Z",
-      "notes": [
-        "Rival ghosts keep their Workshop accessories when you restart after the leaderboard refreshes."
       ]
     }
   ],

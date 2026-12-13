@@ -31,6 +31,7 @@ function dom(){
         remove:k=>{this.className=this.className.split(' ').filter(n=>n!==k).join(' ');},
         toggle:(k,on)=>on?this.classList.add(k):this.classList.remove(k)};
     }
+    get childNodes(){return this.children;}
     get firstChild(){return this.children[0];}
     get isConnected(){return document.body.contains(this);}
     get attributes(){return Object.entries({...this.attrs,class:this.className}).map(([name,value])=>({name,value}));}
@@ -50,6 +51,7 @@ function dom(){
       if(this.parent)this.parent.children.splice(this.parent.children.indexOf(this),1);
       this.parent=null;
     }
+    prepend(node){node.remove();this.children.unshift(node);node.parent=this;}
     append(...nodes){
       for(const n of nodes){
         if(n.tag==='#fragment'){this.append(...n.children);continue;}
@@ -149,7 +151,7 @@ export function fixture(kind='weekly',{own=0,size=28,viewer=hash(own||500),track
     board.append(el('h2','','Leaderboard'),el('h3','','Version'),el('div','total-players'),normal,el('div','pages'),footer);
     board.__pt062EventRows={version:1,render(container,value){
       const button=el('button','main'+(value.isSelf?' self':''));button.value=value;
-      button.append(el('p','time'));container.append(button);return button;
+      button.append(el('p','time'),el('span','verified-state'));container.append(button);return button;
     }};
     root.append(board,side);document.body.append(root);
   };
@@ -672,4 +674,57 @@ test('Past Events retains the exact archived replay request and native Watch han
   assert.deepEqual([id,account,pending],[period.id,row.accountId,null]);
   assert.deepEqual({...binding},{timeMs:row.timeMs,trackId:period.trackId,runId:row.runId,replayHash:row.replayHash});
   assert.equal(opened?.[0],ghost);f.clean(period.id);
+});
+
+function upcomingKodub(){
+  const f=fixture('kodub',{viewer:'guest-first-visit'});
+  const endsAt=Date.UTC(2026,11,13,20);
+  Object.assign(f.period,{id:'kodub_'+endsAt,maxRp:700,entrantLimit:200,endsAt,startsAt:endsAt-604800000});
+  f.selection={...f.period};
+  f.visit='guest-visit-1';f.bridge.previewVisit=()=>f.visit;
+  f.bridge.normalKodubPeriod=()=>f.selection;
+  f.answer={kind:'next-kodub',assignment:Object.freeze({...f.period}),publishedAt:f.period.startsAt-10,current:()=>f.valid};
+  f.bridge.readInterimEvent=async()=>Object.freeze(f.answer);
+  return f;
+}
+test('next Kodub assignment opens with no standings or receipt, never ranks a waiting PB',async()=>{
+  const f=upcomingKodub();
+  assert.equal(await f.ui.openFeaturedKodub(featured(f),()=>true),true);
+  assert.equal(f.query('.total-players').textContent,'Standings not yet published');
+  assert.match(f.query('.container').textContent,/will not be submitted/);
+  assert.equal(f.query('button.main'),null);
+  assert.equal(f.query('button.watch').disabled,true);
+  assert.equal(f.ui.captureReady(),false);assert.deepEqual(f.opens,[f.period.trackId]);
+  assert.equal(f.captureHooks,undefined);f.clickSide('button.play');
+  f.root.remove();f.ui.tick({cachedOnly:true});f.clean();
+});
+test('unpublished preview cannot replace identity or revive a retired assignment',async()=>{
+  for(const change of [f=>{f.selection.trackId=hash(80);},f=>{f.selection=null;},
+    f=>{f.selection.enabled=false;},f=>{f.selection.archived=true;},f=>{f.selection.historyOnly=true;},
+    f=>{f.answer.publishedAt=f.period.startsAt;},f=>{f.answer.capture=f.capture;},
+    f=>{f.valid=false;},f=>{f.answer.assignment=Object.freeze({...f.period,id:'old'});}]) {
+    const f=upcomingKodub();change(f);
+    assert.equal(await f.ui.openFeaturedKodub(featured(f),()=>true),false);
+    assert.deepEqual(f.opens,[]);f.clean();
+  }
+  const f=upcomingKodub();assert.equal(await f.ui.openFeaturedKodub(featured(f),()=>true),true);
+  f.selection.trackId=hash(101);f.ui.tick({cachedOnly:true});
+  assert.equal(f.ui.isTrackNavigationCurrent(f.period.trackId),false);
+  f.selection.trackId=f.period.trackId;f.ui.tick({cachedOnly:true});
+  assert.equal(f.ui.isTrackNavigationCurrent(f.period.trackId),false);f.clean();
+});
+
+test('new Kodub practice reports refused Play, allows retry and rechecks live eligibility',async()=>{
+  for(const invalidation of ['disabled','visit',null]){
+    const f=upcomingKodub();let launches=0;
+    f.bridge.openTrack=id=>{f.mount(id);f.root.__pt062EventWatch.practice=()=>{if(++launches===1)throw Error('refused');};return true;};
+    assert.equal(await f.ui.openFeaturedKodub(featured(f),()=>true),true);
+    const click=()=>f.clickSide('button.play',()=>{},()=>{});
+    click();await nextTask();assert.equal(launches,1);
+    assert.match(f.query('.container').textContent,/unavailable/i);
+    if(invalidation==='disabled')f.selection.enabled=false;
+    if(invalidation==='visit')f.visit='guest-visit-2';
+    click();await nextTask();assert.equal(launches,invalidation?1:2);
+    f.clean();
+  }
 });

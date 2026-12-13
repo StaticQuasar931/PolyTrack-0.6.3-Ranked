@@ -491,3 +491,28 @@ test('saved awards include rotated periods still in the catalog, never future pe
   const duplicate={...closed,endsAt:30};
   assert.deepEqual(savedAwardPeriods({},{periods,archives:[duplicate]},50),[closed,duplicate]);
 });
+
+test('a verified immediately preceding Kodub week is a boundary only, never a current leaderboard',async()=>{
+  const next=(f,n=1)=>{
+    const period=makeBoard('kodub',0,0,n*7*day).period;
+    f.state.now=period.startsAt+60000;
+    return {...period,trackId:sha('incoming'),scheduleOnly:true,entrantLimit:200};
+  };
+  const f=fixture(),p=next(f),{reader}=pack(f);
+  const answer=await reader.interimEvent(p);
+  assert.equal(answer?.kind,'next-kodub');
+  assert.equal(answer.current(),true);assert.ok(Object.isFrozen(answer.assignment));
+  assert.deepEqual(answer.assignment,p);assert.ok(!('capture' in answer)&&!('practicePin' in answer));
+  f.state.now=p.endsAt;assert.equal(answer.current(),false);
+  for(const opts of [{pin:null},{mutateIndex:i=>{i.partial=true;},compact:false},
+     {mutateFiles:(m,i)=>m.delete(i.files[logical].path)},{mutateBootstrap:i=>delete i.files[logical]},
+     {mutateIndex:i=>{i.publishedAt=p.startsAt;}}]){
+    const f=fixture(),p=next(f);assert.equal(await pack(f,opts).reader.interimEvent(p),null);
+  }
+  for(const change of [f=>f.boards.splice(1,1),f=>f.boards[1].entries[0].rank=2,
+    f=>f.boards[2].final=true]){
+    const f=fixture(),p=next(f);change(f);assert.equal(await pack(f).reader.interimEvent(p),null);
+  }
+  const skipped=fixture();assert.equal(await pack(skipped).reader.interimEvent(next(skipped,2)),null);
+  const aborted=fixture();assert.equal(await pack(aborted).reader.interimEvent(next(aborted),()=>false),null);
+});

@@ -1,5 +1,5 @@
-import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=476';
-import {readSavedArchiveTrack} from './archive-track.mjs?v=476';
+import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=477';
+import {readSavedArchiveTrack} from './archive-track.mjs?v=477';
 import {preparePublishedEventGhost} from './public-replay.mjs';
 import {getPlaybackWorkerBridge} from '../tools/playback-worker-bridge.mjs';
 const {connectSavedPlayback,createSavedPractice,decoratePracticeRow}=(()=>{
@@ -276,9 +276,9 @@ import {createEventSession,keepEventBest,matchingEventRuns} from './session.mjs'
 import {installNativeLocalBinding} from './native-binding.mjs?v=153';
 import {installFinishCapture} from './native-finish.mjs';
 import {prepareOwnEventGhost} from './native-replay.mjs';
-import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=476';
-import {finishOrdinal} from '../tools/finish-presentation.mjs?v=476';
-import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=476';
+import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=477';
+import {finishOrdinal} from '../tools/finish-presentation.mjs?v=477';
+import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=477';
 const eventAwardRowRestricted=row=>publishedEventAwardPresentation(row).status==='held';
 const STORE='polytrack-062-events-v1',QUEUE=STORE+'-queue',BEST=STORE+'-best';
 const SUBMISSION_RETRY=STORE+'-submission-retry-v1';
@@ -1227,6 +1227,20 @@ export function renderInterimStandings(view,bridge,title,redraw){
   // Keep the native leaderboard heading. The track already has its own title.
   board.querySelector('h3').textContent=eventName(period.kind)+' | Practice only | Non-final';
   board.title=title+'. No event submissions or awards.';
+  if(label&&!capture&&interim.result?.kind==='next-kodub'){
+    board.querySelector('h3').textContent=eventName(period.kind)+' | Practice only';
+    total.textContent=label;total.setAttribute('aria-label',label);
+    board.querySelector('.pages').replaceChildren();view.changePage=null;
+    view.practice.show([],0,bridge.filterRevision?.());
+    const practice=view.practice;
+    container.setAttribute('role','status');
+    view.refreshPractice=()=>{
+      if(view.practice!==practice||!access.current())return;
+      container.textContent=practice.status||'Play for practice only. This run will not be submitted.';
+    };
+    view.refreshPractice();
+    return;
+  }
   if(!label||!capture){
     total.textContent='Standings changed. Reopen Events.';
     total.setAttribute('aria-label',total.textContent);
@@ -1284,7 +1298,7 @@ export function renderInterimStandings(view,bridge,title,redraw){
     let rendered=false;
     updates.push(()=>{
       update();
-      if(view.legacyPractice)button.disabled=true;
+      if(view.legacyPractice){button.disabled=true;button.onclick=null;}
       const style=practice.style(row);
       if(style&&!rendered){rendered=true;view.savedCar(button,style);}
     });
@@ -1314,7 +1328,7 @@ function opponentsForPractice(field, viewer, visible, command) {
 }
 function showPracticeOpponents(view,practice) {
   const {opponents,interim,accountId,root}=view;
-  if(!opponents)return;
+  if(!opponents||!interim.capture)return;
   if(!view.opponentsNote){
     const node=document.createElement('div');
     node.className='opponents-container sq-practice-opponents';
@@ -1643,27 +1657,39 @@ export function installEvents(bridge){
        bridge.readInterimEvent!==source||bridge.snapshotOnly?.()!==true)return false;
     // A real indexed board belongs to the original 561 path, even if empty.
     if(!featuredCurrent&&!previewOnly&&result?.kind==='primary'&&eligible()&&!hasBoard())return undefined;
-    // The reader returns null for both an absent period and an unreadable
-    // package. Only a matching authenticated capture can authorize practice.
+    // A null reader response never authorizes practice. A new Kodub week may
+    // use a bound calendar transition without inheriting the outgoing field.
     const capture=result?.kind==='interim'?result.capture:null;
+    // Only the authenticated, immediately following Kodub week can open without a field.
+    const nextWeek=original.kind==='kodub'&&result?.kind==='next-kodub'&&Object.isFrozen(result)&&
+      !('capture' in result)&&Object.isFrozen(result.assignment)&&Number.isSafeInteger(result.publishedAt)&&
+      result.publishedAt>0&&result.publishedAt<original.startsAt&&original.entrantLimit===200&&
+      original.maxRp===700&&original.id==='kodub_'+original.endsAt&&original.endsAt-original.startsAt===604800000&&
+      interimKeys.every(k=>result.assignment?.[k]===original[k]);
     const cutoff=typeof capture?.cutoff==='string'?Date.parse(capture.cutoff):NaN;
-    let retired=!Array.isArray(capture?.rows)||!Number.isSafeInteger(capture.entrants)||
+    let retired=!nextWeek&&(!Array.isArray(capture?.rows)||!Number.isSafeInteger(capture.entrants)||
       capture.entrants<capture.rows.length||!Number.isSafeInteger(cutoff)||
-      cutoff<original.startsAt||cutoff>=original.endsAt||cutoff>now();
+      cutoff<original.startsAt||cutoff>=original.endsAt||cutoff>now());
     // A committed field belongs to its visit, not the next request's counter.
     let committed=false;
     const current=()=>{
       if(!retired){
         retired=!!featuredCurrent&&!committed&&!wanted()||!eligible()||!!hasBoard();
         if(!retired){
-          try{retired=result.current?.()!==true;}catch{retired=true;}
+          try{
+            if(nextWeek){
+              const live=bridge.normalKodubPeriod?.();
+              retired=!interimFor(live)||live.enabled===false||!interimKeys.every(k=>live[k]===original[k]);
+            }
+            retired=retired||result.current?.()!==true;
+          }catch{retired=true;}
         }
       }
       return !retired;
     };
     if(!current())return unavailable();
-    const stamp=new Date(cutoff).toISOString().slice(0,19).replace('T',' ')+' UTC';
-    const label='Saved at '+stamp+' | '+capture.rows.length+' verified / '+capture.entrants+(capture.entrants===1?' entrant':' entrants');
+    const stamp=nextWeek?null:new Date(cutoff).toISOString().slice(0,19).replace('T',' ')+' UTC';
+    const label=nextWeek?'Standings not yet published':'Saved at '+stamp+' | '+capture.rows.length+' verified / '+capture.entrants+(capture.entrants===1?' entrant':' entrants');
     const access={current,label:()=>current()?label:null};
     const previous=nativeView?.interim?.mounted&&nativeView.interim===archiveIntent?.interim&&
       !nativeView.interim.opening&&nativeView.interim.access.current()?archiveIntent:null;
@@ -2551,8 +2577,8 @@ export function installEvents(bridge){
     };
     view.savedCar=(button,style)=>observeEventCar(view,button,style,renderCachedCar);
     const practice=view.practice=createSavedPractice({
-      rows:capture.rows,current,filterRevision:()=>bridge.filterRevision?.(),
-      connect:valid=>typeof native.practice==='function'?connectSavedPlayback(result,period,valid):null,
+      rows:capture?.rows??[],current,filterRevision:()=>bridge.filterRevision?.(),
+      connect:valid=>capture&&typeof native.practice==='function'?connectSavedPlayback(result,period,valid):null,
       styleValid:validCachedCarStyle,
       prepare:(row,proof,payload)=>{
         if(!eventRowVerified(row)||eventAwardRowRestricted(row)||row.verified!==true)throw Error('Ineligible event result');

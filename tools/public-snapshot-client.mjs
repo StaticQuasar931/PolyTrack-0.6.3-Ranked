@@ -50,7 +50,7 @@ function savedField(text,index,period){
   if(!exactKeys(value,['schema','generation','boards'])||value.schema!=='ranked-events-interim-v1'||
      value.generation!==index.generation||!Array.isArray(value.boards)||!value.boards.length||value.boards.length>3)return null;
   const kinds=new Set();
-  let field=null;
+  let field=null,previousKodub=false;
   for(const board of value.boards){
     if(!exactKeys(board,boardKeys)||board.archived!==false||board.final!==false||
        !exactKeys(board.period,periodKeys)||!timedWindow(board.period))return null;
@@ -75,8 +75,11 @@ function savedField(text,index,period){
       seen.add(row.accountId);
       Object.freeze(row);
     }
+    if(p.kind==='kodub'&&period.kind==='kodub'&&p.endsAt===period.startsAt)previousKodub=true;
     if(sameWindow(period,p))field=Object.freeze({rows:Object.freeze(entries),entrants:entrantCount,cutoff});
   }
+  // A verified predecessor can establish a calendar boundary, never a new field.
+  if(!field&&previousKodub&&index.publishedAt<period.startsAt)return {nextKodub:true};
   return field;
 }
 
@@ -1035,6 +1038,9 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
       const text=await packedTextAtCurrent(interimKey,epoch,{trustedRecord:record,expected:record.sha256});
       if(!current()||!text)return null;
       const capture=savedField(text,index,identity);
+      if(capture?.nextKodub&&current())return Object.freeze({kind:'next-kodub',
+        assignment:Object.freeze(identity),publishedAt:index.publishedAt,
+        current:()=>valid()&&now()>=index.publishedAt});
       if(!capture||!current()||period.entrantLimit!==undefined&&
          (!Number.isSafeInteger(period.entrantLimit)||period.entrantLimit<1||capture.entrants>period.entrantLimit))return null;
       const practicePin=Object.freeze({generation:index.generation,indexSha256:eventPin,interimSha256:record.sha256});
