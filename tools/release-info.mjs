@@ -1,13 +1,13 @@
 const releaseInfo = {
-  "number": 567,
+  "number": 568,
   "version": "0.6.3",
-  "revision": 473,
+  "revision": 474,
   "notes": [
-    "Choose a saved Weekly or Kodub Weekly ghost to Watch or race in practice. Only the replays you select are downloaded.",
-    "Use R for a faster saved rival or X for first place and your saved event ghost if available. Practice saves stay on this device and never award Event RP."
+    "Saved event standings now load visible car previews first, including when you switch pages quickly.",
+    "Archived results say when Event RP is unavailable instead of leaving the award blank."
   ],
-  "preparedAt": "2026-12-13T09:44:26.009Z",
-  "committedAt": "2026-12-13T09:44:40.000Z"
+  "preparedAt": "2026-12-13T10:33:34.435Z",
+  "committedAt": "2026-12-13T10:33:35.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

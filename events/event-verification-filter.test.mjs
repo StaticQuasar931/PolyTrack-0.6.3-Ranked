@@ -104,7 +104,8 @@ test('event status decoration maps authoritative proof to icon, class and shared
   const proof={...row(1),physicsVerified:true,replayIntegrityVerified:true};
   decorateEventRowPresentation(button,proof);
   assert.equal(state.dataset.sqRunStatus,'verified');assert.equal(classes.has('verified'),true);
-  assert.equal(icon.src,'images/state_verified.svg');assert.match(state.title,/Verified$/);
+  assert.equal(icon.src,'images/state_verified.svg');assert.equal(state.title,'Date unavailable - Run verified | ERP: 100');
+  assert.equal(icon.title,state.title);
   decorateEventRowPresentation(button,{...proof,pending:true,verificationStatus:'waiting'});
   assert.equal(state.dataset.sqRunStatus,'unchecked');assert.equal(classes.has('verified'),false);
   assert.equal(classes.has('pending'),true);assert.equal(icon.src,'images/state_pending.svg');assert.match(state.title,/Pending$/);

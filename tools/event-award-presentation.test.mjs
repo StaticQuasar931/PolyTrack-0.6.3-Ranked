@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {createHash} from 'node:crypto';
+import path from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {expandFullSnapshotIndex} from './private-snapshot-index.mjs';
 import {decodeSnapshot} from './snapshot-package.mjs';
 import {eventAwardPresentation,publishedEventAwardPresentation} from './event-award-presentation.mjs';
 import {eventRpPresentation} from '../events/client.mjs';
@@ -95,12 +98,14 @@ test('event/track/account context and duplicate published accounts fail closed',
   assert.equal(show({normalRow:{userId:accountId,trackId,timeMs:51459,replayHash}}).relation,'exact');
 });
 
-test('current static finite awards and latest Kodub preserve earned ERP and exact versus separate identity',async t=>{
+test('current static finite awards and every published Kodub field preserve earned ERP and exact versus separate identity',async t=>{
   const pointer=JSON.parse(await fs.readFile(new URL('../snapshot-current.json',import.meta.url),'utf8'));
   assert.match(pointer.currentdir,/^public-snapshots[1-9]\d*$/);
-  const root=new URL('../'+pointer.currentdir+'/',import.meta.url),indexBytes=await fs.readFile(new URL('index.json',root));
+  const packageRoot=process.env.POLYTRACK_SNAPSHOT_TEST_ROOT
+    ? pathToFileURL(path.resolve(process.env.POLYTRACK_SNAPSHOT_TEST_ROOT)+path.sep) : new URL('../',import.meta.url);
+  const root=new URL(pointer.currentdir+'/',packageRoot),indexBytes=await fs.readFile(new URL('index.json',root));
   const sha=value=>createHash('sha256').update(value).digest('hex');
-  const index=JSON.parse(indexBytes);let reads=0;
+  const index=expandFullSnapshotIndex(JSON.parse(indexBytes));let reads=0;
   assert.equal(index.generation,Number(pointer.currentdir.slice('public-snapshots'.length)));
   const load=async logical=>{
     const entry=index.files[logical];assert(entry);assert(++reads<=180);assert(entry.decodedBytes<=4*1024*1024);
@@ -126,18 +131,34 @@ test('current static finite awards and latest Kodub preserve earned ERP and exac
   }
   assert(finiteAwards>0);
   assert.equal(historical,12,'only the original pinned legacy rows lack new verification authority');
-  events.sort((a,b)=>b.period.startsAt-a.period.startsAt);const event=events[0];assert(event);
-  const ordinary=await load(manifest.tracks[event.period.trackId].path),counts={exact:0,separate:0,none:0};
-  for(const row of ordinary.entries){
-    const result=eventAwardPresentation({board:event,period:event.period,trackId:event.period.trackId,normalRow:row});
-    const saved=event.entries.find(value=>value.accountId===(row.accountId||row.userId));
-    if(!saved){
-      assert.equal(result.status,event.pendingPlaybacks?.some(value=>value.accountId===(row.accountId||row.userId))?'pending':'none');counts.none++;continue;
+  // The latest published field can legitimately have no scored entrants.
+  // Check every period separately, including the empty and pending fields.
+  assert(events.length>0);
+  events.sort((a,b)=>b.period.startsAt-a.period.startsAt);
+  const totals={exact:0,separate:0,none:0,unavailable:0,pending:0};
+  let latestKodub;
+  for(const event of events){
+    const ordinary=await load(manifest.tracks[event.period.trackId].path),counts={exact:0,separate:0,none:0,unavailable:0,pending:0};
+    const complete=(event.complete===true||event.sourceComplete===true)&&event.sourceComplete!==false&&
+      event.complete!==false&&event.totalEntriesExact!==false&&!event.publicationPending&&event.totalEntries===event.entries.length;
+    for(const row of ordinary.entries){
+      const result=eventAwardPresentation({board:event,period:event.period,trackId:event.period.trackId,normalRow:row});
+      const saved=event.entries.find(value=>value.accountId===(row.accountId||row.userId));
+      if(!saved){
+        const waiting=event.pendingPlaybacks?.some(value=>value.accountId===(row.accountId||row.userId));
+        const expected=waiting?'pending':complete?'none':'unavailable';
+        assert.equal(result.status,expected,event.period.id);
+        assert.equal(result.verified,false);assert.equal(result.score,null);counts[expected]++;continue;
+      }
+      assert.equal(result.status,'awarded');assert.equal(result.score,saved.rp);assert.equal(result.eventTimeMs,saved.timeMs);
+      const exact=row.timeMs===saved.timeMs&&row.replayHash===saved.replayHash;
+      assert.equal(result.relation,exact?'exact':'separate');counts[exact?'exact':'separate']++;
     }
-    assert.equal(result.status,'awarded');assert.equal(result.score,saved.rp);assert.equal(result.eventTimeMs,saved.timeMs);
-    const exact=row.timeMs===saved.timeMs&&row.replayHash===saved.replayHash;
-    assert.equal(result.relation,exact?'exact':'separate');counts[exact?'exact':'separate']++;
+    assert.equal(counts.exact+counts.separate+counts.none+counts.pending+counts.unavailable,ordinary.entries.length);
+    if(!event.entries.length)assert.equal(counts.exact+counts.separate,0);
+    if(event===events[0])latestKodub=counts;
+    for(const key of Object.keys(totals))totals[key]+=counts[key];
   }
-  assert(counts.exact>0);assert(counts.separate>0);assert.equal(counts.exact+counts.separate+counts.none,ordinary.entries.length);
-  t.diagnostic(JSON.stringify({generation:index.generation,finiteAwards,historical,pending,latestKodub:counts,staticReads:reads}));
+  assert(totals.exact>0);assert(totals.separate>0);
+  t.diagnostic(JSON.stringify({generation:index.generation,finiteAwards,historical,pending,latestKodub,kodubPeriods:events.length,totals,staticReads:reads}));
 });

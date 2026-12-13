@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import {publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs';
 import {archivePeriodCounts, archiveSnapshotState} from './archive-view.mjs';
 import {decorateEventRowPresentation, eventDisplayRunAt, eventRowVerified, eventPagination, renderEventPagination} from './client.mjs';
 
@@ -119,7 +120,7 @@ function nativeFixture(snapshot) {
       rendered.push(button); container.append(button); return button;
     }}};
   const selectedGhosts = new Map([[row.accountId, {periodId: period.id, accountId: 'viewer', targetTimeMs: row.timeMs}]]);
-  const context = {archivePeriodCounts, archiveSnapshotState, decorateEventRowPresentation, eventDisplayRunAt, eventRowVerified, eventPagination, renderEventPagination,
+  const context = {archivePeriodCounts, archiveSnapshotState, publishedEventAwardPresentation, decorateEventRowPresentation, eventDisplayRunAt, eventRowVerified, eventPagination, renderEventPagination,
     document, selectedGhosts, pendingGhosts: new Map(), now: () => Date.now(),
     bridge: {watchEvent() {}, readArchivedReplay() {throw Error('Tests must not load recordings');}},
     displayName: value => value.name, eventName: () => 'Kodub weekly', selectReplay() {throw Error('Tests must not select replays');}};
@@ -131,7 +132,7 @@ function nativeFixture(snapshot) {
 }
 
 test('native non-final archive separates saved rows from entrants and never claims frozen final awards', () => {
-  const saved = board(), before = structuredClone(saved), f = nativeFixture(saved); f.sync();
+  const saved = board({entries: [{...row, verified:true}]}), before = structuredClone(saved), f = nativeFixture(saved); f.sync();
   assert.equal(f.nodes.h2.textContent, 'Saved non-final event standings');
   assert.match(f.nodes['.total-players'].textContent, /1 saved result \/ 21 event entrants/);
   assert.doesNotMatch(f.nodes.h3.title, /frozen|fresh data/i);
@@ -139,6 +140,20 @@ test('native non-final archive separates saved rows from entrants and never clai
   assert.equal(f.rendered[0].value.rank, 7, 'preserve original saved rank instead of reranking the displayed subset');
   assert.equal(f.rendered[0].status.childNodes[0].textContent, '42 ERP (saved)');
   assert.deepEqual(saved, before);
+});
+
+test('a saved point value without positive verification does not confer ERP', () => {
+  const f = nativeFixture(board()); f.sync();
+  assert.equal(f.rendered[0].status.childNodes[0].textContent, 'ERP unavailable');
+  assert.doesNotMatch(f.rendered[0].status.textContent, /42 ERP/);
+});
+
+test('verified decimal scores use the same award policy as the status tooltip', () => {
+  for(const rp of [0,'0',42,'42',null,undefined,'4.2',-1]){
+    const f = nativeFixture(board({archived:true,entries:[{...row,verified:true,rp}]})); f.sync();
+    const points=f.rendered[0].status.childNodes[0];
+    assert.equal(points.textContent,[0,'0',42,'42'].includes(rp)?Number(rp)+' ERP':'ERP unavailable');
+  }
 });
 
 test('native partial-final archive does not invent absent rank or RP, including null, strings and negative values', () => {
@@ -150,7 +165,7 @@ test('native partial-final archive does not invent absent rank or RP, including 
     assert.equal(f.rendered[0].position.textContent, 'Rank unavailable');
     assert.equal(f.rendered[0].status.childNodes[0].textContent, 'ERP unavailable');
   }
-  const f = nativeFixture(board({archived: true, complete: false, entries: [{...row, rank: 19, rp: 0}]})); f.sync();
+  const f = nativeFixture(board({archived: true, complete: false, entries: [{...row, verified:true, rank: 19, rp: 0}]})); f.sync();
   assert.equal(f.rendered[0].value.rank, 19);
   assert.equal(f.rendered[0].status.childNodes[0].textContent, '0 ERP');
 });

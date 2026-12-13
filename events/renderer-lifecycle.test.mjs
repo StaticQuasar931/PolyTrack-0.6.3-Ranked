@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {handleEventCarIntersections,retryDeferredEventCarRenders} from './client.mjs';
+import {observeEventCar,handleEventCarIntersections,retryDeferredEventCarRenders} from './client.mjs';
 
 test('event car observer defers bounded overflow and retries after queue space opens',()=>{
   const observed=new Set(),unobserved=new Set(),board={contains:row=>row.connected};
@@ -50,4 +50,40 @@ test('deferred hidden event rows wait for visibility instead of cycling the rend
   visible=true;handleEventCarIntersections(view,[{target:row,isIntersecting:true}],render);
   assert.equal(calls,1);
   assert.equal(view.deferredCarRows.has(row),false);
+});
+
+test('saved page 3 retries every visible car after a fast jump from a full queue',()=>{
+  for(const observer of [true,false]){
+    const active=new Set(),observed=new Set(),rendered=[];
+    const view={board:{contains:button=>active.has(button)},carStyles:new WeakMap(),deferredCarRows:new Set(),
+      carObserver:observer?{observe:button=>observed.add(button),unobserve:button=>observed.delete(button)}:null};
+    let free=12;
+    const render=(button,style)=>{
+      assert.equal(style,'style-'+button.position);
+      if(!free)return false;
+      free--;rendered.push(button.position);return true;
+    };
+    const open=(start,size)=>{
+      const rows=Array.from({length:size},(_,n)=>({position:start+n,isConnected:true}));
+      for(const button of rows){
+        active.add(button);
+        observeEventCar(view,button,'style-'+button.position,render);
+      }
+      if(observer){
+        assert(rows.every(button=>observed.has(button)));
+        handleEventCarIntersections(view,rows.map(target=>({target,isIntersecting:true})),render);
+      }
+      return rows;
+    };
+    const first=open(1,20);
+    assert.equal(free,0);
+    for(const row of first){row.isConnected=false;active.delete(row);}
+    const last=open(41,4);
+    assert(last.every(button=>view.deferredCarRows.has(button)));
+    free=4;
+    retryDeferredEventCarRenders(view,render);
+    retryDeferredEventCarRenders(view,render);
+    assert.deepEqual(rendered.slice(12),[41,42,43,44]);
+    assert.equal(view.deferredCarRows.size,0);
+  }
 });
