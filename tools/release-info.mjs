@@ -1,13 +1,13 @@
 const releaseInfo = {
-  "number": 568,
+  "number": 569,
   "version": "0.6.3",
-  "revision": 474,
+  "revision": 475,
   "notes": [
-    "Saved event standings now load visible car previews first, including when you switch pages quickly.",
-    "Archived results say when Event RP is unavailable instead of leaving the award blank."
+    "When the leaderboard is unavailable, your saved best now shows PB instead of a false first place.",
+    "Select your saved replay to Watch or Race without waiting for standings."
   ],
-  "preparedAt": "2026-12-13T10:33:34.435Z",
-  "committedAt": "2026-12-13T10:33:35.000Z"
+  "preparedAt": "2026-12-13T12:00:15.553Z",
+  "committedAt": "2026-12-13T12:00:16.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
