@@ -1,15 +1,25 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 568,
+    "number": 569,
     "version": "0.6.3",
-    "revision": 474,
+    "revision": 475,
     "notes": [
-      "Saved event standings now load visible car previews first, including when you switch pages quickly.",
-      "Archived results say when Event RP is unavailable instead of leaving the award blank."
+      "When the leaderboard is unavailable, your saved best now shows PB instead of a false first place.",
+      "Select your saved replay to Watch or Race without waiting for standings."
     ]
   },
   "entries": [
+    {
+      "number": 568,
+      "title": "Load visible event cars first and clarify unavailable archive awards",
+      "commit": "f5e01037fa1bc7abe6da756dd0b917003b8f7fc9",
+      "committedAt": "2026-12-13T10:33:35.000Z",
+      "notes": [
+        "Saved event standings now load visible car previews first, including when you switch pages quickly.",
+        "Archived results say when Event RP is unavailable instead of leaving the award blank."
+      ]
+    },
     {
       "number": 567,
       "title": "Race and watch exact saved weekly ghosts in local practice without changing event awards",
@@ -189,15 +199,6 @@
       "committedAt": "2026-12-12T07:31:06.000Z",
       "notes": [
         "Restoring a cached tab now rechecks the update button instead of keeping an outdated prompt."
-      ]
-    },
-    {
-      "number": 548,
-      "title": "Keep Workshop Stickers in Recorded Replays",
-      "commit": "edc40ff33eb6bec146bb7ddc9b871f8a73456614",
-      "committedAt": "2026-12-09T01:22:10.000Z",
-      "notes": [
-        "Finished runs keep their recorded Workshop stickers in results Watch and saved replays, including after Next Track."
       ]
     }
   ],
