@@ -1,12 +1,14 @@
 const releaseInfo = {
-  "number": 560,
+  "number": 561,
   "version": "0.6.3",
-  "revision": 466,
+  "revision": 467,
   "notes": [
-    "Personal bests now show a provisional place at the finish when the published field supports it, even when signed out. A delayed comparison can appear without leaving the results screen."
+    "Ranked snapshot 102 adds 2,380 verified results and 567 faster personal bests across 78 tracks. Overall scores and profiles have been recalculated.",
+    "Eleven archived events gain 126 results and four improved times. Event RP includes these corrections once.",
+    "This is a scoped update through Dec 12, 21:58 UTC. It includes 26 equipped Workshop changes. Other boards and unsupported results retain their previous published data."
   ],
-  "preparedAt": "2026-12-12T19:12:23.955Z",
-  "committedAt": "2026-12-12T19:19:27.000Z"
+  "preparedAt": "2026-12-12T23:56:13.900Z",
+  "committedAt": "2026-12-12T23:56:14.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
