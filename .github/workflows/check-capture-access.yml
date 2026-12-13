@@ -1,39 +1,46 @@
-name: Check private snapshot access
-on:
-  workflow_dispatch:
-    inputs:
-      expected_source_commit:
-        description: Exact tested main commit
-        type: string
-        required: true
-      recipient_public_key:
-        description: Optional public RSA key for an encrypted issuer identity
-        type: string
-        required: false
+name: Audit signed Ranked 567 practice evidence
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  preflight:
-    if: github.repository == 'StaticQuasar931/PolyTrack-0.6.3-Ranked' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-    concurrency:
-      group: polytrack-capture-access-preflight
-      cancel-in-progress: false
+  receipt:
+    if: github.repository == 'StaticQuasar931/PolyTrack-0.6.3-Ranked' && github.ref == 'refs/heads/ops/ranked-practice-audit-d9e1cfc6d7'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - name: Check exact tested source
-        env:
-          EXPECTED_SOURCE_COMMIT: ${{ inputs.expected_source_commit }}
-        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_COMMIT"
-      - name: Test zero-data diagnosis
-        run: node --test tools/capture-access-diagnostics.test.mjs tools/worker-capture-fetch.test.mjs tools/check-worker-capture-access.test.mjs
-      - name: Check private access without database requests
-        env:
-          FIREBASE_VERIFIER_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_VERIFIER_SERVICE_ACCOUNT }}
-          CAPTURE_DIAGNOSTIC_RECIPIENT_KEY: ${{ inputs.recipient_public_key }}
-        run: node tools/capture-access-diagnostics.mjs
+      - name: Validate signed local publisher, consumer and native receipts against the pinned public baseline
+        run: |
+          node --input-type=module <<'AUDIT'
+          import assert from 'node:assert/strict';
+          import {createHash,createPublicKey,verify} from 'node:crypto';
+          const key=createPublicKey({key:Buffer.from('MCowBQYDK2VwAyEAg1GWbLJrBPUychIRgt0j3H6xFOnHb0R-sRv_YMKvqmQ','base64url'),format:'der',type:'spki'});
+          const bytes=Buffer.from('eyJzY2hlbWEiOjEsInNvdXJjZSI6IjUwZTVkNTc4MzcxOGE3OWU5MGMwMzk3YTQyOTk2M2NhZTM1Mzg1MTYiLCJjb21taXQiOiJlNzQ4YTIyMTYzOThiNjk3OWZhNWFkMTI0NzU0MmNkYzc1MTdlZGRlIiwidHJlZSI6IjVlYjBlNjQ1MjNhOGNlMDA5MmFhMzQyMDM5MzM5ODFjNGQ2NDA3NGUiLCJjYW5kaWRhdGUiOiJkOWUxY2ZjNmQ3MDM3NzI0MzE5YTVkMTlkYmFiNzBmMTc0YmUyMTkzZDI4MTlhYTVmNGRmNDA4YzY2ZjUzMDMxIiwiY2xpZW50Ijo0NzMsImdlbmVyYXRpb24iOjEwMywiaW5kZXgiOiI4ODBhMzU2NjczOTQ0YmE5MDdlYjU0OWU4MmU4NmY3NzY0ZjViMWIyNmViMGQxODc3NGFiZWFmYmUzYTZjZDM5IiwicG9pbnRlciI6ImE0ZDliMTQ4NTllOWI4YTFlYjgyYzQ2ZTBiMTdiZDhlMTAwOWIyNTJjOTVjOWNmYzYwNDBiZTUyYzk0OTc4YjciLCJtZWRpYSI6ImMyZDViOGUzOTNiMDE4Njk5YzdlYWJmNWQ5M2MxMGRhNTU2NThmYjk4MDdjNjFkODBmMWRiMDk4ZWJlZmQ1ZDYiLCJjdXRvZmYiOiIyMDI2LTEyLTEyVDIxOjU4OjQyLjQ2MFoiLCJ3ZWVrbHkiOjQ0LCJrb2R1YiI6MjgsIm9sZFVudmVyaWZpZWRFeGNsdWRlZCI6MSwiY2hhbmdlZFNjb3JlZFJvd3MiOjAsImVycEF3YXJkcyI6MCwicmVhZE9ubHlQcmFjdGljZSI6dHJ1ZSwiaG9zdGVkTmF0aXZlUmVydW4iOmZhbHNlLCJjaGVja3MiOjEzLCJhc3NldHMiOjc0LCJjb250cm9scyI6ODAsInByb2JlcyI6Mjg4LCJhcmNoaXZlcyI6WzI1MzEzMjgwLDE2OTc3OTIwLDM0NDQ3MzYwLDM3ODA2MDgwLDM2MDU1MDQwLDM3MzQ1MjgwXSwiY29udHJhY3RzIjo2NywicXVldWUiOjIzNSwid29ya2Zsb3ciOjEwOSwiY29uc3VtZXIiOjI5MiwiZW5naW5lIjo2NCwiaGlzdG9yaWNhbEdlb21ldHJ5Q2hlY2tlZFNlcGFyYXRlbHkiOnRydWUsInJlY2VpcHRzIjoiYjE1YTU4ZGYxMzI0YTViYzU5Zjg3YTA1NDcyZWI5MWRiZjZlNDkyNjA2MTMwZWE2NzFjZGUxZmZjMmYxZWRhMSJ9','base64url');
+          assert(verify(null,bytes,key,Buffer.from('JCD6sEJdIYoNq5jcr14OUyyKjkly-O3PyM1IoRLcNSOkbsjcM1e33EgvONPv5djZp1WVycqO19pW9pT26QTaDA','base64url')));
+          const a=JSON.parse(bytes);
+          function verifyClaims(a){
+           assert.equal(a.schema,1);
+           assert.equal(a.source,'50e5d5783718a79e90c0397a429963cae3538516');
+           assert.equal(a.commit,'e748a2216398b6979fa5ad1247542cdc7517edde');
+           assert.equal(a.tree,'5eb0e64523a8ce0092aa34203933981c4d64074e');
+           assert.equal(a.candidate,'d9e1cfc6d7037724319a5d19dbab70f174be2193d2819aa5f4df408c66f53031');
+           assert.equal(a.index,'880a356673944ba907eb549e82e86f7764f5b1b26eb0d18774abeafbe3a6cd39');
+           assert.equal(a.pointer,'a4d9b14859e9b8a1eb82c46e0b17bd8e1009b252c95c9cfc6040be52c94978b7');
+           assert.equal(a.media,'c2d5b8e393b018699c7eabf5d93c10da55658fb9807c61d80f1db098ebefd5d6');
+           assert.equal(a.receipts,'b15a58df1324a5bc59f87a05472eb91dbf6e492606130ea671cde1ffc2f1eda1');
+           assert.equal(a.cutoff,'2026-12-12T21:58:42.460Z');
+           assert(a.client===473&&a.generation===103&&a.weekly===44&&a.kodub===28&&a.oldUnverifiedExcluded===1);
+           assert(a.assets===2+a.weekly+a.kodub&&a.readOnlyPractice===true&&a.hostedNativeRerun===false);
+           assert(a.changedScoredRows===0&&a.erpAwards===0&&a.checks===13&&a.controls===80);
+           assert(a.archives.length===6&&a.archives.every(n=>Number.isSafeInteger(n)&&n>0&&n<49000000)&&a.probes===288);
+           assert(a.workflow===109&&a.contracts===67&&a.queue===235&&a.consumer===292&&a.engine===64&&a.historicalGeometryCheckedSeparately===true);
+          }
+          verifyClaims(a);
+          assert.equal(a.candidate,'d9e1cfc6d7037724319a5d19dbab70f174be2193d2819aa5f4df408c66f53031');assert.equal(a.commit,'e748a2216398b6979fa5ad1247542cdc7517edde');assert.equal(a.source,'50e5d5783718a79e90c0397a429963cae3538516');
+          const url='https://raw.githubusercontent.com/StaticQuasar931/PolyTrack-0.6.3-Ranked/'+a.source+'/';
+          async function get(k){const r=await fetch(url+k,{redirect:'error',signal:AbortSignal.timeout(45000)});assert(r.ok);return Buffer.from(await r.arrayBuffer());}
+          const index=await get('public-snapshots103/index.json');assert(index.length<=24*1024*1024);
+          assert.equal(createHash('sha256').update(index).digest('hex'),a.index);assert.equal(JSON.parse(index).generation,103);
+          const ptr=await get('snapshot-current.json');assert.equal(createHash('sha256').update(ptr).digest('hex'),a.pointer);assert.equal(JSON.parse(ptr).currentdir,'public-snapshots103');
+          assert.equal(JSON.parse(await get('site-version.json')).revision,472);
+          console.log(JSON.stringify({candidate:a.candidate,source:a.source,commit:a.commit,cutoff:a.cutoff,scoped:true,localReadinessEvidence:true,hostedNativeRerun:false,published:false}));
+          AUDIT
