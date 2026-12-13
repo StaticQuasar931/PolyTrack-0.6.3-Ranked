@@ -1,5 +1,5 @@
-import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=473';
-import {readSavedArchiveTrack} from './archive-track.mjs?v=473';
+import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=474';
+import {readSavedArchiveTrack} from './archive-track.mjs?v=474';
 import {preparePublishedEventGhost} from './public-replay.mjs';
 import {getPlaybackWorkerBridge} from '../tools/playback-worker-bridge.mjs';
 const {connectSavedPlayback,createSavedPractice,decoratePracticeRow}=(()=>{
@@ -276,9 +276,9 @@ import {createEventSession,keepEventBest,matchingEventRuns} from './session.mjs'
 import {installNativeLocalBinding} from './native-binding.mjs?v=153';
 import {installFinishCapture} from './native-finish.mjs';
 import {prepareOwnEventGhost} from './native-replay.mjs';
-import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=473';
-import {finishOrdinal} from '../tools/finish-presentation.mjs?v=473';
-import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=473';
+import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=474';
+import {finishOrdinal} from '../tools/finish-presentation.mjs?v=474';
+import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=474';
 const eventAwardRowRestricted=row=>publishedEventAwardPresentation(row).status==='held';
 const STORE='polytrack-062-events-v1',QUEUE=STORE+'-queue',BEST=STORE+'-best';
 const SUBMISSION_RETRY=STORE+'-submission-retry-v1';
@@ -1107,6 +1107,13 @@ function nativeEventRow(row,accountId,runAt){
   return {...row,pending:!verified,runVerified:verified,verifiedState:verified?1:0,
     timeMs:{numberOfFrames:row.timeMs},isSelf:row.accountId===accountId,runAt};
 }
+// Queue visible cars first. A full render queue is not a successful load.
+function observeEventCar(view,button,style,renderCachedCar){
+  if(!style){renderCachedCar(button,style);return;}
+  view.carStyles.set(button,style);
+  if(view.carObserver)view.carObserver.observe(button);
+  else if(!renderCachedCar(button,style))view.deferredCarRows.add(button);
+}
 export function handleEventCarIntersections(view,entries,renderCachedCar){
   for(const entry of entries){
     const button=entry.target;
@@ -1212,6 +1219,7 @@ export function renderInterimStandings(view,bridge,title,redraw){
   if(view.signature===signature)return;
   view.signature=signature;
   view.refreshPractice=null;
+  view.resetSavedCars?.();
   if(view.watch)view.watch.disabled=true;
   const container=board.querySelector('.container'),total=board.querySelector('.total-players');
   container.replaceChildren();
@@ -2498,12 +2506,15 @@ export function installEvents(bridge){
       if(row.rank===null){const position=button.querySelector('.left .position');position.textContent='Rank unavailable';position.title='No rank was saved for this event result.';}
       const actions=event=>{if(typeof bridge.racerActions!=='function')return;event.preventDefault();event.stopPropagation();const rect=button.getBoundingClientRect();bridge.racerActions(row,{clientX:event.clientX||rect.left+rect.width/2,clientY:event.clientY||rect.top+rect.height/2});};button.oncontextmenu=actions;button.onkeydown=event=>{if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')actions(event);};
       const points=document.createElement('span');points.className='sq-event-earned-rp';
-      const hasRp=publishedEventAwardPresentation(row).status==='awarded',isFinal=snapshot.archived===true;
-      if(hasRp){
-        points.textContent=row.rp+' ERP'+(isFinal?'':' (saved)');
+      const award=publishedEventAwardPresentation(row),isFinal=snapshot.archived===true;
+      if(award.status==='awarded'){
+        points.textContent=award.score+' ERP'+(isFinal?'':' (saved)');
         points.title=isFinal?'Event RP from saved final standings.':'Event RP from a non-final capture, not a final award.';
-        state.prepend(points);
+      }else{
+        points.textContent=award.status==='held'?'ERP held':'ERP unavailable';
+        points.title=award.status==='held'?award.title:'No verified Event RP amount is available for this saved result.';
       }
+      state.prepend(points);
       if(row.replayUnavailable===true)decorateArchivedReplayUnavailable(state,row);bridge.decorateRacer?.(button,row);
     }
     if(!rows.length){const empty=document.createElement('p');empty.className='error-message';empty.textContent=!bound?description:state==='final'?'No verified results are present in the saved final standings.':'No verified results are present in this saved capture. Final results are not known.';container.append(empty);}
@@ -2532,7 +2543,13 @@ export function installEvents(bridge){
     };
     view.savedAccess=access;
     view.legacyPractice=typeof native.practice!=='function';
-    view.savedCar=(button,style)=>renderCachedCar(button,style);
+    view.resetSavedCars=()=>{
+      view.carObserver?.disconnect();
+      view.deferredCarRows.clear();
+      clearCarLoads(view);
+      view.carStyles=new WeakMap();
+    };
+    view.savedCar=(button,style)=>observeEventCar(view,button,style,renderCachedCar);
     const practice=view.practice=createSavedPractice({
       rows:capture.rows,current,filterRevision:()=>bridge.filterRevision?.(),
       connect:valid=>typeof native.practice==='function'?connectSavedPlayback(result,period,valid):null,
@@ -2640,7 +2657,8 @@ export function installEvents(bridge){
       const view=nativeView={root,board,nativeMarkup,nativeButtonWrapper,buttonPlaceholder,nativeButtons,eventBack,nativeBack,nativeDisplay,nativeTitle,pb,pbTitle,watch,watchDisabled:watch?.disabled,opponents,opponentsNote,period,periodId:period.id,accountId,page:0,onlyVerified:false,signature:'',carStyles:new WeakMap(),archive:archiveMode,snapshot:session.snapshot,contextMenuHandler};
       view.interim=session.interim;
       view.deferredCarRows=new Set();
-      if(racing){if(typeof IntersectionObserver==='function')view.carObserver=new IntersectionObserver(entries=>handleEventCarIntersections(view,entries,renderCachedCar),{root:board.querySelector('.container'),rootMargin:'50px'});board.addEventListener('contextmenu',contextMenuHandler);
+      if((racing||view.interim)&&typeof IntersectionObserver==='function')view.carObserver=new IntersectionObserver(entries=>handleEventCarIntersections(view,entries,renderCachedCar),{root:board.querySelector('.container'),rootMargin:'50px'});
+      if(racing){board.addEventListener('contextmenu',contextMenuHandler);
         const verified=buttonWrapper.querySelector('.only-verified');verified.onclick=()=>{view.onlyVerified=!view.onlyVerified;verified.classList.toggle('disabled',!view.onlyVerified);verified.setAttribute('aria-pressed',String(view.onlyVerified));view.page=0;view.signature='';view.quickSignature='';syncNativeBoard(session);};
         const findMe=buttonWrapper.querySelector('.sq-event-find-me');findMe.onclick=()=>{const index=eventDisplayRows(period,{onlyVerified:view.onlyVerified}).rows.findIndex(row=>row.accountId===accountId);if(index<0){message(view.onlyVerified?'Your run is not verified yet. Turn off Only verified to see it.':'Your event result is not in these loaded standings.');return;}view.page=Math.floor(index/20);view.signature='';view.quickSignature='';syncNativeBoard(session);const mine=board.querySelector('button.main.self');mine?.scrollIntoView({block:'nearest'});mine?.focus({preventScroll:true});};
         board.querySelector('.sq-event-refresh').onclick=async()=>{const button=board.querySelector('.sq-event-refresh');button.disabled=true;profilesAt=0;view.carRendererRetryAt=0;try{await snapshot(period,true);await readReceipt(period.id,accountId,true);if(nativeView!==view||bridge.accountId()!==accountId||sessions.current()!==session)return;view.signature='';syncNativeBoard(session);}catch{if(nativeView===view)message('Event standings could not refresh. Your saved event PB is unchanged.');}finally{button.disabled=false;}};
@@ -2767,9 +2785,7 @@ export function installEvents(bridge){
       const stateIcon=state.querySelector('img');stateIcon.classList.add('sq-event-verification-icon');stateIcon.alt=row.pending?'Unverified recording':'Verified replay';
       bridge.decorateRacer?.(button,row);
       const style=styles[view.page*20+index];
-      if(style&&view.carObserver){view.carStyles.set(button,style);view.carObserver.observe(button);}
-      else if(style){view.carStyles.set(button,style);if(!renderCachedCar(button,style))view.deferredCarRows.add(button);}
-      else renderCachedCar(button,style);
+      observeEventCar(view,button,style,renderCachedCar);
     }
     if(!rows.length){const empty=document.createElement('p');empty.className='error-message';empty.textContent=!board?(loading?'Loading standings…':'Standings are not in the saved data yet.'):view.onlyVerified?'No verified times yet. Turn off Only verified to see waiting runs.':'No event times yet. Play to set your event PB.';if(loading){empty.classList.add('sq-event-loading');empty.setAttribute('role','status');}container.append(empty);}
     const status=document.createElement('p');status.className='sq-event-inline-status';status.setAttribute('role','status');status.textContent=statusDescription;container.append(status);
@@ -3058,3 +3074,5 @@ export function installEvents(bridge){
     if(archiveIntent?.interim)syncNativeBoard(archiveIntent);
   },prepareCapture,decorateNormalLeaderboardRow:(button,row,trackId)=>{normalKodubErp.decorate(button,row,trackId);normalRollingErp.decorate(button,row,trackId);},invalidateNormalLeaderboardERP:normalKodubErp.invalidate,captureReady:()=>!!capture,finishPositions,isTrackNavigationCurrent,isEntered:trackId=>sessions.current()?.trackId===trackId,featuredSection:selection=>{void standingsPreview.load();if(selection?.matches?.('.track-selection-ui'))featuredSelection=selection;return ensureFeaturedSection(document,selection);},open,openEvent,totals,tick,flush,getOwnReplay,resumeRace,refreshCatalog:loadCatalog,leave(){entryRequest++;sessions.leave();eventIntent=null;archiveIntent=null;tick();}};
 }
+
+export {observeEventCar};

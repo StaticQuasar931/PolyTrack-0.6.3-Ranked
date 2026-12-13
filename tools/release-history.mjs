@@ -2,15 +2,25 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 567,
+    "number": 568,
     "version": "0.6.3",
-    "revision": 473,
+    "revision": 474,
     "notes": [
-      "Choose a saved Weekly or Kodub Weekly ghost to Watch or race in practice. Only the replays you select are downloaded.",
-      "Use R for a faster saved rival or X for first place and your saved event ghost if available. Practice saves stay on this device and never award Event RP."
+      "Saved event standings now load visible car previews first, including when you switch pages quickly.",
+      "Archived results say when Event RP is unavailable instead of leaving the award blank."
     ]
   },
   "entries": [
+    {
+      "number": 567,
+      "title": "Race and watch exact saved weekly ghosts in local practice without changing event awards",
+      "commit": "e748a2216398b6979fa5ad1247542cdc7517edde",
+      "committedAt": "2026-12-13T09:44:40.000Z",
+      "notes": [
+        "Choose a saved Weekly or Kodub Weekly ghost to Watch or race in practice. Only the replays you select are downloaded.",
+        "Use R for a faster saved rival or X for first place and your saved event ghost if available. Practice saves stay on this device and never award Event RP."
+      ]
+    },
     {
       "number": 566,
       "title": "Start timed practice with Space without activating Back or launching twice",
@@ -189,15 +199,6 @@ const historyData = {
       "committedAt": "2026-12-09T01:22:10.000Z",
       "notes": [
         "Finished runs keep their recorded Workshop stickers in results Watch and saved replays, including after Next Track."
-      ]
-    },
-    {
-      "number": 547,
-      "title": "Restore CDN Deployment for the Race Ghost Fix",
-      "commit": "5932a20294afe21ae9acd0a0ccd9fdfceea18001",
-      "committedAt": "2026-12-09T00:46:49.000Z",
-      "notes": [
-        "Verified Race ghosts show their own published Workshop parts on the CDN game build as well as on GitHub Pages. This update repairs the deployment check without changing replay behavior."
       ]
     }
   ],
