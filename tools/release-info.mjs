@@ -1,14 +1,13 @@
 const releaseInfo = {
-  "number": 564,
+  "number": 565,
   "version": "0.6.3",
-  "revision": 470,
+  "revision": 471,
   "notes": [
-    "The featured Kodub Track of the Week now opens the same saved standings as Event Standings. A waiting personal best stays separate from the verified field.",
-    "Daily, Weekly and Kodub previews open in the track menu without flashing the archive. See the saved time and verified count, page through the field, or go Back to your selection.",
-    "Practice does not submit an event result or earn Event RP. Past Events still opens the archived standings."
+    "Open the featured Kodub track as soon as it appears. Saved standings no longer need a second visit to Community Tracks while the weekly selection is loading.",
+    "If saved standings are unavailable, select the track again to retry. A successful preview clears the old warning. Practice and waiting times stay separate from verified results."
   ],
-  "preparedAt": "2026-12-13T06:03:22.765Z",
-  "committedAt": "2026-12-13T06:16:55.000Z"
+  "preparedAt": "2026-12-13T07:13:22.421Z",
+  "committedAt": "2026-12-13T07:13:24.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
