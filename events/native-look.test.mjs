@@ -43,7 +43,10 @@ test('preview cards retain compact placement boxes while sidebar uses ordinals a
   assert.equal(eventSidebarPlacementPresentation(place).text,'4th (2%)');
   assert.equal(eventSidebarPlacementPresentation({...place,rank:1}).text,'1st (0.5%)');
   assert.equal(eventSidebarPlacementPresentation({...place,rank:11}).text,'11th (5.5%)');
-  assert.equal(eventSidebarPlacementPresentation({...place,knownFieldSize:241,provisional:true}).text,'4th (provisional) (1.6598%)');
+  const waiting=eventSidebarPlacementPresentation({...place,knownFieldSize:241,provisional:true});
+  assert.equal(waiting.text,'4th (1.6598%)');
+  assert.equal(waiting.ariaLabel,'4th of 241 loaded racers (provisional).');
+  assert.equal(waiting.title,waiting.ariaLabel);
   assert.match(eventSidebarPlacementPresentation(place).title,/200 loaded racers/);
   assert.equal(eventSidebarPlacementPresentation({rank:4}).text,'4th');
   assert.equal(eventSidebarPlacementPresentation({rank:0}),null);assert.deepEqual(place,before);
@@ -52,10 +55,13 @@ test('preview cards retain compact placement boxes while sidebar uses ordinals a
 test('weekly placement previews use rank and complete total without changing sidebar ordinals',()=>{
   for(const [rank,ordinal] of [[1,'1st'],[2,'2nd'],[3,'3rd'],[11,'11th'],[12,'12th'],[13,'13th'],[22,'22nd']]){
     const place={rank,fieldSize:255,knownFieldSize:200,provisional:true};
-    assert.equal(eventOwnPlacementPresentation(place).text,rank+'/255 (provisional)');
+    assert.equal(eventOwnPlacementPresentation(place).text,rank+'/255');
+    assert.match(eventOwnPlacementPresentation(place).className,/\bestimated\b/);
+    assert.match(eventOwnPlacementPresentation(place).ariaLabel,/provisional/i);
     assert.doesNotMatch(eventOwnPlacementPresentation(place).text,/[xX*]/);
     assert.match(eventOwnPlacementPresentation(place).title,/provisional/i);
-    assert.equal(eventSidebarPlacementPresentation(place).ordinal,ordinal+' (provisional)');
+    assert.equal(eventSidebarPlacementPresentation(place).ordinal,ordinal);
+    assert.equal(eventSidebarPlacementPresentation(place).ariaLabel,ordinal+' of 200 loaded racers (provisional).');
   }
 });
 

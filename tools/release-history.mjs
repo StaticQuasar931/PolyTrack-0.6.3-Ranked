@@ -2,15 +2,25 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 566,
+    "number": 567,
     "version": "0.6.3",
-    "revision": 472,
+    "revision": 473,
     "notes": [
-      "Press Space on a saved Daily, Weekly or Kodub Weekly preview to start practice. Opening the leaderboard no longer puts the shortcut on Back.",
-      "Holding Space starts one race. Back and the other buttons still work when you focus them yourself."
+      "Choose a saved Weekly or Kodub Weekly ghost to Watch or race in practice. Only the replays you select are downloaded.",
+      "Use R for a faster saved rival or X for first place and your saved event ghost if available. Practice saves stay on this device and never award Event RP."
     ]
   },
   "entries": [
+    {
+      "number": 566,
+      "title": "Start timed practice with Space without activating Back or launching twice",
+      "commit": "50e5d5783718a79e90c0397a429963cae3538516",
+      "committedAt": "2026-12-13T08:15:46.000Z",
+      "notes": [
+        "Press Space on a saved Daily, Weekly or Kodub Weekly preview to start practice. Opening the leaderboard no longer puts the shortcut on Back.",
+        "Holding Space starts one race. Back and the other buttons still work when you focus them yourself."
+      ]
+    },
     {
       "number": 565,
       "title": "Open the saved weekly standings on first click and narrow CDN checkout",
@@ -188,15 +198,6 @@ const historyData = {
       "committedAt": "2026-12-09T00:46:49.000Z",
       "notes": [
         "Verified Race ghosts show their own published Workshop parts on the CDN game build as well as on GitHub Pages. This update repairs the deployment check without changing replay behavior."
-      ]
-    },
-    {
-      "number": 546,
-      "title": "Keep Workshop Cosmetics on the Right Race Ghosts",
-      "commit": "492cd04a524b2e58eb60a7a6d926929c5a2b6e2a",
-      "committedAt": "2026-12-09T00:22:42.000Z",
-      "notes": [
-        "Verified Race ghosts show their own published Workshop parts. A Race response from before an account switch can no longer launch a race for the returning account."
       ]
     }
   ],

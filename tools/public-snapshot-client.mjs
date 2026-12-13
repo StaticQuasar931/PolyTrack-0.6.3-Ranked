@@ -1037,7 +1037,8 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
       const capture=savedField(text,index,identity);
       if(!capture||!current()||period.entrantLimit!==undefined&&
          (!Number.isSafeInteger(period.entrantLimit)||period.entrantLimit<1||capture.entrants>period.entrantLimit))return null;
-      return Object.freeze({kind:'interim',capture,current:()=>valid()&&now()>=index.publishedAt});
+      const practicePin=Object.freeze({generation:index.generation,indexSha256:eventPin,interimSha256:record.sha256});
+      return Object.freeze({kind:'interim',capture,practicePin,current:()=>valid()&&now()>=index.publishedAt});
     }catch{return null;}
   };
   Object.defineProperty(read,'packageInfo',{value:()=>Object.freeze({

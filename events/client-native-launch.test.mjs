@@ -5,7 +5,9 @@ import fs from 'node:fs';
 const native=fs.readFileSync(new URL('../main.bundle.js',import.meta.url),'utf8');
 test('native event policy is checked before disposal and replaces normal opponents/PB, disabling Next Track',()=>{
  const start=native.indexOf('J=(t,i,a,c,h,u)=>');assert(start>=0);
- const policy=native.indexOf('eventRace=window.__pt062PrepareEventRace?.(i.getId(),h)',start);
+ const policy=native.indexOf('eventRace=saved||window.__pt062PrepareEventRace?.(i.getId(),h)',start);
+ const practice=native.indexOf('if(saved&&(saved.reviewOnly||h!=null||saved.track!==i.getId()||!saved.live()))',start);
+ assert(practice>start&&practice<policy);
  const dispose=native.indexOf('$.dispose()',start),inputs=native.indexOf('if(eventRace){const ownGhost=eventRace.ownGhost||null;',start);
  assert(policy>start&&policy<dispose&&dispose<inputs);
  assert.equal(native.split('window.__pt062NativeEventLaunchVersion=1;').length,2);
@@ -33,6 +35,9 @@ test('selected opponent never replaces native personal-best comparison',()=>{
  const withoutOwn=run({opponents:[opponent]});assert.deepEqual(withoutOwn.c,[opponent]);assert.equal(withoutOwn.M,null);
 });
 test('event Watch is attached to live track UI and replay return restores event policy',()=>{
- assert(native.includes('__pt062EventWatch={version:1,trackId:u,open:ghosts=>'));
+ const mount=native.indexOf('__pt062EventWatch={version:1,trackId:u,practice:(mode,rows,current,reauthorize,lifetime)=>');
+ const dispatch=native.indexOf('mode==="watch"?y(roster):v(roster)},open:ghosts=>',mount);
+ assert(mount>0&&dispatch>mount&&dispatch-mount<350);
+ assert(native.slice(mount,dispatch).includes('openPractice567((0,R.gn)(this,gl,"f"),i,u,mode,rows,current,reauthorize,lifetime)'));
  assert(native.includes('window.__pt062ResumeEventRace?.(t.getId(),()=>J(e,t,n,i,null,!1))'));
 });
