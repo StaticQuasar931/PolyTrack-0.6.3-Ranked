@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import fs from 'node:fs/promises';
 import {spawn} from 'node:child_process';
+import {gzipSync,gunzipSync} from 'node:zlib';
 import { buildTrackStatistics, decodeSnapshot, encodeSnapshot, MAX_DECODED_BYTES, publishSnapshot, restoreSnapshotArchive } from './snapshot-package.mjs';
 
 async function fixture(t) {
@@ -46,6 +47,30 @@ test('publishes immutable numbered generations and archives the previous generat
   const archiveIndex = JSON.parse(await readFile(path.join(restored, 'index.json'), 'utf8'));
   const archivedPayload = await readFile(path.join(restored, archiveIndex.files['tracks.json'].path));
   assert.equal(Buffer.from(await decodeSnapshot(archivedPayload)).toString('utf8'), '{"tracks":["a"]}');
+});
+
+for (const compactFullIndex of [false,true]) test('grouped rollback restores shared payloads once, compact='+compactFullIndex, async t => {
+  const f=await fixture(t),options={...f,groupCanonical:true,compactFullIndex};
+  const trackId='a'.repeat(64),accountId='b'.repeat(64),folder=path.join(f.staging,'canonical',trackId);
+  await mkdir(folder,{recursive:true});
+  await writeFile(path.join(folder,accountId+'.json'),JSON.stringify({trackId,accountId}));
+  for (const name of ['a.json','b.json']) await writeFile(path.join(f.staging,name),'{"shared":true}');
+  const first=await publishSnapshot(options),dest=path.join(f.root,'restored');
+  await writeFile(path.join(f.staging,'b.json'),'{}');
+  const {archivePath}=await publishSnapshot(options);
+  const restored=await restoreSnapshotArchive(archivePath,dest);
+  assert.deepEqual(restored.files['a.json'],restored.files['b.json']);
+  const blob=restored.files['a.json'].path;
+  assert.deepEqual(await readFile(path.join(dest,blob)),await readFile(path.join(f.root,first.directory,blob)));
+  assert.deepEqual(await readFile(path.join(dest,'index.json')),await readFile(path.join(f.root,first.directory,'index.json')));
+  await assert.rejects(restoreSnapshotArchive(archivePath,dest),{code:'EEXIST'});
+
+  const archive=JSON.parse(gunzipSync(await readFile(archivePath))),duplicate=archive.index.files['b.json'];
+  if (compactFullIndex) duplicate[1]++; else duplicate.decodedBytes++;
+  const corrupt=path.join(f.root,'bad.gz'),rejected=path.join(f.root,'rejected');
+  await writeFile(corrupt,gzipSync(JSON.stringify(archive)));
+  await assert.rejects(restoreSnapshotArchive(corrupt,rejected),/Invalid payload/);
+  await assert.rejects(fs.stat(rejected),{code:'ENOENT'});
 });
 
 function platform(t, value) {

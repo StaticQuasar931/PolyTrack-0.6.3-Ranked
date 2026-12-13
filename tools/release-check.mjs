@@ -6,6 +6,7 @@ import {checkRepositoryExtraVerification} from './extra-verification-check.mjs';
 import {buildNamePolicy} from './build-name-policy.mjs';
 import {validateEnginePin} from './verifier/run.mjs';
 import {privatePublicationPaths} from './publication-privacy.mjs';
+import {readPublicationIndex} from './local-capture-publication.mjs';
 
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -77,8 +78,7 @@ failures.push(...checkRepositoryExtraVerification());
 try {
   const pointer = JSON.parse(readFileSync(join(root, 'snapshot-current.json'), 'utf8'));
   if (!/^public-snapshots[1-9]\d*$/.test(pointer.currentdir)) throw new Error('Invalid snapshot directory');
-  const snapshotIndex = JSON.parse(readFileSync(join(root, pointer.currentdir, 'index.json'), 'utf8'));
-  if (snapshotIndex.schemaVersion !== 1 || !snapshotIndex.files || snapshotIndex.generation !== Number(pointer.currentdir.replace('public-snapshots', ''))) throw new Error('Snapshot generation/index mismatch');
+  const snapshotIndex = await readPublicationIndex(root, pointer.currentdir);
   const html = readFileSync(join(root, 'index.html'), 'utf8');
   if (!html.includes('content="./' + pointer.currentdir + '/"')) throw new Error('Website snapshot pointer mismatch');
   for (const item of Object.values(snapshotIndex.files)) {

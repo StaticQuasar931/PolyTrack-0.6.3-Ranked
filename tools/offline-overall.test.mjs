@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
-import {buildOfflineOverall} from './offline-overall.mjs';
-import {computeOverall, rankTrustedTrackEntries, packPlannerResults} from '../workers/ranked/src/index.js';
+import {buildOfflineOverall,compactOverallDefaults} from './offline-overall.mjs';
+import {computeOverall, rankTrustedTrackEntries, packPlannerResults, sanitizeProfileCosmetics} from '../workers/ranked/src/index.js';
 import {decodeProjectionResults, decodeOverallProjectionBundle, readOverallProjectionBundle} from './overall-projection-bundle.mjs';
 import {createPublicSnapshotReader} from './public-snapshot-client.mjs';
 import {authenticatedOverallTrackBackup, publicTrackBackup} from './public-snapshot-backup.mjs';
@@ -24,6 +24,172 @@ function fixture() {
     trackSummaries: [], trackCatalog: tracks.map(b => ({trackId: b.trackId, updatedAt: b.updatedAt}))}, expectedTrackIds: ids, now: 2000};
 }
 const overall = result => result.files.get('overall.json');
+
+function newcomerFixture() {
+  const args = fixture();
+  const id = args.previousOverall.entries.pop().userId;
+  args.previousOverall.totalEntries--;
+  const prior = args.previousOverall.entries[0];
+  prior.badges = {betaTester:true};
+  prior.profileCosmetics = {version:7, badge:'community'};
+  for (const board of args.tracks) {
+    Object.assign(board.entries.find(row => row.accountId === id), {
+      name:'PB name', countryCode:'US', carStyle:'pb-paint', profileCosmetics:{version:7, badge:'community'}
+    });
+  }
+  const saved = {accountId:id, identityUpdatedAt:150, name:'Saved name', countryCode:'ca',
+    carStyle:'saved-paint', pbCount:7, totalPlaytimeMs:300};
+  const newcomerIdentities = new Map([[id, saved], [prior.userId, {...saved, accountId:prior.userId}]]);
+  return {args, id, saved, newcomerIdentities};
+}
+
+test('newcomer display only: authenticated newer identity, monotonic counters and unchanged scores', async () => {
+  const {args, id, saved, newcomerIdentities} = newcomerFixture();
+  const before = structuredClone({args, newcomerIdentities});
+  const plain = await buildOfflineOverall(args);
+  const patched = await buildOfflineOverall({...args, newcomerIdentities});
+  const expected = structuredClone(overall(plain));
+  const row = expected.entries.find(r => r.userId === id);
+  assert.equal(row.profileCosmetics.badge, 'community');
+  Object.assign(row, {name:saved.name, countryCode:saved.countryCode, carStyle:saved.carStyle,
+    identityUpdatedAt:150, pbCount:7});
+  assert.equal(row.totalPlaytimeMs, 500);
+  assert.deepEqual(overall(patched), expected);
+  assert.deepEqual({args, newcomerIdentities}, before);
+  for (const file of ['overall-results.json', 'projection-source.json'])
+    assert.deepEqual(patched.files.get(file), plain.files.get(file));
+  assert.notEqual(patched.calculation.artifactHashes['overall.json'], plain.calculation.artifactHashes['overall.json']);
+});
+
+test('counter floors survive a newcomer becoming a returning racer and a forced rebuild', async () => {
+  const {args, id, saved, newcomerIdentities} = newcomerFixture();
+  saved.totalPlaytimeMs = 1200;
+  const first = await buildOfflineOverall({...args, newcomerIdentities});
+  const previousOverall = overall(first);
+  const controls = structuredClone(previousOverall);
+  const tracks = structuredClone(args.tracks);
+  const row = track => track.entries.find(r => r.accountId === id);
+  row(tracks[0]).totalPlaytimeMs = 1500;
+  const next = {...args, tracks, previousOverall, previousCalculation:first.calculation, previousFiles:first.files, now:3000};
+  const rebuilt = await buildOfflineOverall(next);
+  assert.equal(rebuilt.report.unchanged, false);
+  const racer = result => overall(result).entries.find(r => r.userId === id);
+  assert.deepEqual([racer(rebuilt).pbCount, racer(rebuilt).totalPlaytimeMs], [7,1500]);
+  assert.deepEqual(previousOverall, controls);
+  const again = await buildOfflineOverall({...next, previousOverall:overall(rebuilt),
+    previousCalculation:rebuilt.calculation, previousFiles:rebuilt.files, now:4000});
+  assert.equal(again.report.unchanged, true);
+  assert.deepEqual(again.files, rebuilt.files);
+  row(tracks[1]).pbCount = 9;
+  row(tracks[0]).totalPlaytimeMs = 0;
+  const last = await buildOfflineOverall({...next, previousOverall:overall(rebuilt), now:5000});
+  assert.deepEqual([racer(last).pbCount, racer(last).totalPlaytimeMs], [9,1500]);
+});
+
+test('counter floors bind the input receipt, not scores, planner results or display names', async () => {
+  const args = fixture();
+  const [a,b] = args.previousOverall.entries;
+  a.name = b.name = 'Racer';
+  delete b.pbCount;
+  delete b.totalPlaytimeMs;
+  const plain = await buildOfflineOverall(args);
+  Object.assign(a, {pbCount:88, totalPlaytimeMs:1234567, ownerUid:'PRIVATE'});
+  const fixed = await buildOfflineOverall({...args, previousCalculation:plain.calculation});
+  assert.notEqual(fixed.calculation.inputDigest, plain.calculation.inputDigest);
+  assert.equal(fixed.report.unchanged, false);
+  const expected = structuredClone(overall(plain).entries);
+  Object.assign(expected.find(r => r.userId === a.userId), {pbCount:88, totalPlaytimeMs:1234567});
+  assert.deepEqual(overall(fixed).entries, expected);
+  const control = await buildOfflineOverall(args);
+  for (const k of ['projection-source.json','overall-results.json'])
+    assert.deepEqual(control.files.get(k), plain.files.get(k));
+});
+
+test('counter floors reject conflicting account bindings and malformed baseline counters', async () => {
+  for (const change of [{accountId:'a'.repeat(64)}, {userId:['1'.repeat(64)]}, {pbCount:-1}, {pbCount:'75'},
+    {totalPlaytimeMs:1.5}, {totalPlaytimeMs:Number.MAX_SAFE_INTEGER+1}]) {
+    const args = fixture();
+    Object.assign(args.previousOverall.entries[0], change);
+    await assert.rejects(buildOfflineOverall(args), /^Error: Invalid baseline row metadata$/);
+  }
+  for (const accountId of ['', null, 'a'.repeat(64)]) {
+    const args = fixture();
+    const track = args.tracks[0].entries[0];
+    Object.assign(track, {userId:track.accountId, accountId, pbCount:99});
+    await assert.rejects(buildOfflineOverall(args), /^Error: Invalid track row metadata$/);
+  }
+});
+
+test('newcomer input cannot override a tie, a newer PB or a newer track profile', async () => {
+  for (const [savedAt, trackAt] of [[100,0], [99,0], [150,150], [150,151]]) {
+    const {args, id, saved, newcomerIdentities} = newcomerFixture();
+    saved.identityUpdatedAt = savedAt;
+    for (const board of args.tracks) board.entries.find(r => r.accountId === id).identityUpdatedAt = trackAt;
+    const base = await buildOfflineOverall(args);
+    const result = await buildOfflineOverall({...args, newcomerIdentities});
+    assert.deepEqual(result.files, base.files);
+  }
+});
+
+test('newcomer hashes are deterministic, invalidate changed inputs and preserve exact bound reuse', async () => {
+  const {args, saved, newcomerIdentities} = newcomerFixture();
+  const base = await buildOfflineOverall(args);
+  assert.deepEqual(await buildOfflineOverall({...args, newcomerIdentities:new Map()}), base);
+  const options = {...args, newcomerIdentities, compactDefaultCosmetics:true};
+  const first = await buildOfflineOverall(options);
+  for (const key of ['inputDigest', 'sourceDigest']) assert.notEqual(first.calculation[key], base.calculation[key]);
+  const reverse = new Map([...newcomerIdentities].reverse());
+  const retry = await buildOfflineOverall({...options, newcomerIdentities:reverse, now:3000,
+    previousOverall:overall(first), previousFiles:first.files, previousCalculation:first.calculation});
+  assert.equal(retry.report.unchanged, true);
+  assert.deepEqual(retry.files, first.files);
+  assert.deepEqual(retry.calculation, first.calculation);
+  saved.name = 'Different name';
+  const changed = await buildOfflineOverall({...options, previousCalculation:first.calculation, now:3000});
+  assert.equal(changed.report.unchanged, false);
+  for (const key of ['inputDigest', 'sourceDigest']) assert.notEqual(first.calculation[key], changed.calculation[key]);
+  assert.ok(changed.calculation.revision > first.calculation.revision);
+  assert.equal(overall(changed).entries.find(row => row.userId === saved.accountId).name, saved.name);
+});
+
+test('newcomer input rejects unsafe keys, conflicting bindings, malformed data and authority fields', async () => {
+  const {args, id, saved} = newcomerFixture();
+  for (const input of [null, {}, [], new Map([['invalid', saved]])])
+    await assert.rejects(buildOfflineOverall({...args, newcomerIdentities:input}), /Invalid newcomer identity/);
+  for (const extra of [{accountId:'a'.repeat(64)}, {identityUpdatedAt:2001}, {identityUpdatedAt:0},
+    {name:''}, {countryCode:'bad'}, {carStyle:'unsafe!'}, {carId:1}, {carColors:'x'.repeat(65)},
+    {pbCount:-1}, {totalPlaytimeMs:0.5}, {rank:1}, {badges:{}}, {profileCosmetics:{}},
+    {workshopStyle:'override'}, {cosmeticUnlocks:[]}, {ownerUid:'private'}, {localPending:true}]) {
+    const newcomerIdentities = new Map([[id, {...saved, ...extra}]]);
+    await assert.rejects(buildOfflineOverall({...args, newcomerIdentities}), /^Error: Invalid newcomer identity record$/);
+  }
+});
+
+test('compact only explicit default styles; never change custom, absent or future styles',async()=>{
+ const full=sanitizeProfileCosmetics({});
+ const rows=[{profileCosmetics:full},{profileCosmetics:{...full,badge:'community'}},
+   {profileCosmetics:{...full,accent:'blue'}},{profileCosmetics:{...full,version:8}},
+   {profileCosmetics:{...full,newOption:'none'}},{profileCosmetics:null},{}];
+ const short=compactOverallDefaults(rows);
+ assert.deepEqual(short.slice(1),rows.slice(1));
+ assert.deepEqual(sanitizeProfileCosmetics(short[0].profileCosmetics),full);
+ assert.notDeepEqual(short[0],rows[0]);
+ assert.deepEqual(compactOverallDefaults(short),short);
+ assert.equal(short[0].profileCosmetics.badge,'auto');
+ assert.equal(short[0].profileCosmetics.version,7);
+ const args=fixture();
+ args.previousOverall.entries[0].profileCosmetics=rows[1].profileCosmetics;
+ const base=await buildOfflineOverall(args);
+ const smaller=await buildOfflineOverall({...args,compactDefaultCosmetics:true});
+ const expand=v=>v.entries.map(r=>({...r,profileCosmetics:sanitizeProfileCosmetics(r.profileCosmetics)}));
+ assert.deepEqual(expand(overall(base)),expand(overall(smaller)));
+ assert.deepEqual(overall(smaller).entries[0].profileCosmetics,overall(base).entries[0].profileCosmetics);
+ for(const k of ['overall-results.json','projection-source.json'])assert.deepEqual(smaller.files.get(k),base.files.get(k));
+ const retry=await buildOfflineOverall({...args,now:3000,previousOverall:overall(smaller),
+  previousCalculation:smaller.calculation,previousFiles:smaller.files,compactDefaultCosmetics:true});
+ assert.deepEqual(retry.files,smaller.files);
+ await assert.rejects(buildOfflineOverall({...args,compactDefaultCosmetics:'true'}),/Invalid Overall cosmetic/);
+});
 
 test('555 exact boards survive offline scoring and both projection encodings',async()=>{
  const f=fixture(),seed=f.tracks[0];

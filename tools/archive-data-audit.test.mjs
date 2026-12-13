@@ -6,6 +6,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {auditArchiveData, auditSavedEventFiles, inspectSavedEventRecording} from './archive-data-audit.mjs';
+import {encodeSnapshot} from './snapshot-package.mjs';
 
 const period={id:'past',kind:'kodub',trackId:'a'.repeat(64),startsAt:1,endsAt:100};
 const replay=deflateSync(Buffer.alloc(15)).toString('base64url');
@@ -39,6 +40,20 @@ test('archive audit defaults to the current validated pointer after generation r
   const report = await auditArchiveData({root: f.root, at: 200});
   assert.equal(report.snapshot, 'public-snapshots70');
   assert.equal(report.networkRequests, 0);
+});
+
+test('compact archive audit resolves event boards and still checks hash and length', async t => {
+  const f=await pointerFixture(t),value={period,archived:true,entries:[]};
+  const encoded=await encodeSnapshot(value),hash=createHash('sha256').update(encoded).digest('hex');
+  const row=[hash,Buffer.byteLength(JSON.stringify(value))],file=path.join(f.root,'public-snapshots69',hash+'.bin');
+  const index={...f.index(69),compactIndexVersion:1,partial:false,files:{[boardKey]:row}};
+  const run=()=>auditArchiveData({root:f.root,at:200});
+  await fs.writeFile(file,encoded);await f.write('public-snapshots69/index.json',index);
+  assert.equal((await run()).finalBoards,1);
+  row[1]++;await f.write('public-snapshots69/index.json',index);
+  await assert.rejects(run(),/decoded size mismatch/);
+  await fs.appendFile(file,'x');
+  await assert.rejects(run(),/blob hash mismatch/);
 });
 
 test('archive audit explicit directory remains authoritative without requiring a pointer', async t => {

@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {createRequire} from 'node:module';
+import {packCanonicalEntries} from '../snapshot-canonical-groups.mjs';
 import {encodeSnapshot} from '../snapshot-package.mjs';
 import {VERIFIER_ENGINE_DIGEST, VERIFIER_VERSION} from '../../workers/ranked/src/verification.js';
 import {auditSnapshot, loadSnapshotAuditInputs, renameCheckpointWithRetry} from './snapshot-audit.mjs';
@@ -32,7 +33,7 @@ function makeReplay(rightTicks) {
   return require('node:zlib').deflateSync(Buffer.concat(chunks)).toString('base64url');
 }
 
-async function fixture({missingRecording = false, lowInformation = false} = {}) {
+async function fixture({missingRecording = false, lowInformation = false, grouped = false, compact = false} = {}) {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'polytrack-snapshot-audit-'));
   const root = path.join(temp, 'repo'), output = path.join(temp, 'private');
   await fs.mkdir(path.join(root, 'public-snapshots1'), {recursive: true});
@@ -61,14 +62,16 @@ async function fixture({missingRecording = false, lowInformation = false} = {}) 
     values.set(`event-replays/${periodId}/${accountId}.json`, {periodId, trackId: TRACK, accountId,
       runId: crypto.createHash('sha256').update(accountId).digest('hex'), timeMs: 5000, frames: 5000, replay: eventReplay, replayHash: eventHash});
   }
-  for (const [logical, value] of values) {
-    const bytes = Buffer.from(await encodeSnapshot(value));
-    const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
-    await fs.writeFile(path.join(generation, `${sha256}.bin`), bytes);
-    files[logical] = {path: `${sha256}.bin`, sha256, decodedBytes: Buffer.byteLength(JSON.stringify(value))};
+  const entries = Array.from(values, ([logicalPath, value]) => ({logicalPath, value, bytes: Buffer.from(JSON.stringify(value))}));
+  for (const {logicalPath, bytes} of grouped ? packCanonicalEntries(entries) : entries) {
+    const encoded = await encodeSnapshot(bytes.toString('utf8'));
+    const sha256 = crypto.createHash('sha256').update(encoded).digest('hex');
+    await fs.writeFile(path.join(generation, `${sha256}.bin`), encoded);
+    files[logicalPath] = compact ? [sha256, bytes.length] : {path: `${sha256}.bin`, sha256, decodedBytes: bytes.length};
   }
   await fs.writeFile(path.join(generation, 'index.json'), JSON.stringify({schemaVersion: 1, generation: 1,
-    encoding: 'gzip-xor-a7-v1', files}));
+    encoding: 'gzip-xor-a7-v1', ...(grouped && {canonicalGroupsVersion: 1}),
+    ...(compact && {compactIndexVersion: 1, partial: false}), files}));
   await fs.writeFile(path.join(root, 'snapshot-current.json'), JSON.stringify({currentdir: 'public-snapshots1'}));
   return {temp, root, report: path.join(output, 'audit.json')};
 }
@@ -91,7 +94,8 @@ async function replacePayload(item, logical, value) {
   const bytes = Buffer.from(await encodeSnapshot(value));
   const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
   await fs.writeFile(path.join(directory, sha256 + '.bin'), bytes);
-  index.files[logical] = {path: sha256 + '.bin', sha256, decodedBytes: Buffer.byteLength(JSON.stringify(value))};
+  const decodedBytes = Buffer.byteLength(JSON.stringify(value));
+  index.files[logical] = index.compactIndexVersion === 1 ? [sha256, decodedBytes] : {path: sha256 + '.bin', sha256, decodedBytes};
   await fs.writeFile(path.join(directory, 'index.json'), JSON.stringify(index));
 }
 
@@ -169,6 +173,55 @@ test('audit validates indexed payloads and enumerates normal, current, and separ
     assert.ok(audit.issues.some(issue => issue.kind === 'canonical_missing_recording'));
     assert.ok(audit.manifest.indexSha256);
     assert.ok(audit.manifest.engineFingerprint);
+  } finally { await cleanup(item); }
+});
+
+test('flat and grouped full indexes preserve audit keys, evidence and missing-recording coverage', async () => {
+  for (const missingRecording of [false, true]) {
+    let baseline;
+    for (const grouped of [false, true]) for (const compact of [false, true]) {
+      const item = await pendingFixture({missingRecording, grouped, compact});
+      try {
+        const {manifest, jobs, pendingJobs, issues, coverage} = await loadSnapshotAuditInputs({root: item.root});
+        const raw = await fs.readFile(path.join(item.root, 'public-snapshots1/index.json'));
+        assert.equal(manifest.indexSha256, crypto.createHash('sha256').update(raw).digest('hex'));
+        assert.equal(coverage.canonicalFiles, 2);
+        assert.equal(coverage.complete, !missingRecording);
+        assert.equal(pendingJobs.length, 3);
+        assert.equal(jobs.find(job => job.source === 'recordings/100.json').canonical.source,
+          `canonical/${TRACK}/${ACCOUNTS[0]}.json`);
+        if (missingRecording) assert.equal(issues.find(issue => issue.kind === 'canonical_missing_recording').source,
+          `canonical/${TRACK}/${ACCOUNTS[1]}.json`);
+        const evidence = {jobs, pendingJobs, issues, coverage};
+        if (!grouped && !compact) baseline = evidence;
+        else assert.deepEqual(evidence, baseline);
+      } finally { await cleanup(item); }
+    }
+  }
+});
+
+test('audit rejects mixed, unmarked, wrong-length and corrupted physical groups before returning evidence', async () => {
+  const item = await fixture({grouped: true, compact: true});
+  try {
+    const directory = path.join(item.root, 'public-snapshots1');
+    const file = path.join(directory, 'index.json');
+    const index = JSON.parse(await fs.readFile(file));
+    const part = Object.keys(index.files).find(key => key.startsWith('canonical/_groups/v1/') && !key.endsWith('/manifest.json'));
+    const [hash, length] = index.files[part];
+    const audit = () => loadSnapshotAuditInputs({root: item.root});
+    for (const bad of [
+      {...index, canonicalGroupsVersion: undefined},
+      {...index, canonicalGroupsVersion: '1'},
+      {...index, files: {...index.files, [`canonical/${TRACK}/${ACCOUNTS[0]}.json`]: index.files[part]}}
+    ]) {
+      await fs.writeFile(file, JSON.stringify(bad));
+      await assert.rejects(audit, /canonical group/i);
+    }
+    await fs.writeFile(file, JSON.stringify({...index, files: {...index.files, [part]: [hash, length + 1]}}));
+    await assert.rejects(audit, /decoded length mismatch/);
+    await fs.writeFile(file, JSON.stringify(index));
+    await fs.appendFile(path.join(directory, hash + '.bin'), 'corrupt');
+    await assert.rejects(audit, /SHA mismatch/);
   } finally { await cleanup(item); }
 });
 
@@ -291,8 +344,8 @@ test('checkpoint replacement retries transient Windows locks without deleting th
   } finally { await fs.rm(temp, {recursive: true, force: true}); }
 });
 
-async function pendingFixture() {
- const item=await fixture(),periodId='d_20261001';
+async function pendingFixture(options) {
+ const item=await fixture(options),periodId='d_20261001';
  const entries=Array.from({length:3},(_,i)=>({accountId:ACCOUNTS[i],runId:crypto.createHash('sha256').update('pending-'+i).digest('hex'),timeMs:5000,replayHash:REPLAY_HASH,submittedAt:1000+i,carStyle:'',verificationStatus:'waiting',pending:true,verified:false,eventRpEligible:false,source:'pending-event-playback'}));
  const board={id:periodId,period:{id:periodId,trackId:TRACK},entries:[ACCOUNTS[0],ACCOUNTS[3]].map(accountId=>({accountId,timeMs:5000})),pendingPlaybacks:entries};
  await replacePayload(item,'events/'+periodId+'.json',board);

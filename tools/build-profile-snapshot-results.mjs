@@ -3,9 +3,12 @@ import path from 'node:path';
 import {readWorkshopStyle} from './public-workshop-style.mjs';
 import {publicDisplayName} from './public-display-name.mjs';
 import {fileURLToPath} from 'node:url';
-import {encodeRacerDirectory,encodeCosmeticDirectory} from './racer-directory-codec.mjs';
+import {encodeRacerDirectory,encodeCosmeticDirectory,expandRacerDirectory} from './racer-directory-codec.mjs';
 
 const ID=/^[a-f0-9]{64}$/;
+const counters=['pbCount','totalPlaytimeMs'];
+const count=n=>Number.isSafeInteger(n)&&n>=0;
+const bound=(row,id)=>row?.accountId===id&&(row.userId===undefined||row.userId===id);
 const fields=['trackId','rank','position','fieldSize','weight','competition','timeMs','frames','raceTimeFrames','timingVersion','pbAt','createdAt','updatedAt','runVerified','verified','verifiedState','integrityVerified','uploadId','replayHash'];
 async function optional(file){try{return JSON.parse(await fs.readFile(file,'utf8'));}catch(error){if(error.code==='ENOENT')return null;throw error;}}
 async function names(dir){try{return await fs.readdir(dir);}catch(error){if(error.code==='ENOENT')return [];throw error;}}
@@ -14,10 +17,17 @@ async function names(dir){try{return await fs.readdir(dir);}catch(error){if(erro
 export async function buildProfileSnapshotResults(directory,{retainPublishedEventTotals=false}={}){
   const racers=new Map();
   const overall=await optional(path.join(directory,'overall.json'));
+  const previousDirectory=await expandRacerDirectory(await optional(path.join(directory,'racer-directory.json')));
   const manifest=await optional(path.join(directory,'manifest.json'));
   const workshopStyles=(await optional(path.join(directory,'workshop-styles.json')))?.entries||{};
   const summary=await optional(path.join(directory,'public-export-summary.json'));
-  const published=new Map((overall?.entries||[]).map(row=>[row.userId||row.accountId,row]));
+  const published=new Map();
+  for(const row of overall?.entries||[]){
+    const id=row.userId===undefined?row.accountId:row.userId;
+    if(typeof id!=='string'||!ID.test(id))continue;
+    if(published.has(id)||(row.accountId!==undefined&&row.accountId!==id))throw Error('Ambiguous Overall identity');
+    published.set(id,row);
+  }
   const identities=new Map();
   const identityFields=['name','nickname','countryCode','carStyle','carId','carColors','profileCosmetics'];
   const cosmeticFields=['version','theme','accent','finish','plate','edge','stage','stageTint','stripe','stageEffect','emblem','emblem2','emblem3','emblemBackdrop','nameFont','nameSize','nameWeight','nameColor','baseSecondary','title','badge','favoriteTrackId','overridePodium'];
@@ -86,6 +96,7 @@ export async function buildProfileSnapshotResults(directory,{retainPublishedEven
     const publicStatus=published.get(accountId);
     const publicProfile=await optional(path.join(directory,'profiles',accountId+'.json'))||
       (publicStatus?{accountId}:null);
+    if(publicProfile&&!bound(publicProfile,accountId))throw Error('Mismatched public profile identity');
     if(publicProfile)rememberIdentity(accountId,publicProfile,0);
     if(publicProfile&&publicStatus)for(const key of ['profileCosmetics','cosmeticUnlocks','serverAchievements','badges','rankTier','rankSince'])
       if(!Object.hasOwn(publicProfile,key)&&Object.hasOwn(publicStatus,key))publicProfile[key]=publicStatus[key];
@@ -98,8 +109,32 @@ export async function buildProfileSnapshotResults(directory,{retainPublishedEven
     }
     const eligible=finishes.filter(row=>row.runVerified===true&&row.integrityVerified===true&&row.fieldSize>=2);
     const metric=(key,fallback=0)=>{const value=Number(publicStatus?.[key]??publicProfile?.[key]??fallback);return Number.isSafeInteger(value)&&value>=0?value:0;};
+    const values={};
+    for(const key of counters){
+      const supplied=[publicStatus?.[key],publicProfile?.[key]].filter(n=>n!==undefined);
+      if(!supplied.every(count))throw Error('Invalid public profile counter');
+      values[key]=Math.max(0,...supplied);
+    }
+    // A directory is a derived view. Only carry a higher prior profile value if
+    // both prior records agree and this profile still exposes that counter.
+    const prior=previousDirectory?.entries?.[accountId];
+    const higher=counters.filter(key=>count(publicProfile?.[key])&&count(prior?.cosmeticContext?.[key])&&
+      prior.cosmeticContext[key]>values[key]);
+    if(higher.length&&(prior.accountId===undefined||prior.accountId===accountId)&&
+        (prior.userId===undefined||prior.userId===accountId)&&count(prior.updatedAt)&&
+        prior.updatedAt>0&&count(identity.updatedAt)&&prior.updatedAt<=identity.updatedAt){
+      const saved=await optional(path.join(output,accountId+'.json'));
+      const profile=saved?.publicProfile;
+      if(bound(saved,accountId)&&bound(profile,accountId)&&
+          (profile.identityUpdatedAt??profile.updatedAt)===prior.updatedAt){
+        for(const key of higher)if(profile[key]===prior.cosmeticContext[key]){
+          values[key]=profile[key];
+          publicProfile[key]=profile[key];
+        }
+      }
+    }
     const cosmeticContext={rank:publicStatus?.provisional===true?0:metric('rank'),raceCount:metric('raceCount',eligible.length),
-      pbCount:metric('pbCount'),totalPlaytimeMs:metric('totalPlaytimeMs'),
+      ...values,
       extraCount:metric('extraCount',eligible.filter(row=>extraIds.has(row.trackId)).length),
       trackWins:metric('trackWins',eligible.filter(row=>row.rank===1&&row.fieldSize>=5).length),
       ...((publicStatus?.badges??publicProfile?.badges)?.betaTester===true?{badges:{betaTester:true}}:{}),

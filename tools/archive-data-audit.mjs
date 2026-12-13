@@ -3,6 +3,7 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {decodeSnapshot} from './snapshot-package.mjs';
+import {expandFullSnapshotIndex, readPrivateSnapshotIndex} from './private-snapshot-index.mjs';
 import {validatePublicReplayForPublication} from './public-replay-playback.mjs';
 import {archiveSnapshotState} from '../events/archive-view.mjs';
 
@@ -140,7 +141,7 @@ export async function auditArchiveData({root = fileURLToPath(new URL('../',impor
   }
   if (typeof snapshotDirectory !== 'string' || !/^public-snapshots\d+$/.test(snapshotDirectory)) throw Error('Expected a local snapshot directory name');
   const directory = path.join(root, snapshotDirectory);
-  const index = JSON.parse(await fs.readFile(path.join(directory,'index.json'),'utf8'));
+  const index = expandFullSnapshotIndex(JSON.parse(await readPrivateSnapshotIndex(path.resolve(directory,'index.json'))));
   if (pointerGeneration !== undefined && (index.schemaVersion !== 1 || index.encoding !== 'gzip-xor-a7-v1' || index.generation !== pointerGeneration))
     throw Error('Current snapshot index does not match its pointer');
   const cache = new Map();

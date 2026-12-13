@@ -4,8 +4,88 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {buildProfileSnapshotResults} from './build-profile-snapshot-results.mjs';
+import {encodeRacerDirectory} from './racer-directory-codec.mjs';
 
 const accountId='a'.repeat(64),trackId='b'.repeat(64);
+test('directory counters take independent account-bound maxima without restoring an old identity',async t=>{
+  const root=await fixture(t), other='c'.repeat(64);
+  await fs.mkdir(path.join(root,'profiles'));
+  const file=path.join(root,'profiles',accountId+'.json');
+  const profile={accountId,updatedAt:100,name:'Former name',pbCount:12,totalPlaytimeMs:50};
+  await fs.writeFile(file,JSON.stringify(profile));
+  const status={userId:accountId,identityUpdatedAt:200,name:'Racer',pbCount:1,totalPlaytimeMs:500,rank:7,raceCount:4};
+  const rows=[status,{userId:other,name:'Racer',rank:8,raceCount:12}];
+  await fs.writeFile(path.join(root,'overall.json'),JSON.stringify({entries:rows}));
+  const build=async()=>{
+    await buildProfileSnapshotResults(root);
+    return JSON.parse(await fs.readFile(path.join(root,'racer-directory.json'))).entries;
+  };
+  const first=await build();
+  assert.equal(first[accountId].name,'Racer');
+  assert.equal(first[accountId].updatedAt,200);
+  assert.deepEqual(first[accountId].cosmeticContext,{rank:7,raceCount:4,pbCount:12,totalPlaytimeMs:500,extraCount:0,trackWins:0});
+  assert.equal(first[other].cosmeticContext.pbCount,0);
+  assert.equal(first[other].cosmeticContext.totalPlaytimeMs,0);
+  assert.deepEqual(await build(),first);
+  assert.deepEqual(JSON.parse(await fs.readFile(file)),profile);
+  const fallback=JSON.parse(await fs.readFile(path.join(root,'profile-results',other+'.json')));
+  assert.equal(Object.hasOwn(fallback.publicProfile,'pbCount'),false);
+  assert.equal(Object.hasOwn(fallback.publicProfile,'totalPlaytimeMs'),false);
+  const compact=await encodeRacerDirectory({updatedAt:200,entries:first},{forceCompact:true});
+  await fs.writeFile(path.join(root,'racer-directory.json'),JSON.stringify(compact));
+  await fs.writeFile(file,JSON.stringify({...profile,updatedAt:300,name:'New name',pbCount:0,totalPlaytimeMs:900}));
+  const second=await build();
+  assert.equal(second[accountId].name,'New name');
+  assert.equal(second[accountId].cosmeticContext.pbCount,12);
+  assert.equal(second[accountId].cosmeticContext.totalPlaytimeMs,900);
+  assert.deepEqual(await build(),second);
+  assert.equal(JSON.parse(await fs.readFile(file)).pbCount,0);
+  await fs.writeFile(file,JSON.stringify({accountId,updatedAt:400,name:'Racer'}));
+  await fs.writeFile(path.join(root,'overall.json'),JSON.stringify({entries:[]}));
+  const cleared=await build();
+  assert.equal(cleared[accountId].name,'Racer');
+  assert.equal(cleared[accountId].cosmeticContext.pbCount,0);
+  assert.equal(cleared[accountId].cosmeticContext.totalPlaytimeMs,0);
+  assert.equal(Object.hasOwn(cleared,other),false);
+});
+
+test('unbound or conflicting old directory values cannot raise counters',async t=>{
+  const root=await fixture(t), other='c'.repeat(64);
+  await fs.mkdir(path.join(root,'profiles'));
+  await fs.writeFile(path.join(root,'profiles',accountId+'.json'),JSON.stringify({accountId,updatedAt:200,pbCount:3}));
+  await buildProfileSnapshotResults(root);
+  const directory=path.join(root,'racer-directory.json'),file=path.join(root,'profile-results',accountId+'.json');
+  for(const [outer,inner,at,pbCount,alias] of [[other,accountId,100,80],[accountId,other,100,80],
+    [accountId,accountId,101,80],[accountId,accountId,100,79],
+    [accountId,accountId,100,80,{accountId:other}],[accountId,accountId,100,80,{userId:other}]]){
+    await fs.writeFile(directory,JSON.stringify({entries:{[accountId]:{...alias,updatedAt:100,cosmeticContext:{pbCount:80}}}}));
+    await fs.writeFile(file,JSON.stringify({accountId:outer,publicProfile:{accountId:inner,updatedAt:at,pbCount}}));
+    await buildProfileSnapshotResults(root);
+    assert.equal(JSON.parse(await fs.readFile(directory)).entries[accountId].cosmeticContext.pbCount,3);
+  }
+});
+
+test('directory rejects ambiguous identities and nonnumeric counters before emitting them',async t=>{
+  const other='c'.repeat(64), row={userId:accountId,pbCount:2}, profile={accountId,pbCount:70};
+  for(const [entries,source,reason] of [
+    [[row],{...profile,accountId:other},/Mismatched public profile identity/],
+    [[row],{...profile,userId:other},/Mismatched public profile identity/],
+    [[row],{pbCount:70},/Mismatched public profile identity/],
+    [[{...row,accountId:other}],profile,/Ambiguous Overall identity/],
+    [[row,row],profile,/Ambiguous Overall identity/],
+    [[row],{...profile,totalPlaytimeMs:'500'},/Invalid public profile counter/],
+    [[{...row,pbCount:-1}],profile,/Invalid public profile counter/],
+    [[row],{...profile,pbCount:Number.MAX_SAFE_INTEGER+1},/Invalid public profile counter/]
+  ]){
+    const root=await fixture(t);
+    await fs.mkdir(path.join(root,'profiles'));
+    await fs.writeFile(path.join(root,'overall.json'),JSON.stringify({entries}));
+    await fs.writeFile(path.join(root,'profiles',accountId+'.json'),JSON.stringify(source));
+    await assert.rejects(buildProfileSnapshotResults(root),reason);
+    await assert.rejects(fs.access(path.join(root,'racer-directory.json')),{code:'ENOENT'});
+  }
+});
+
 test('racer directory reuses newest public identity without replay or owner identifiers',async t=>{
   const root=await fixture(t);await fs.mkdir(path.join(root,'profiles'));
   await fs.writeFile(path.join(root,'overall.json'),JSON.stringify({updatedAt:100,entries:[{userId:accountId,name:'Old name',carColors:'old'}]}));

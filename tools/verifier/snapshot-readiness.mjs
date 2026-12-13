@@ -5,7 +5,6 @@ import {createRequire} from 'node:module';
 import {loadSnapshotAuditInputs} from './snapshot-audit.mjs';
 import {loadWeeklyTrustedTrack} from './weekly-track.mjs';
 import {verifiedTrackCounts} from './runner.mjs';
-import {decodeSnapshot} from '../snapshot-package.mjs';
 const require=createRequire(import.meta.url),{checkJob}=require('./replay.cjs');
 const {partitionTrustedTracks}=require('./kodub-track.cjs');
 const ROOT=fileURLToPath(new URL('../..',import.meta.url));
@@ -47,15 +46,8 @@ export async function inspectSnapshotReadiness({root=ROOT,report}={}) {
   const catalog=JSON.parse(await fs.readFile(path.join(root,'extra-tracks/catalog.json'),'utf8'));
   const staticTracks=[...geometry.tracks.filter(t=>manifest.tracks[t.name]===t.hash),
     ...catalog.filter(t=>manifest.tracks[t.trackPath]).map(t=>({id:t.trackId,hash:manifest.tracks[t.trackPath]}))];
-  const index=JSON.parse(await fs.readFile(path.join(audit.snapshotDir,'index.json'),'utf8')),eventPeriods=[];
-  for(const [logical,item]of Object.entries(index.files))if(/^events\/[^/]+\.json$/.test(logical)){
-    const board=JSON.parse(Buffer.from(await decodeSnapshot(await fs.readFile(path.join(audit.snapshotDir,item.path)))).toString('utf8'));
-    eventPeriods.push({id:board.id,trackId:board.period?.trackId||board.trackId||null,kind:board.period?.kind||board.kind||null,
-      archived:board.archived===true,entries:board.entries?.length||0,pending:board.pendingPlaybacks?.length||0,
-      endsAt:board.period?.endsAt||null});
-  }
   const result=summarizeSnapshotReadiness(audit,{staticTracks,
-    trustedTracks:loadWeeklyTrustedTrack(root,[...audit.jobs,...audit.pendingJobs]),eventPeriods});
+    trustedTracks:loadWeeklyTrustedTrack(root,[...audit.jobs,...audit.pendingJobs]),eventPeriods:audit.eventPeriods});
   if(report){
     if(!path.isAbsolute(report))throw Error('Readiness report must be an absolute private path');
     const target=path.join(await fs.realpath(path.dirname(report)),path.basename(report)),rel=path.relative(await fs.realpath(root),target);

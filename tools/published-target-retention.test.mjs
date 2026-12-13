@@ -5,12 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {encodeSnapshot} from './snapshot-package.mjs';
+import {packCanonicalEntries} from './snapshot-canonical-groups.mjs';
 import {writeLedger} from './native-verification-ledger.mjs';
 import {loadTrustedPublishedEventTotalsBaseline} from './published-event-totals-baseline.mjs';
 import {retentionMap16,loadPublishedTargetRetention,assertPublishedTargetJobs,assertPublishedTargetRetention} from './published-target-retention.mjs';
 
 const sha=value=>createHash('sha256').update(value).digest('hex');
-async function publishedMediaFixture(t,{visible=true,scoring=false,compact=false}={}){
+async function publishedMediaFixture(t,{visible=true,scoring=false,compact=false,grouped=false,wrongAccount=false}={}){
  const base=await fs.mkdtemp(path.join(os.tmpdir(),'retention-media-')),root=path.join(base,'public'),directory=path.join(base,'stage');
  t.after(()=>fs.rm(base,{recursive:true,force:true}));
  await fs.mkdir(path.join(root,'public-snapshots1'),{recursive:true});
@@ -30,11 +31,26 @@ async function publishedMediaFixture(t,{visible=true,scoring=false,compact=false
    [{accountId,rp:10,finiteEventRp:10,permanentRollingHillsRp:0,events:1}]:[]},
   [`events/${periodId}.json`]:board,[orphanPath]:orphan,...(visible?{[visiblePath]:raw}:{})};
  const index={schemaVersion:1,generation:1,publishedAt:400,encoding:'gzip-xor-a7-v1',files:{}};
- for(const [name,value]of Object.entries(values)){
-  const decoded=Buffer.from(JSON.stringify(value)),encoded=Buffer.from(await encodeSnapshot(value)),hash=sha(encoded);
+ const normal={lane:'normal',trackId,accountId,uploadId:8,timeMs:900,frames:900,replayHash:sha('normal'),runVerified:false};
+ const preserved={...normal,accountId:sha('approved'),uploadId:9,runVerified:true};
+ const canonical=row=>'canonical/'+trackId+'/'+row.accountId+'.json';
+ if(grouped){
+  index.canonicalGroupsVersion=1;
+  const boardPath='tracks/'+trackId+'.json';
+  values['manifest.json'].schemaVersion=1;
+  values['manifest.json'].tracks[trackId]={path:boardPath};
+  values[boardPath]={trackId,entries:[normal,preserved]};
+  values[canonical(normal)]=normal;values[canonical(preserved)]=preserved;
+  values['recordings/8.json']={...normal,accountId:wrongAccount?preserved.accountId:accountId,recording:'normal'};
+ }
+ const entries=Object.entries(values).map(([logicalPath,value])=>({logicalPath,value,bytes:Buffer.from(JSON.stringify(value))}));
+ for(const {logicalPath:name,bytes}of entries){
+  await fs.mkdir(path.dirname(path.join(directory,name)),{recursive:true});await fs.writeFile(path.join(directory,name),bytes);
+ }
+ for(const {logicalPath:name,bytes:decoded}of grouped?packCanonicalEntries(entries):entries){
+  const encoded=Buffer.from(await encodeSnapshot(decoded.toString())),hash=sha(encoded);
   index.files[name]={path:hash+'.bin',sha256:hash,decodedBytes:decoded.length};
   await fs.writeFile(path.join(root,'public-snapshots1',hash+'.bin'),encoded);
-  await fs.mkdir(path.dirname(path.join(directory,name)),{recursive:true});await fs.writeFile(path.join(directory,name),decoded);
  }
  if(compact){
   index.compactIndexVersion=1;index.partial=false;
@@ -47,8 +63,38 @@ async function publishedMediaFixture(t,{visible=true,scoring=false,compact=false
  const pins={generation:1,indexSha256:sha(indexBytes),ledgerManifestHash:ledger.manifestHash,ledgerEntries:0};
  const publishedBaseline=await loadTrustedPublishedEventTotalsBaseline({root,expectedGeneration:1,expectedIndexSha256:pins.indexSha256});
  const options={root,directory,pins,targetTrackIds:[trackId],targetScope:'events',publishedBaseline};
- return {options,raw,orphan,orphanPath,ledger};
+ return {options,raw,orphan,orphanPath,ledger,index,normal,preserved,canonical};
 }
+
+for(const compact of [false,true])test('grouped retention pins individual members and releases only the exact pending run, compact='+compact,async t=>{
+ const f=await publishedMediaFixture(t,{grouped:true,compact});
+ const options={...f.options,targetScope:'normal'},token=await loadPublishedTargetRetention(options);
+ const input={...options,ledger:f.ledger};
+ assert.equal(token.allowedNewKeys,1);
+ assertPublishedTargetJobs(token,[f.normal]);
+ assert.throws(()=>assertPublishedTargetJobs(token,[f.preserved]),/inventory differs/);
+ await assertPublishedTargetRetention(token,{...input,initial:true});
+ await fs.appendFile(path.join(options.directory,f.canonical(f.normal)),' ');
+ await assert.rejects(assertPublishedTargetRetention(token,{...input,initial:true}),/retained bytes changed: canonical\//);
+ await assertPublishedTargetRetention(token,input);
+ await fs.appendFile(path.join(options.directory,f.canonical(f.preserved)),' ');
+ await assert.rejects(assertPublishedTargetRetention(token,input),/retained bytes changed: canonical\//);
+ await assert.rejects(loadPublishedTargetRetention(options),/staging differs from published source: canonical\//);
+ await fs.appendFile(path.join(options.root,'public-snapshots1/index.json'),' ');
+ await assert.rejects(assertPublishedTargetRetention(token,input),/source index changed/);
+});
+
+test('grouped normal retention rejects replay bytes bound to another account',async t=>{
+ const f=await publishedMediaFixture(t,{grouped:true,wrongAccount:true});
+ await assert.rejects(loadPublishedTargetRetention({...f.options,targetScope:'normal'}),/normal target replay binding changed/);
+});
+
+test('event-only retention still authenticates grouped canonical payloads',async t=>{
+ const {options,index}=await publishedMediaFixture(t,{grouped:true});
+ const key=Object.keys(index.files).find(name=>name.startsWith('canonical/_groups/v1/')&&!name.endsWith('/manifest.json'));
+ await fs.appendFile(path.join(options.root,'public-snapshots1',index.files[key].path),'x');
+ await assert.rejects(loadPublishedTargetRetention(options),/source payload hash mismatch/);
+});
 
 for(const compact of [false,true])for(const scoring of [false,true])test(`published ${compact?'compact':'expanded'} ${scoring?'standing':'pending'} media excludes orphan files but preserves their bytes`,async t=>{
  const f=await publishedMediaFixture(t,{scoring,compact}),token=await loadPublishedTargetRetention(f.options);

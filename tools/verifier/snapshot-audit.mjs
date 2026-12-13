@@ -4,7 +4,10 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
-import {decodeSnapshot, MAX_FILE_BYTES} from '../snapshot-package.mjs';
+import {expandFullSnapshotIndex, readPrivateSnapshotIndex} from '../private-snapshot-index.mjs';
+import {readCanonicalGroups} from '../snapshot-canonical-groups.mjs';
+import {readOmittedTrackBoards} from '../update-public-snapshot.mjs';
+import {decodeSnapshot, MAX_DECODED_BYTES, MAX_FILE_BYTES} from '../snapshot-package.mjs';
 import {compareControls} from './similarity.mjs';
 import {publicEventPlaybackForPublication} from '../public-event-playback.mjs';
 import {loadWeeklyTrustedTrack} from './weekly-track.mjs';
@@ -62,45 +65,53 @@ export async function renameCheckpointWithRetry(source, destination, rename = fs
   }
 }
 
-async function readIndexedPayload(snapshotDir, index, logicalPath, cache) {
-  if (cache.has(logicalPath)) return cache.get(logicalPath);
-  const item = index.files[logicalPath];
-  if (!item || !HASH.test(item.sha256 || '') || item.path !== `${item.sha256}.bin` ||
-      !Number.isSafeInteger(item.decodedBytes) || item.decodedBytes < 0 || item.decodedBytes > 2 * 1024 * 1024) return null;
+async function readEncodedPayload(snapshotDir, logicalPath, item) {
+  if (typeof item?.sha256 !== 'string' || !HASH.test(item.sha256) || item.path !== `${item.sha256}.bin` ||
+      !Number.isSafeInteger(item.decodedBytes) || item.decodedBytes < 1 || item.decodedBytes > MAX_DECODED_BYTES) {
+    throw Error('Invalid snapshot index entry');
+  }
   const full = path.resolve(snapshotDir, item.path);
   if (!within(snapshotDir, full)) throw Error('Snapshot index path escapes generation');
   const stat = await fs.lstat(full);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_FILE_BYTES) throw Error('Invalid snapshot payload file');
   const encoded = await fs.readFile(full);
+  if (encoded.length !== stat.size) throw Error('Snapshot payload changed while reading');
   if (digest(encoded) !== item.sha256) throw Error(`Snapshot payload SHA mismatch: ${logicalPath}`);
+  return encoded;
+}
+
+async function readDecodedPayload(snapshotDir, logicalPath, item) {
+  const encoded = await readEncodedPayload(snapshotDir, logicalPath, item);
   const decoded = Buffer.from(await decodeSnapshot(encoded));
   if (decoded.length !== item.decodedBytes) throw Error(`Snapshot decoded length mismatch: ${logicalPath}`);
-  let value;
-  try { value = JSON.parse(decoded.toString('utf8')); } catch { throw Error(`Invalid snapshot JSON: ${logicalPath}`); }
+  return decoded;
+}
+
+function parsePayload(decoded, logicalPath) {
+  try { return JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(decoded)); }
+  catch { throw Error(`Invalid snapshot JSON: ${logicalPath}`); }
+}
+
+async function readIndexedPayload(snapshotDir, index, logicalPath, cache) {
+  if (cache.has(logicalPath)) return cache.get(logicalPath);
+  if (!Object.hasOwn(index.files, logicalPath)) return null;
+  const decoded = await readDecodedPayload(snapshotDir, logicalPath, index.files[logicalPath]);
+  const value = parsePayload(decoded, logicalPath);
   cache.set(logicalPath, value);
   return value;
 }
 
 async function validateIndexedPayloadHashes(snapshotDir, index) {
-  const paths = Object.values(index.files);
+  const paths = Object.keys(index.files);
   for (let start = 0; start < paths.length; start += 128) {
-    await Promise.all(paths.slice(start, start + 128).map(async item => {
-      if (!item || !HASH.test(item.sha256 || '') || item.path !== `${item.sha256}.bin` ||
-          !Number.isSafeInteger(item.decodedBytes) || item.decodedBytes < 0 || item.decodedBytes > 2 * 1024 * 1024) {
-        throw Error('Invalid snapshot index entry');
-      }
-      const full = path.resolve(snapshotDir, item.path);
-      if (!within(snapshotDir, full)) throw Error('Snapshot index path escapes generation');
-      const stat = await fs.lstat(full);
-      if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_FILE_BYTES) throw Error('Invalid snapshot payload file');
-      const bytes = await fs.readFile(full);
-      if (digest(bytes) !== item.sha256) throw Error('Snapshot payload SHA mismatch');
+    await Promise.all(paths.slice(start, start + 128).map(async logical => {
+      await readEncodedPayload(snapshotDir, logical, index.files[logical]);
     }));
   }
 }
 
 function safeSnapshotName(logical) {
-  return typeof logical === 'string' && !logical.startsWith('/') &&
+  return typeof logical === 'string' && !logical.includes('\\') && !logical.includes(':') &&
     !logical.split('/').some(part => !part || part === '.' || part === '..');
 }
 
@@ -143,26 +154,37 @@ export function validPermanentBoard(board, {normalSource}={}) {
 }
 
 export async function loadSnapshotAuditInputs({root = DEFAULT_ROOT} = {}) {
-  const pointerBytes = await fs.readFile(path.join(root, 'snapshot-current.json'));
+  const pointerPath = path.join(root, 'snapshot-current.json');
+  const pointerStat = await fs.lstat(pointerPath);
+  if (!pointerStat.isFile() || pointerStat.isSymbolicLink() || pointerStat.size > 2048) throw Error('Invalid current snapshot pointer');
+  const pointerBytes = await fs.readFile(pointerPath);
   const pointer = JSON.parse(pointerBytes.toString('utf8'));
-  if (!/^public-snapshots[1-9]\d*$/.test(pointer.currentdir || '')) throw Error('Invalid current snapshot pointer');
+  if (typeof pointer?.currentdir !== 'string' || !/^public-snapshots[1-9]\d*$/.test(pointer.currentdir)) throw Error('Invalid current snapshot pointer');
   const snapshotDir = path.resolve(root, pointer.currentdir);
-  if (!within(await fs.realpath(root), await fs.realpath(snapshotDir))) throw Error('Snapshot generation escapes repository');
-  const indexBytes = await fs.readFile(path.join(snapshotDir, 'index.json'));
-  const index = JSON.parse(indexBytes.toString('utf8'));
-  if (index.schemaVersion !== 1 || index.generation !== Number(pointer.currentdir.replace('public-snapshots', '')) ||
+  const directoryStat = await fs.lstat(snapshotDir);
+  if (!directoryStat.isDirectory() || directoryStat.isSymbolicLink() ||
+      !within(await fs.realpath(root), await fs.realpath(snapshotDir))) throw Error('Snapshot generation escapes repository');
+  const indexBytes = await readPrivateSnapshotIndex(path.join(snapshotDir, 'index.json'));
+  const index = expandFullSnapshotIndex(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(indexBytes)));
+  if (index.schemaVersion !== 1 || (index.partial !== undefined && index.partial !== false) ||
+      !Number.isSafeInteger(index.generation) || index.generation !== Number(pointer.currentdir.replace('public-snapshots', '')) ||
       index.encoding !== 'gzip-xor-a7-v1' || !index.files || typeof index.files !== 'object' || Array.isArray(index.files)) {
     throw Error('Invalid snapshot generation index');
   }
   for (const logical of Object.keys(index.files)) if (!safeSnapshotName(logical)) throw Error('Unsafe snapshot logical path');
   await validateIndexedPayloadHashes(snapshotDir, index);
-  const cache = new Map(), issues = [], jobs = [], expected = new Map(), canonicals = new Map(), recordings = new Map();
-  const files = Object.keys(index.files).sort();
+  const readDecoded = (logical, item) => readDecodedPayload(snapshotDir, logical, item);
+  const cache = await readOmittedTrackBoards(index, readDecoded);
+  const files = [...Object.keys(index.files), ...cache.keys()].sort();
+  const issues = [], jobs = [], expected = new Map(), canonicals = new Map(), recordings = new Map();
+  const groups = await readCanonicalGroups(index, readDecoded);
+  const canonicalFiles = groups === null ? files.filter(value => value.startsWith('canonical/')) : [...groups.keys()].sort();
 
-  for (const logical of files.filter(value => value.startsWith('canonical/'))) {
+  for (const logical of canonicalFiles) {
     const match = /^canonical\/([a-f0-9]{64})\/([a-f0-9]{64})\.json$/.exec(logical);
     if (!match) { issues.push({kind: 'invalid_canonical_path', source: logical}); continue; }
-    const row = await readIndexedPayload(snapshotDir, index, logical, cache);
+    const decoded = groups === null ? await readDecodedPayload(snapshotDir, logical, index.files[logical]) : groups.get(logical);
+    const row = parsePayload(decoded, logical);
     if (!row || row.trackId !== match[1] || row.accountId !== match[2] || !Number.isSafeInteger(row.uploadId) ||
         !Number.isSafeInteger(row.timeMs) || row.timeMs <= 0 || !HASH.test(row.replayHash || '')) {
       issues.push({kind: 'canonical_binding_invalid', source: logical}); continue;
@@ -230,9 +252,12 @@ export async function loadSnapshotAuditInputs({root = DEFAULT_ROOT} = {}) {
     }
   }
 
-  const eventBoards = new Map();
+  const eventBoards = new Map(), eventPeriods = [];
   for (const logical of files.filter(value => /^events\/[^/]+\.json$/.test(value))) {
     const board = await readIndexedPayload(snapshotDir, index, logical, cache);
+    eventPeriods.push({id:board?.id,trackId:board?.period?.trackId||board?.trackId||null,kind:board?.period?.kind||board?.kind||null,
+      archived:board?.archived===true,entries:board?.entries?.length||0,pending:board?.pendingPlaybacks?.length||0,
+      endsAt:board?.period?.endsAt||null});
     const period = logical.slice('events/'.length, -'.json'.length);
     if (period === PERMANENT_ID) {
       if (!validPermanentBoard(board,{normalSource:board?.sourceCompleteness==='captured-native-complete'?await readIndexedPayload(snapshotDir,index,'tracks/'+PERMANENT_TRACK+'.json',cache):undefined})) issues.push({kind: 'permanent_board_invalid', source: logical});
@@ -311,7 +336,7 @@ export async function loadSnapshotAuditInputs({root = DEFAULT_ROOT} = {}) {
   const manifestSha256 = digest(Buffer.from(JSON.stringify(manifest)));
   jobs.sort((a, b) => a.trackId.localeCompare(b.trackId) || a.kind.localeCompare(b.kind) || a.recordId.localeCompare(b.recordId));
   const coverage = {canonicalRecords: canonicals.size, currentTrackBindings: expected.size,
-    canonicalFiles: files.filter(value => value.startsWith('canonical/')).length,
+    canonicalFiles: canonicalFiles.length,
     currentTrackFiles: files.filter(value => /^tracks\/[a-f0-9]{64}\.json$/.test(value)).length,
     normalRecordingFiles: files.filter(value => value.startsWith('recordings/')).length,
     eventReplayFiles: files.filter(value => value.startsWith('event-replays/')).length,
@@ -326,7 +351,7 @@ export async function loadSnapshotAuditInputs({root = DEFAULT_ROOT} = {}) {
     coverage.normalRecordingFiles === coverage.normalRecordings && coverage.eventReplayFiles === coverage.eventReplays &&
     coverage.normalJobs === coverage.normalRecordings &&
     coverage.pendingEventPlaybackFiles === usedPendingFiles.size && coverage.pendingEventBindings === pendingJobs.length;
-  return {root, snapshotDir, manifest, manifestSha256, jobs, pendingJobs, issues, coverage};
+  return {root, snapshotDir, manifest, manifestSha256, jobs, pendingJobs, issues, coverage, eventPeriods};
 }
 
 function pairAccumulator() {

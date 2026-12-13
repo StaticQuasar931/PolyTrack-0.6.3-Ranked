@@ -1,14 +1,14 @@
 const releaseInfo = {
-  "number": 561,
+  "number": 562,
   "version": "0.6.3",
-  "revision": 467,
+  "revision": 468,
   "notes": [
-    "Ranked snapshot 102 adds 2,380 verified results and 567 faster personal bests across 78 tracks. Overall scores and profiles have been recalculated.",
-    "Eleven archived events gain 126 results and four improved times. Event RP includes these corrections once.",
-    "This is a scoped update through Dec 12, 21:58 UTC. It includes 26 equipped Workshop changes. Other boards and unsupported results retain their previous published data."
+    "Ranked adds 2,284 verified results and 269 faster personal bests across 159 tracks from the December 12 capture. Overall and profiles reflect those changes.",
+    "Winter 3 and lu muvimento now include final standings, replays and Event RP for 51 placements. Earlier awards are preserved.",
+    "For selected active events you can see saved standings and the time of the check. They are not live scores. Practice runs do not award Event RP."
   ],
-  "preparedAt": "2026-12-12T23:56:13.900Z",
-  "committedAt": "2026-12-12T23:56:14.000Z"
+  "preparedAt": "2026-12-13T03:14:43.243Z",
+  "committedAt": "2026-12-13T03:14:44.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

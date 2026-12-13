@@ -1,7 +1,8 @@
 import {MAX_OVERALL_BOARDS} from './overall-board-limits.mjs';
 import {createHash} from 'node:crypto';
 import {gzipSync} from 'node:zlib';
-import {computeOverall, packPlannerResults, rankTrustedTrackEntries, trackWeightParts} from '../workers/ranked/src/index.js';
+import {isDeepStrictEqual} from 'node:util';
+import {computeOverall, packPlannerResults, rankTrustedTrackEntries, sanitizeProfileCosmetics, trackWeightParts} from '../workers/ranked/src/index.js';
 import {aggregateServerAchievements, OWNER_PUBLIC_ID, SPECIAL_ROLLING_HILLS_TRACK_ID, SERVER_ACHIEVEMENT_VERSION, SERVER_ACHIEVEMENT_CATALOG} from '../workers/ranked/src/server-achievements.js';
 import {publicOverallBackup} from './public-snapshot-backup.mjs';
 import {createOverallProjectionBundle, decodeProjectionResults} from './overall-projection-bundle.mjs';
@@ -110,13 +111,51 @@ function identity(row) {
   return result;
 }
 
+// Keep an explicit cosmetic selection (not missing data) so account fallback
+// cannot substitute a cached style. Only the exact v7 default has this encoding.
+export function compactOverallDefaults(entries) {
+  const short = {version:7, title:'auto', badge:'auto', favoriteTrackId:'', overridePodium:false};
+  const full = sanitizeProfileCosmetics(short);
+  if (full.version !== short.version) throw Error('Unknown default cosmetic format');
+  return entries.map(row => isDeepStrictEqual(row.profileCosmetics, full)
+    ? {...row, profileCosmetics:{...short}} : row);
+}
+
+const DISPLAY_FIELDS = ['name', 'countryCode', 'carStyle', 'carId', 'carColors'];
+const PROFILE_COUNTERS = ['pbCount', 'totalPlaytimeMs'];
+const NEWCOMER_FIELDS = new Set(['accountId', 'identityUpdatedAt', ...DISPLAY_FIELDS, ...PROFILE_COUNTERS]);
+
+function checkedNewcomers(input, now) {
+  const rows = new Map();
+  if (input === undefined) return rows;
+  if (!(input instanceof Map) || input.size > 10000) throw Error('Invalid newcomer identity map');
+  for (const [id, value] of input) {
+    if (typeof id !== 'string' || !ID.test(id) || value?.accountId !== id ||
+        !positive(value.identityUpdatedAt) || value.identityUpdatedAt > now ||
+        Object.keys(value).some(k => !NEWCOMER_FIELDS.has(k)) ||
+        typeof value.name !== 'string' || !value.name.trim() || value.name.length > 24 ||
+        DISPLAY_FIELDS.some(k => value[k] !== undefined && typeof value[k] !== 'string') ||
+        value.countryCode !== undefined && !/^[a-zA-Z]{2}$/.test(value.countryCode) ||
+        value.carStyle !== undefined && !/^[a-zA-Z0-9_-]{1,256}$/.test(value.carStyle) ||
+        ['carId', 'carColors'].some(k => value[k] !== undefined && (!value[k] || value[k].length > 64)) ||
+        PROFILE_COUNTERS.some(k => value[k] !== undefined && !count(value[k])))
+      throw Error('Invalid newcomer identity record');
+    rows.set(id, pick(value, ['identityUpdatedAt', ...DISPLAY_FIELDS, ...PROFILE_COUNTERS]));
+  }
+  return rows;
+}
+
 /** Caller supplies already trusted PUBLIC captures, not verification claims from a client.
  * This function performs no I/O and does not establish backend publication or verification.
  * now is a positive millisecond timestamp (or a function returning one).
+ * Optional newcomerIdentities is an account-keyed Map of saved public profile fields.
  */
-export async function buildOfflineOverall({tracks, previousOverall, previousCalculation = null, previousFiles = null, expectedTrackIds, now} = {}) {
+export async function buildOfflineOverall({tracks, previousOverall, previousCalculation = null, previousFiles = null,
+  expectedTrackIds, now, compactDefaultCosmetics = false, newcomerIdentities} = {}) {
+  if (typeof compactDefaultCosmetics !== 'boolean') throw Error('Invalid Overall cosmetic encoding');
   now = typeof now === 'function' ? now() : now;
   if (!positive(now)) throw Error('Invalid calculation time');
+  const newcomers = checkedNewcomers(newcomerIdentities, now);
   model(previousOverall); publicOnly(previousOverall);
   const sanitizedPrior = sanitizeOverall(previousOverall).snapshot.entries;
   if (!positive(previousOverall.sourceRevision) || !positive(previousOverall.updatedAt) ||
@@ -130,11 +169,14 @@ export async function buildOfflineOverall({tracks, previousOverall, previousCalc
   const priorIds = new Set();
   const prior = previousOverall.entries.map((row, index) => {
     publicOnly(row);
-    if (!ID.test(row?.userId) || priorIds.has(row.userId) || !count(row.rank) || !Number.isFinite(row.score) || row.score < 0 ||
-        ['movementAt', 'rankSince', 'latestPbAt', 'identityUpdatedAt'].some(k => row[k] !== undefined && !count(row[k]))) throw Error('Invalid baseline row metadata');
+    if (typeof row?.userId !== 'string' || !ID.test(row.userId) || priorIds.has(row.userId) ||
+        row.accountId !== undefined && row.accountId !== row.userId ||
+        !count(row.rank) || !Number.isFinite(row.score) || row.score < 0 ||
+        ['movementAt', 'rankSince', 'latestPbAt', 'identityUpdatedAt', ...PROFILE_COUNTERS]
+          .some(k => row[k] !== undefined && !count(row[k]))) throw Error('Invalid baseline row metadata');
     priorIds.add(row.userId);
     return {...pick(row, ['userId', 'rank', 'score', 'movementAt', 'rankSince', 'latestPbAt']), ...identity(row),
-      ...pick(sanitizedPrior[index], ['serverAchievements', 'casualRp', 'casualCompletionCount'])};
+      ...pick(sanitizedPrior[index], ['serverAchievements', 'casualRp', 'casualCompletionCount', ...PROFILE_COUNTERS])};
   }).sort((a, b) => a.userId.localeCompare(b.userId));
   const seen = new Set(); let totalRows = 0;
   const sourceBoards = tracks.map(board => {
@@ -171,8 +213,9 @@ export async function buildOfflineOverall({tracks, previousOverall, previousCalc
     const accounts = new Set();
     const entries = board.entries.map(row => {
       publicOnly(row);
-      const accountId = row?.accountId || row?.userId;
-      if (!ID.test(accountId) || accounts.has(accountId) || row.userId && row.userId !== accountId || row.trackId && row.trackId !== board.trackId ||
+      const accountId = row?.accountId === undefined ? row?.userId : row.accountId;
+      if (typeof accountId !== 'string' || !ID.test(accountId) || accounts.has(accountId) ||
+          row.userId !== undefined && row.userId !== accountId || row.trackId && row.trackId !== board.trackId ||
           !positive(row.timeMs) || row.timeMs > 36000000 || typeof row.runVerified !== 'boolean' || typeof row.integrityVerified !== 'boolean' ||
           !Number.isFinite(row.weight) || row.weight < 0 || row.weight > 100 ||
           NUMBERS.some(k => row[k] !== undefined && !count(row[k])) ||
@@ -196,8 +239,11 @@ export async function buildOfflineOverall({tracks, previousOverall, previousCalc
       ...pick(board, ['revision', 'signature']),
       complete: true, sourceComplete: true, totalEntries: entries.length, entries};
   }).sort((a, b) => a.trackId.localeCompare(b.trackId));
-  const inputDigest = digest({scoringDigest: SCORING_DIGEST, sourceBoards, prior, expectedTrackIds: [...expected].sort()});
-  const sourceDigest = digest({scoringDigest: SCORING_DIGEST, sourceBoards, expectedTrackIds: [...expected].sort()});
+  const source = {scoringDigest: SCORING_DIGEST, sourceBoards, expectedTrackIds: [...expected].sort()};
+  // Bind the opt-in display inputs to both reuse paths without changing legacy receipts.
+  if (newcomers.size) source.newcomerIdentities = Object.fromEntries(newcomers);
+  const inputDigest = digest({...source, prior});
+  const sourceDigest = digest(source);
   const artifactNames = ['overall.json', 'overall-results.json', 'projection-source.json'];
   if (previousCalculation !== null) model(previousCalculation);
   if (previousCalculation !== null && (previousCalculation.version !== 1 || previousCalculation.source !== 'snapshot-computed-overall' ||
@@ -251,7 +297,19 @@ export async function buildOfflineOverall({tracks, previousOverall, previousCalc
     const before = previous.get(row.userId);
     row.movementAt = row.movement ? updatedAt : before?.movementAt ?? 0;
     row.rankSince = before?.rank === row.rank ? before.rankSince || updatedAt : updatedAt;
+    let floor = before;
     if (before) Object.assign(row, pick(before, IDENTITY.filter(key => key !== 'cosmeticUnlocks')));
+    else {
+      const saved = newcomers.get(row.userId);
+      if (saved && saved.identityUpdatedAt > Math.max(row.latestPbAt ?? 0, row.identityUpdatedAt ?? 0)) {
+        Object.assign(row, pick(saved, ['identityUpdatedAt', ...DISPLAY_FIELDS]));
+        floor = saved;
+      }
+    }
+    // Account totals are cumulative display metadata, not a source of finishes or awards.
+    for (const field of PROFILE_COUNTERS) {
+      if (floor?.[field] !== undefined) row[field] = Math.max(row[field] ?? 0, floor[field]);
+    }
   }
   const metadata = {...MODEL, sourceRevision: revision, builtRevision: revision, revision, updatedAt, builtAt: updatedAt};
   const raw = {...metadata, serverAchievementVersion: SERVER_ACHIEVEMENT_VERSION, entries, trackSummaries: [], trackCatalog: boards.map(b => ({trackId: b.trackId, updatedAt: b.updatedAt})),
@@ -260,6 +318,7 @@ export async function buildOfflineOverall({tracks, previousOverall, previousCalc
   const packed = await packOfflineResults(entries, raw, {boardCount: boards.length, boardLimit: MAX_OVERALL_BOARDS, boardLimitReached: false});
   if (!packed.resultBundleComplete) throw Error('Incomplete authoritative planner bundle: ' + packed.resultBundleStatus);
   const {snapshot: overall, planner} = sanitizeOverall({...raw, ...packed});
+  if (compactDefaultCosmetics) overall.entries = compactOverallDefaults(overall.entries);
   Object.assign(overall, {ranksExact: true, catalogComplete: true, trackCatalogComplete: true});
   if (!planner.available) throw Error('Public planner sanitizer rejected results');
   const results = {...planner.document, schemaVersion: MODEL.schemaVersion};

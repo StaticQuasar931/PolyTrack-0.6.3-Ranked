@@ -1,5 +1,6 @@
 import {PRIVATE_SNAPSHOT_INDEX_BYTES, readPrivateSnapshotIndex, expandFullSnapshotIndex} from './private-snapshot-index.mjs';
 import {deriveEventRecordings} from './snapshot-event-recordings.mjs';
+import {packCanonicalEntries,readCanonicalGroups} from './snapshot-canonical-groups.mjs';
 import {writeSnapshotPayloads,SNAPSHOT_PAYLOAD_ENTRY_LIMIT,COMPACT_SNAPSHOT_PAYLOAD_ENTRY_LIMIT} from './snapshot-payload-writer.mjs';
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
@@ -144,7 +145,8 @@ function safeRelativePath(value) {
   return normalized;
 }
 
-async function collectJsonFiles(directory) {
+async function collectJsonFiles(directory, groupCanonical = false) {
+  if (typeof groupCanonical !== 'boolean') throw new TypeError('groupCanonical must be boolean');
   const entries = [];
   async function walk(current, relative = '') {
     for (const entry of await fs.readdir(current, { withFileTypes: true })) {
@@ -166,6 +168,7 @@ async function collectJsonFiles(directory) {
     }
   }
   await walk(directory);
+  if (entries.some(e => /^canonical\/_groups\//i.test(e.logicalPath))) throw Error('Canonical staging must be fully expanded');
   for(const file of await deriveEventRecordings(entries)) entries.push({...file,bytes:jsonBytes(file.value)});
   const byPath = new Map(entries.map(entry => [entry.logicalPath, entry.value]));
   const catalog = { schemaVersion: 1, pagingVersion: 1, pageSize: 100, legacyMonolithCoverageComplete: true, omittedMonoliths: [], tracks: {}, overall: null };
@@ -213,9 +216,10 @@ async function collectJsonFiles(directory) {
     if (!catalog.omittedMonoliths.includes(entries[i].logicalPath)) throw new RangeError(`${entries[i].logicalPath} exceeds decoded limit and cannot be paged`);
     entries.splice(i, 1);
   }
-  entries.sort((a, b) => a.logicalPath.localeCompare(b.logicalPath, 'en'));
+  const output = groupCanonical ? packCanonicalEntries(entries) : entries;
+  output.sort((a, b) => a.logicalPath.localeCompare(b.logicalPath, 'en'));
   if (!entries.length) throw new Error('Staging directory contains no JSON snapshots');
-  return entries;
+  return output;
 }
 
 async function readIndex(directory) {
@@ -226,9 +230,9 @@ async function readIndex(directory) {
   } catch { return null; }
 }
 
-export async function inspectSnapshotPayloadInventory(stagingDirectory,{compactFullIndex=false}={}) {
+export async function inspectSnapshotPayloadInventory(stagingDirectory,{compactFullIndex=false,groupCanonical=false}={}) {
   if(typeof compactFullIndex!=='boolean')throw new TypeError('compactFullIndex must be boolean');
-  const entries=await collectJsonFiles(path.resolve(stagingDirectory));
+  const entries=await collectJsonFiles(path.resolve(stagingDirectory),groupCanonical);
   const counts={};
   let bytes=0;
   for(const {logicalPath,bytes:payload} of entries){
@@ -318,15 +322,31 @@ export async function restoreSnapshotArchive(archivePath, destinationDirectory) 
   const contents = JSON.parse((await gunzipAsync(await fs.readFile(archivePath))).toString('utf8'));
   if (contents.schemaVersion !== 1 || !contents.index?.files || typeof contents.index.files !== 'object') throw new Error('Invalid snapshot history archive');
   const index = expandFullSnapshotIndex(contents.index);
+  await readCanonicalGroups(index,async (_key,item) => {
+    if (!/^[a-f0-9]{64}$/.test(item.sha256) || item.path !== item.sha256+'.bin' ||
+        !Object.hasOwn(contents.files,item.path)) throw Error('Missing canonical group in archive');
+    const bytes = Buffer.from(contents.files[item.path],'base64');
+    if (bytes.length > MAX_FILE_BYTES || sha256(bytes) !== item.sha256) throw Error('Invalid canonical group in archive');
+    return Buffer.from(await decodeSnapshot(bytes));
+  });
+  // Multiple logical files may share one blob. Validate every binding before deduplicating writes.
+  const payloads = new Map();
+  for (const item of Object.values(index.files)) {
+    if (!/^[a-f0-9]{64}$/.test(item?.sha256 || '') || item.path !== item.sha256 + '.bin' ||
+        !Number.isSafeInteger(item.decodedBytes) || item.decodedBytes < 1 || item.decodedBytes > MAX_DECODED_BYTES ||
+        typeof contents.files[item.path] !== 'string' || !Object.hasOwn(contents.files, item.path) ||
+        (payloads.has(item.path) && payloads.get(item.path).decodedBytes !== item.decodedBytes))
+      throw new Error('Invalid payload in snapshot history archive');
+    payloads.set(item.path, item);
+  }
   await fs.mkdir(destinationDirectory, { recursive: true });
-  await fs.writeFile(path.join(destinationDirectory, 'index.json'), JSON.stringify(contents.index)+'\n');
+  await fs.writeFile(path.join(destinationDirectory, 'index.json'), JSON.stringify(contents.index)+'\n', { flag: 'wx' });
   if (contents.bootstrapIndex && index.lookupShardsVersion === 1) await fs.writeFile(path.join(destinationDirectory, 'bootstrap-fast.json'), JSON.stringify(buildSnapshotFastIndex(index)) + '\n', { flag: 'wx' });
   if (contents.bootstrapIndex) await fs.writeFile(path.join(destinationDirectory, 'bootstrap-index.json'), `${JSON.stringify(contents.bootstrapIndex)}\n`, { flag: 'wx' });
-  for (const item of Object.values(index.files)) {
-    const name = path.basename(item.path);
-    if (name !== item.path || !Object.hasOwn(contents.files, name)) throw new Error('Invalid payload in snapshot history archive');
+  for (const [name, item] of payloads) {
     const bytes = Buffer.from(contents.files[name], 'base64');
     if (bytes.byteLength > MAX_FILE_BYTES) throw new RangeError(`${name} exceeds file limit`);
+    if (sha256(bytes) !== item.sha256) throw new Error('Snapshot history payload hash mismatch: ' + name);
     await fs.writeFile(path.join(destinationDirectory, name), bytes, { flag: 'wx' });
   }
   if (index.lookupShardsVersion === 1) await writeSnapshotLookupShards(index, destinationDirectory);
@@ -405,11 +425,11 @@ async function renameGeneration(source, destination, identity, expected) {
   }
 }
 
-export async function publishSnapshot({ root, stagingDirectory, historyDirectory = path.join(root, 'local-reports', 'snapshot-history'), now = Date.now, compactFullIndex = false }) {
+export async function publishSnapshot({ root, stagingDirectory, historyDirectory = path.join(root, 'local-reports', 'snapshot-history'), now = Date.now, compactFullIndex = false, groupCanonical = false }) {
   if (!root || !stagingDirectory) throw new TypeError('root and stagingDirectory are required');
   if (typeof compactFullIndex !== 'boolean') throw new TypeError('compactFullIndex must be boolean');
   const absoluteRoot = path.resolve(root);
-  const entries = await collectJsonFiles(path.resolve(stagingDirectory));
+  const entries = await collectJsonFiles(path.resolve(stagingDirectory),groupCanonical);
   const inventoryLimit=compactFullIndex?COMPACT_SNAPSHOT_PAYLOAD_ENTRY_LIMIT:SNAPSHOT_PAYLOAD_ENTRY_LIMIT;
   if (entries.length > inventoryLimit)
     throw new RangeError(`Snapshot payload inventory has ${entries.length} entries (limit ${inventoryLimit})`);
@@ -421,7 +441,8 @@ export async function publishSnapshot({ root, stagingDirectory, historyDirectory
     ? current.currentdir
     : null;
   const currentIndex = currentDirectory ? await readIndex(path.join(absoluteRoot, currentDirectory)) : null;
-  if (currentIndex && await matchesPublished(entries, currentIndex, path.join(absoluteRoot, currentDirectory))) {
+  if (currentIndex && currentIndex.canonicalGroupsVersion === (groupCanonical ? 1 : undefined) &&
+      await matchesPublished(entries, currentIndex, path.join(absoluteRoot, currentDirectory))) {
     return { changed: false, generation: currentIndex.generation, directory: currentDirectory, contentDigest };
   }
 
@@ -436,6 +457,7 @@ export async function publishSnapshot({ root, stagingDirectory, historyDirectory
   const stagingPublish = path.join(absoluteRoot, `.${directoryName}.${process.pid}.tmp`);
   const publishedAt=now();if(!Number.isSafeInteger(publishedAt)||publishedAt<=0||publishedAt>8640000000000000)throw Error('Invalid snapshot package publication time');
   const indexHeader = { schemaVersion: 1, generation, publishedAt, encoding: 'gzip-xor-a7-v1', lookupShardsVersion: 1 };
+  if (groupCanonical) indexHeader.canonicalGroupsVersion = 1;
   const sampleHash = '0'.repeat(64);
   const files = Object.fromEntries(entries.map(({logicalPath,bytes})=>[logicalPath,{path:sampleHash+'.bin',sha256:sampleHash,decodedBytes:bytes.length}]));
   const indexText = index => JSON.stringify(compactFullIndex

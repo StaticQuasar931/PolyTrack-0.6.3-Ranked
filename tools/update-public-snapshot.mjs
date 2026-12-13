@@ -1,4 +1,5 @@
 import {readPrivateSnapshotIndex,expandFullSnapshotIndex} from './private-snapshot-index.mjs';
+import {readCanonicalGroups} from './snapshot-canonical-groups.mjs';
 import {loadTrustedPublishedEventTotalsBaseline} from './published-event-totals-baseline.mjs';
 import {rememberPublishedHydration} from './retained-native-board-cache.mjs';
 import { createHash } from 'node:crypto';
@@ -181,6 +182,40 @@ export function reconstructOmittedBoards(index, hydrated) {
     decoded: Buffer.from(`${JSON.stringify(reconstructPagedBoard(board, hydrated))}\n`, 'utf8') }));
 }
 
+// Audit and repair need logical track boards, not a full publisher hydration.
+// The caller authenticates each bounded payload against the same expanded index.
+export async function readOmittedTrackBoards(index, readDecoded) {
+  const metadata = new Map(), result = new Map();
+  async function read(key) {
+    const decoded = await readDecoded(key, index.files[key]);
+    return { value: JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(decoded)) };
+  }
+  for (const key of Object.keys(index.files)) {
+    const page = /^track-pages\/([a-f0-9]{64})\//.exec(key);
+    if (page && !Object.hasOwn(index.files, 'tracks/' + page[1] + '.json') &&
+        !Object.hasOwn(index.files, 'track-manifests/' + page[1] + '.json')) throw Error('Unbacked track page');
+    if (key === 'snapshot-paging.json' || key === 'overall-manifest.json' || /^track-manifests\/[a-f0-9]{64}\.json$/.test(key)) {
+      metadata.set(key, await read(key));
+    }
+  }
+  let count = 0, bytes = 0;
+  for (const board of validatePagingCatalog(index, metadata)) {
+    const {trackId, manifest, logicalPath} = board;
+    if (!trackId) continue;
+    if (manifest.trackId !== trackId || manifest.boardMetadata.trackId !== trackId) throw Error('Invalid paged track identity');
+    const pages = new Map();
+    for (let n = 1; n <= manifest.pageCount; n++) {
+      const key = 'track-pages/' + trackId + '/' + n + '.json';
+      if (!Object.hasOwn(index.files, key)) throw Error('Missing indexed track page');
+      bytes += index.files[key].decodedBytes;
+      if (++count > MAX_RECONSTRUCTION_PAGES || bytes > MAX_RECONSTRUCTION_BYTES) throw Error('Paged snapshot reconstruction exceeds safety budget');
+      pages.set(key, await read(key));
+    }
+    result.set(logicalPath, reconstructPagedBoard(board, pages));
+  }
+  return result;
+}
+
 export async function mapSnapshotReads16(values, task) {
   const results = new Array(values.length), failures = new Map();
   let next = 0, stopped = false;
@@ -241,6 +276,16 @@ export async function readValidatedSnapshot(root, {expectedDirectory = null, exp
     return { logicalPath, decoded, value: JSON.parse(decoded.toString('utf8')) };
   });
   const hydratedByPath = new Map(hydrated.map(item => [item.logicalPath, item]));
+  const members = await readCanonicalGroups(index, async name => hydratedByPath.get(name).decoded);
+  if (members) {
+    for (const name of hydratedByPath.keys()) {
+      if (name.startsWith('canonical/_groups/')) hydratedByPath.delete(name);
+    }
+    for (const [logicalPath, decoded] of members) {
+      checkName(logicalPath);
+      hydratedByPath.set(logicalPath, {logicalPath, decoded, value: JSON.parse(decoded.toString('utf8'))});
+    }
+  }
   for (const reconstructed of reconstructOmittedBoards(index, hydratedByPath)) {
     checkName(reconstructed.logicalPath); hydrated.push(reconstructed); hydratedByPath.set(reconstructed.logicalPath, reconstructed);
   }

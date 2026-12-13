@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {decodeSnapshot,MAX_FILE_BYTES,MAX_DECODED_BYTES} from './snapshot-package.mjs';
 import {expandFullSnapshotIndex,readPrivateSnapshotIndex} from './private-snapshot-index.mjs';
+import {readCanonicalGroups} from './snapshot-canonical-groups.mjs';
 import {readLedger,ledgerBinding,ledgerKey} from './native-verification-ledger.mjs';
 import {assertTrustedPublishedEventTotalsBaseline} from './published-event-totals-baseline.mjs';
 import {nativeTargetTrackIds} from './native-target-filter.mjs';
@@ -34,7 +35,9 @@ async function bytes(root,name,limit=MAX_DECODED_BYTES){
 }
 async function sourcePins(data){
  demand(JSON.parse(await bytes(data.root,'snapshot-current.json',2048)).currentdir===data.currentdir,'source generation changed');
- const indexBytes=await readPrivateSnapshotIndex(path.join(data.root,data.currentdir,'index.json'));
+ const generation=path.join(data.root,data.currentdir);
+ demand((await fs.lstat(generation)).isDirectory(),'unsafe source generation');
+ const indexBytes=await readPrivateSnapshotIndex(path.join(generation,'index.json'));
  demand(hash(indexBytes)===data.pins.indexSha256,'source index changed');
  demand(JSON.parse(await bytes(data.root,'verification-ledger-current.json',2048)).manifestHash===data.pins.ledgerManifestHash,'source ledger changed');
  readLedger({root:path.join(data.root,'verification-ledger'),expectedManifestHash:data.pins.ledgerManifestHash});
@@ -65,13 +68,21 @@ export async function loadPublishedTargetRetention({root,directory,pins,targetTr
  const index=expandFullSnapshotIndex(JSON.parse(indexBytes)),paging=new Map();
  const isPagingPath=name=>/^(?:snapshot-paging\.json|overall-manifest\.json|(?:track-manifests|track-pages|overall-pages)\/)/.test(name);
  // Proof files are not rehydrated as authority. Each selected payload is independently authenticated.
- const records=Object.entries(index.files).filter(([name])=>isPagingPath(name)||name==='manifest.json'||name==='event-totals.json'||
-  /^(?:tracks|canonical|recordings|events|event-replays|event-playbacks|native-event-source)\//.test(name));
- const checked=await retentionMap16(records,async([name,record])=>{
-  demand(/^[a-f0-9]{64}$/.test(record.sha256||'')&&record.path===record.sha256+'.bin'&&
-   Number.isSafeInteger(record.decodedBytes)&&record.decodedBytes<=MAX_DECODED_BYTES,'invalid source record');
+ async function readDecoded(name,record){
+  demand(typeof record?.sha256==='string'&&/^[a-f0-9]{64}$/.test(record.sha256)&&record.path===record.sha256+'.bin'&&
+   Number.isSafeInteger(record.decodedBytes)&&record.decodedBytes>0&&record.decodedBytes<=MAX_DECODED_BYTES,'invalid source record: '+name);
   const encoded=await bytes(root,data.currentdir+'/'+record.path,MAX_FILE_BYTES);demand(hash(encoded)===record.sha256,'source payload hash mismatch');
   const decoded=Buffer.from(await decodeSnapshot(encoded));demand(decoded.length===record.decodedBytes,'source payload size mismatch');
+  return decoded;
+ }
+ // Staging and per-target release decisions use logical files, never whole groups.
+ const groups=await readCanonicalGroups(index,readDecoded);
+ const records=Object.keys(index.files).filter(name=>isPagingPath(name)||name==='manifest.json'||name==='event-totals.json'||
+  /^(?:tracks|recordings|events|event-replays|event-playbacks|native-event-source)\//.test(name)||
+  (groups===null&&name.startsWith('canonical/')));
+ if(groups)for(const name of groups.keys())records.push(name);
+ const checked=await retentionMap16(records,async name=>{
+  const decoded=groups&&name.startsWith('canonical/')?groups.get(name):await readDecoded(name,index.files[name]);
   demand((await bytes(directory,name)).equals(decoded),'staging differs from published source: '+name);
   const event=/^(?:events|event-replays|event-playbacks)\/([^/.]+)/.exec(name),target=event&&data.periods.has(event[1]);
   let targetKey;
@@ -115,7 +126,8 @@ export async function loadPublishedTargetRetention({root,directory,pins,targetTr
     const canonical='canonical/'+id+'/'+source.accountId+'.json',recording='recordings/'+source.uploadId+'.json';
     demand(data.initial.has(canonical)&&data.initial.has(recording),'normal target requires published canonical and replay');
     const raw=JSON.parse(await bytes(directory,recording));
-    demand(raw.frames===source.frames&&raw.replayHash===source.replayHash&&typeof raw.recording==='string'&&hash(raw.recording)===source.replayHash,'normal target replay binding changed');
+    demand(raw.trackId===id&&raw.accountId===source.accountId&&raw.frames===source.frames&&raw.replayHash===source.replayHash&&
+     typeof raw.recording==='string'&&hash(raw.recording)===source.replayHash,'normal target replay binding changed');
     data.allowed.add(key);data.protected.delete(canonical);data.protected.delete(recording);
    }
    data.oldNormalRows.set(id,preserved);

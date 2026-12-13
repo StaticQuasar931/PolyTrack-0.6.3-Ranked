@@ -1,4 +1,5 @@
-import {readPrivateSnapshotIndex} from './private-snapshot-index.mjs';
+import { expandFullSnapshotIndex, readPrivateSnapshotIndex } from './private-snapshot-index.mjs';
+import { readCanonicalGroups } from './snapshot-canonical-groups.mjs';
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -31,7 +32,7 @@ function sha256(bytes) {
 }
 
 function safeLogicalPath(value) {
-  if (typeof value !== 'string' || !value || value.includes('\\') || value.startsWith('/') || /^[a-z]:/i.test(value)) {
+  if (typeof value !== 'string' || !value || value.includes('\\') || value.startsWith('/') || value.includes(':')) {
     throw new Error(`Unsafe snapshot path: ${value}`);
   }
   const parts = value.split('/');
@@ -92,10 +93,13 @@ export async function exportReadableSnapshot({ root = ROOT, sourceDirectory, out
   const source = path.resolve(current ? current.sourceDirectory : sourceDirectory);
   const output = path.resolve(outputDirectory);
   if (source === output || output.startsWith(`${source}${path.sep}`)) throw new Error('Output directory must be outside the encoded snapshot source');
+  const sourceStat = await fs.lstat(source);
+  if (!sourceStat.isDirectory() || sourceStat.isSymbolicLink()) throw new Error('Invalid snapshot source directory');
   const indexPath = path.join(source, 'index.json');
-  const indexBytes = await readPrivateSnapshotIndex(path.resolve(indexPath));
-  const index = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(indexBytes));
-  if (index.schemaVersion !== 1 || index.encoding !== 'gzip-xor-a7-v1' || !index.files || typeof index.files !== 'object' || Array.isArray(index.files)) {
+  const indexBytes = await readPrivateSnapshotIndex(indexPath);
+  const index = expandFullSnapshotIndex(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(indexBytes)));
+  if (index.schemaVersion !== 1 || (index.partial !== undefined && index.partial !== false) ||
+      index.encoding !== 'gzip-xor-a7-v1' || !index.files || typeof index.files !== 'object' || Array.isArray(index.files)) {
     throw new Error('Unsupported or invalid snapshot index');
   }
   if (!Number.isSafeInteger(index.generation) || index.generation < 1 || current && index.generation !== current.generation)
@@ -103,25 +107,42 @@ export async function exportReadableSnapshot({ root = ROOT, sourceDirectory, out
   try { await fs.access(output); throw new Error(`Output already exists: ${output}. Choose another path; the exporter will not overwrite it.`); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
 
-  const records = [];
-  const totalBytes = Object.values(index.files).reduce((sum, item) => sum + (Number(item?.decodedBytes) || 0), 0);
-  for (const [logicalPath, item] of Object.entries(index.files)) {
-    const relative = safeLogicalPath(logicalPath);
+  async function readDecoded(logicalPath, item) {
+    safeLogicalPath(logicalPath);
     if (!item || typeof item.path !== 'string' || path.basename(item.path) !== item.path || !/^[a-f0-9]{64}\.bin$/.test(item.path)) {
       throw new Error(`Unsafe payload entry for ${logicalPath}`);
     }
-    if (!/^[a-f0-9]{64}$/.test(item.sha256) || item.path !== `${item.sha256}.bin`) throw new Error(`Invalid payload hash metadata: ${logicalPath}`);
-    if (!Number.isSafeInteger(item.decodedBytes) || item.decodedBytes < 0 || item.decodedBytes > MAX_DECODED_BYTES) throw new RangeError(`${logicalPath} exceeds decoded limit`);
-    const encoded = await fs.readFile(path.join(source, item.path));
-    if (encoded.byteLength > MAX_FILE_BYTES) throw new RangeError(`${item.path} exceeds encoded file limit`);
+    if (typeof item.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(item.sha256) || item.path !== `${item.sha256}.bin`) throw new Error(`Invalid payload hash metadata: ${logicalPath}`);
+    if (!Number.isSafeInteger(item.decodedBytes) || item.decodedBytes < 1 || item.decodedBytes > MAX_DECODED_BYTES) throw new RangeError(`${logicalPath} exceeds decoded limit`);
+    const file = path.join(source, item.path);
+    const stat = await fs.lstat(file);
+    if (!stat.isFile() || stat.isSymbolicLink()) throw new Error(`Invalid snapshot payload file: ${logicalPath}`);
+    if (stat.size > MAX_FILE_BYTES) throw new RangeError(`${item.path} exceeds encoded file limit`);
+    const encoded = await fs.readFile(file);
+    if (encoded.byteLength !== stat.size) throw new Error(`Snapshot payload changed while reading: ${logicalPath}`);
     if (sha256(encoded) !== item.sha256) throw new Error(`Payload hash mismatch: ${logicalPath}`);
     const decoded = Buffer.from(await decodeSnapshot(encoded));
     if (decoded.byteLength !== item.decodedBytes) throw new Error(`Decoded byte count mismatch: ${logicalPath}`);
+    return decoded;
+  }
+
+  const records = [];
+  let totalBytes = 0;
+  function addRecord(logicalPath, decoded) {
+    const relative = safeLogicalPath(logicalPath);
     const jsonText = new TextDecoder('utf-8', { fatal: true }).decode(decoded);
     let value;
     try { value = JSON.parse(jsonText); } catch (error) { throw new Error(`Invalid JSON in ${logicalPath}`, { cause: error }); }
     records.push({ logicalPath, relative, decoded, group: category(logicalPath), overview: brief(value) });
+    totalBytes += decoded.byteLength;
   }
+
+  const groups = await readCanonicalGroups(index, readDecoded);
+  for (const [logicalPath, item] of Object.entries(index.files)) {
+    if (groups !== null && logicalPath.startsWith('canonical/_groups/v1/')) continue;
+    addRecord(logicalPath, await readDecoded(logicalPath, item));
+  }
+  if (groups !== null) for (const [logicalPath, decoded] of groups) addRecord(logicalPath, decoded);
 
   await fs.mkdir(path.dirname(output), { recursive: true });
   await fs.mkdir(output, { recursive: false });

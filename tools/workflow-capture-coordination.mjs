@@ -162,6 +162,26 @@ function validateTrackArtifact(value, id) {
   }
 }
 
+// These are independently reviewed scoped releases. Derive the obligation
+// from the selected generation, not an optional flag in a supplied payload.
+const scopedCredit = new Map([
+  ['public-snapshots102','becc39e208a75539abf855b84077d04dbf38cdfe6b9e7dc06474efc1887a19ec'],
+  ['public-snapshots103','880a356673944ba907eb549e82e86f7764f5b1b26eb0d18774abeafbe3a6cd39']
+]);
+export function requireScopedEventAdmission(directory,indexSha256,totals) {
+  const expected = scopedCredit.get(directory);
+  const overlay = totals?.nativeEventOverlay;
+  const predecessor = overlay?.publishedBaseline?.generation;
+  if (expected) {
+    if (expected!==indexSha256 || overlay?.source!=='trusted-published-rebase' ||
+        overlay.permanentSource!=='previous-published-unchanged' ||
+        !Number.isSafeInteger(predecessor) || directory!=='public-snapshots'+(predecessor+1))
+      throw Error('Unapproved scoped event credit binding');
+  } else if (predecessor===101 || predecessor===102 || [...scopedCredit.values()].includes(indexSha256)) {
+    throw Error('Scoped credit cannot be reused for a different generation');
+  }
+}
+
 async function validateConsumerPackage(root, directory, index, indexSha256) {
   const equal = async (relative, expected) => {
     if (!isDeepStrictEqual(await json(root, directory + '/' + relative), expected)) throw Error('Invalid consumer artifact: ' + relative);
@@ -187,6 +207,7 @@ async function validateConsumerPackage(root, directory, index, indexSha256) {
     const overall = await read('overall.json');
     validateOverallArtifact(overall);
     const totals = await read('event-totals.json');
+    requireScopedEventAdmission(directory,indexSha256,totals);
     const coverage = await read('coverage.json'), summary = await read('public-export-summary.json');
     if (!object(coverage) || coverage.schemaVersion !== 1 || typeof coverage.complete !== 'boolean' ||
         !object(summary) || typeof summary.complete !== 'boolean' || !object(summary.counts) ||

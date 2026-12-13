@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {assertLocalSource,snapshotPublicationFiles,validateSnapshotPayloads} from './local-capture-publication.mjs';
+import {assertLocalSource,readPublicationIndex,snapshotPublicationFiles,validateSnapshotPayloads} from './local-capture-publication.mjs';
 import {MAX_FILE_BYTES} from './snapshot-package.mjs';
 
 async function fixture(t){const root=await fs.mkdtemp(path.join(os.tmpdir(),'local-publication-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));return root;}
@@ -114,6 +114,21 @@ test('symlink, non-file and oversized payloads are rejected before reading',asyn
   assert.equal(reads,0);
   await assert.rejects(validateSnapshotPayloads({folder:'fixture',items:[item],lstat:async()=>fileStat(1),
     readFile:async()=>({byteLength:MAX_FILE_BYTES+1})}),/size limit/);
+});
+
+test('publication and release share strict compact full-index expansion without rewriting the source',async t=>{
+  const root=await fixture(t),directory='public-snapshots88',folder=path.join(root,directory);
+  const bytes=Buffer.from('shared'),item=descriptor(bytes),row=[item.sha256,bytes.length];
+  const index={schemaVersion:1,generation:88,compactIndexVersion:1,partial:false,files:{'a.json':row,'b.json':row}};
+  const file=path.join(folder,'index.json'),source=JSON.stringify(index)+'\n';
+  await fs.mkdir(folder);await fs.writeFile(file,source);await fs.writeFile(path.join(folder,item.path),bytes);
+  assert.deepEqual((await readPublicationIndex(root,directory)).files['a.json'],{...item,decodedBytes:bytes.length});
+  assert.deepEqual(await snapshotPublicationFiles({root,directory}),[directory+'/'+item.path,directory+'/index.json'].sort());
+  assert.equal(await fs.readFile(file,'utf8'),source);
+  for(const change of [{partial:true},{files:{'a.json':row,'b.json':[item.sha256,0]}}]){
+    await fs.writeFile(file,JSON.stringify({...index,...change}));
+    await assert.rejects(snapshotPublicationFiles({root,directory}),/Invalid compact full snapshot/);
+  }
 });
 
 test('publication output remains deduplicated and rejects missing physical files',async t=>{

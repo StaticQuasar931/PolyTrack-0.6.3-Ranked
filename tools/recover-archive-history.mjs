@@ -4,6 +4,28 @@ import {execFileSync} from 'node:child_process';
 import {gunzipSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
+import {expandFullSnapshotIndex} from './private-snapshot-index.mjs';
+
+export function* archivedEventValues(pack) {
+  const index = expandFullSnapshotIndex(pack.index);
+  for (const key of Object.keys(index ? index.files : pack.files)) {
+    if (!/^(events\/kodub_\d+|archives\/\d{4}-\d{2})\.json$/.test(key)) continue;
+    // Only unindexed legacy archives store plain JSON by logical name.
+    if (!index) {
+      yield JSON.parse(Buffer.from(pack.files[key], 'base64'));
+      continue;
+    }
+    const ref = index.files[key];
+    if (!/^[a-f0-9]{64}$/.test(ref?.sha256 || '') || ref.path !== ref.sha256 + '.bin' ||
+        !Number.isSafeInteger(ref.decodedBytes) || ref.decodedBytes < 1 || ref.decodedBytes > 16*1024*1024 ||
+        typeof pack.files[ref.path] !== 'string') throw Error('Invalid archived event binding: ' + key);
+    const encoded = Buffer.from(pack.files[ref.path], 'base64');
+    if (createHash('sha256').update(encoded).digest('hex') !== ref.sha256) throw Error('Archived event hash mismatch: ' + key);
+    const bytes = gunzipSync(encoded.map(byte => byte ^ 0xa7), {maxOutputLength:ref.decodedBytes});
+    if (bytes.length !== ref.decodedBytes) throw Error('Archived event size mismatch: ' + key);
+    yield JSON.parse(bytes);
+  }
+}
 
 // Offline recovery only. The explicit output must be separate from the source.
 export async function recoverArchiveHistory(repo, output) {
@@ -28,15 +50,7 @@ export async function recoverArchiveHistory(repo, output) {
   let decoded = 0;
   for (const name of files) {
     const pack = JSON.parse(gunzipSync(await fs.readFile(path.join(directory, name)), {maxOutputLength:256*1024*1024}));
-    const keys = Object.keys(pack.index?.files || pack.files);
-    for (const key of keys.filter(key => /^(events\/kodub_\d+|archives\/\d{4}-\d{2})\.json$/.test(key))) {
-      const ref = pack.index?.files[key];
-      const encoded = pack.files[ref?.path || key];
-      if (typeof encoded !== 'string') continue;
-      let bytes = Buffer.from(encoded, 'base64');
-      // Generation packs store published gzip-XOR blobs; legacy files are JSON.
-      if (pack.index) bytes = bytes.map(byte => byte ^ 0xa7);
-      const value = JSON.parse(pack.index ? gunzipSync(bytes, {maxOutputLength:16*1024*1024}) : bytes.toString('utf8'));
+    for (const value of archivedEventValues(pack)) {
       decoded++;
       for (const period of value.periods || []) consider(period, true);
       if (value.period) {

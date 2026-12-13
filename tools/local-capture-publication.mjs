@@ -1,9 +1,10 @@
-import {readPrivateSnapshotIndex} from './private-snapshot-index.mjs';
+import {expandFullSnapshotIndex,readPrivateSnapshotIndex} from './private-snapshot-index.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {buildSnapshotLookupShards,MAX_FILE_BYTES} from './snapshot-package.mjs';
+import {buildSnapshotLookupShards,decodeSnapshot,MAX_FILE_BYTES} from './snapshot-package.mjs';
+import {readCanonicalGroups} from './snapshot-canonical-groups.mjs';
 const HASH=/^[a-f0-9]{64}$/,sha=value=>createHash('sha256').update(value).digest('hex');
 
 export async function assertLocalSource({workspace,sourceCommit,runnerFile}){
@@ -51,10 +52,29 @@ export async function validateSnapshotPayloads({folder,items,readFile=fs.readFil
   return [...payloads.keys()];
 }
 
+export async function readPublicationIndex(root,directory){
+  if(typeof directory!=='string'||!/^public-snapshots[1-9][0-9]*$/.test(directory))throw Error('Invalid publication directory');
+  const index=expandFullSnapshotIndex(JSON.parse(await readPrivateSnapshotIndex(path.resolve(root,directory,'index.json'))));
+  if(index.schemaVersion!==1||index.generation!==Number(directory.slice(16))||!index.files||
+      typeof index.files!=='object'||Array.isArray(index.files))throw Error('Invalid package index');
+  // Both release-check and the publication inventory must prove group membership.
+  // Always check the reserved namespace, even when the opt-in marker is absent.
+  if(index.canonicalGroupsVersion!==undefined&&(index.encoding!=='gzip-xor-a7-v1'||
+      index.partial!==undefined&&index.partial!==false))throw Error('Invalid grouped package index');
+  await readCanonicalGroups(index,async (_key,item)=>{
+    if(typeof item.sha256!=='string'||!HASH.test(item.sha256)||item.path!==item.sha256+'.bin')
+      throw Error('Invalid canonical group descriptor');
+    const file=path.join(root,directory,item.path),stat=await fs.lstat(file);
+    if(!stat.isFile()||stat.isSymbolicLink()||stat.size>MAX_FILE_BYTES)throw Error('Invalid canonical group file');
+    const bytes=await fs.readFile(file);
+    if(bytes.length!==stat.size||sha(bytes)!==item.sha256)throw Error('Canonical group hash mismatch');
+    return Buffer.from(await decodeSnapshot(bytes));
+  });
+  return index;
+}
+
 export async function snapshotPublicationFiles({root,directory}){
-  if(! /^public-snapshots[1-9][0-9]*$/.test(directory||''))throw Error('Invalid publication directory');
-  const folder=path.join(root,directory),index=JSON.parse(await readPrivateSnapshotIndex(path.resolve(folder,'index.json')));
-  if(index.schemaVersion!==1||index.generation!==Number(directory.slice(16))||!index.files||Array.isArray(index.files))throw Error('Invalid package index');
+  const index=await readPublicationIndex(root,directory),folder=path.join(root,directory);
   const expected=new Set(['index.json']);
   for(const relative of await validateSnapshotPayloads({folder,items:Object.values(index.files)}))expected.add(relative);
   if(index.files['snapshot-paging.json']){expected.add('bootstrap-index.json');expected.add('bootstrap-fast.json');}
