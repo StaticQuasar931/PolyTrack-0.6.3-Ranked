@@ -67,6 +67,16 @@
 @media(max-width:650px){}
 .sq-event-board .sq-event-earned-rp{display:inline-block;margin-right:10px;color:#9ce7b3;font-size:inherit;font-variant-numeric:tabular-nums;white-space:nowrap}
 .sq-event-board>.total-players{opacity:.5;transition:none}
+/* Native totals fade in for live counts. A saved field has no live-count animation. */
+.track-info-ui>.leaderboard-ui.sq-active-preview>.total-players{
+  position:static!important;opacity:1!important;color:#c9dcff;text-align:center;
+  margin:2px 6px 0!important;font-size:16px;line-height:1.1;white-space:normal
+}
+.track-info-ui>.leaderboard-ui.sq-active-preview>h3{opacity:.9}
+.track-info-ui>.leaderboard-ui.sq-active-preview>.container>button.main:disabled{
+  color:#e0ecff;cursor:default;background-color:#284379
+}
+.track-info-ui>.leaderboard-ui.sq-active-preview>.container>button.main:disabled p{color:inherit;opacity:1}
 .sq-event-board .main.pending-selection .image-container:after{content:"";position:absolute;top:5px;left:5px;width:14px;height:14px;border:2px solid #d7f6ff;border-right-color:transparent;border-radius:50%;z-index:3;pointer-events:none;animation:sq-event-pending-spin .7s linear infinite}
 @keyframes sq-event-pending-spin{to{transform:rotate(360deg)}}
 html.sq-track-leaderboard-loading body.sq-event-active .sq-event-board>.container>button.main{visibility:visible!important}

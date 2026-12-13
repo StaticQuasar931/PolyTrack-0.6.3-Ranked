@@ -287,11 +287,13 @@ function mountTrack(doc,trackId){
   root.__pt062EventWatch={version:1,trackId};
   root.slots[':scope > .leaderboard-ui:not(.sq-event-board)']=board;
   doc.querySelector=s=>s==='.track-info-ui'?root:null;
-  doc.createDocumentFragment=()=>({cloneNode:()=>doc.createElement('div')});
+  // The active preview queries the detached native markup for its footer.
+  doc.createDocumentFragment=()=>Object.assign(doc.createElement('#fragment'),{cloneNode:()=>doc.createElement('div')});
   board.style={getPropertyValue:()=>'',getPropertyPriority:()=>'',setProperty(){},removeProperty(){}};
   board.getAttribute=()=>null;board.removeAttribute=()=>{};
   for(const s of ['h2','h3','.container','.pages','.total-players','button.back','.button-wrapper'])
     board.slots[s]=doc.createElement('div');
+  board.slots.h2.textContent='Leaderboard';
   board.slots['.back']=board.slots['button.back'];
   board.__pt062EventRows={version:1,render(host,row){
     added.push(row);const button=doc.createElement('button');host.append(button);return button;
@@ -314,9 +316,13 @@ for(const [i,sizes] of [[0,[20,20,4]],[1,[20,8]],[2,[0]]]){
       if(page)track.pages.children.at(-1).onclick();
       assert.equal(track.container.children.length,size);
       assert.ok(track.container.children.every(button=>button.disabled&&!button.onclick));
-      assert.match(track.total.textContent,/entrants at capture.*Practice only.*Non-final/);
-      assert.ok(track.total.textContent.includes(b.verifiedCount+' verified / '+b.entrantCount));
-      assert.doesNotMatch(track.total.textContent,/winner|live|enrollment|\bE?RP\b/i);
+      const heading=track.board.slots.h3.textContent;
+      assert.equal(track.board.slots.h2.textContent,'Leaderboard');
+      assert.equal(heading,['Weekly','Kodub weekly','Daily'][i]+' | Practice only | Non-final');
+      const stamp=b.cutoff.slice(0,19).replace('T',' ')+' UTC';
+      assert.equal(track.total.textContent,'Saved at '+stamp+' | '+b.verifiedCount+' verified / '+b.entrantCount+' entrants');
+      assert.equal(track.total.attrs['aria-label'],track.total.textContent+' | Page '+(page+1)+' of '+sizes.length);
+      assert.doesNotMatch(heading+' '+track.total.textContent,/winner|live|enrollment|\bE?RP\b/i);
     }
     assert.deepEqual(track.added.map(row=>row.rank),b.entries.map(row=>row.rank));
     assert.ok(track.added.every(row=>row.runVerified&&!row.pending&&!('rp' in row)&&!('runId' in row)));
@@ -346,6 +352,26 @@ test('real qualified Race takes original setup path without package I/O',async t
   await app.open();
   assert.deepEqual(app.packed.calls,[]);assert.deepEqual(app.calls,['capture']);
 });
+test('authenticated empty primary reaches race setup, not the saved preview',async t=>{
+  const f=fixture(),id=f.period.id,path='events/'+id+'.json';
+  const primary={id,period:f.boards[0].period,updatedAt:at-65000,entries:[],archived:false};
+  const app=installFixture(t,f,{extra:{[path]:json(primary)}});
+  await app.open();
+  assert.ok(app.packed.calls.includes(app.packed.index.files[path].path));
+  assert.ok(!app.packed.calls.includes(app.packed.index.files[logical].path));
+  assert.deepEqual(app.calls,['capture']);
+});
+test('a changed visit cancels a native opening even if the viewer hash is unchanged',async t=>{
+  const f=fixture(),app=installFixture(t,f),start=Promise.withResolvers(),gate=Promise.withResolvers();
+  let visit=1;
+  f.bridge.previewVisit=()=>visit;
+  f.bridge.openTrack=()=>{start.resolve();return gate.promise;};
+  const pending=app.open();await start.promise;
+  visit++;gate.resolve(true);
+  assert.equal(await pending,false);
+  assert.equal(app.ui.isTrackNavigationCurrent(f.period.trackId),false);
+  assert.deepEqual(app.calls,[]);
+});
 test('viewer change during catalog lookup cancels before index access',async t=>{
   const f=fixture(),app=installFixture(t,f),gate=Promise.withResolvers();
   f.bridge.readCatalog=()=>gate.promise;
@@ -357,12 +383,35 @@ test('corrupt package cannot open a track or enter a race',async t=>{
   const f=fixture(),app=installFixture(t,f,{mutateFiles:m=>m.set('index.json',Buffer.from('{}'))});
   assert.equal(await app.open(),false);assert.deepEqual(app.calls,[]);
 });
-for(const reason of ['viewer','epoch','navigate','qualified','expired','binding']){
+for(const [reason,configure] of [
+  ['missing index',()=>({mutateFiles:m=>m.delete('index.json')})],
+  ['missing payload',()=>({mutateFiles:(m,index)=>m.delete(index.files[logical].path)})],
+  ['corrupt payload',()=>({mutateFiles:(m,index)=>m.set(index.files[logical].path,Buffer.from('broken'))})],
+  ['untrusted index',()=>({pin:{generation:103,indexSha256:sha('wrong pin')}})],
+  ['nonmatching assignment',f=>{f.period.trackId=sha('other track');}],
+  ['valid package without requested period',f=>{f.doc.boards.shift();}],
+  ['invalid row in another field',f=>{f.doc.boards[1].entries[0].verified=false;}],
+  ['mismatched primary',f=>({extra:{['events/'+f.period.id+'.json']:json({
+    id:f.period.id,period:f.boards[1].period,updatedAt:at-65000,archived:false,entries:[]
+  })}})]
+])test('no native launch or race: '+reason,async t=>{
+  const f=fixture(),app=installFixture(t,f,configure(f));
+  assert.equal(await app.open(),false);
+  assert.ok(app.packed.calls.includes('index.json'));
+  assert.deepEqual(app.calls,[]);
+  assert.equal(app.ui.isTrackNavigationCurrent(f.period.trackId),false);
+  assert.equal(app.ui.isEntered(f.period.trackId),false);
+  assert.equal(app.ui.captureReady(),false);
+  assert.ok(app.storage.every(k=>k==='polytrack-062-events-v1'));
+});
+for(const reason of ['viewer','visit','epoch','navigate','qualified','expired','binding']){
   test('pending package discarded after '+reason,async t=>{
     const f=fixture(),gate=Promise.withResolvers(),start=Promise.withResolvers();
     const app=installFixture(t,f,{before:key=>{if(key.endsWith('.bin')){start.resolve();return gate.promise;}}});
+    f.bridge.previewVisit=()=>f.state.visit||0;
     const pending=app.open();await start.promise;
     if(reason==='viewer')f.state.viewer=sha('different');
+    if(reason==='visit')f.state.visit=2;
     if(reason==='epoch')f.state.epoch++;
     if(reason==='navigate')app.ui.leave();
     if(reason==='qualified'){f.period={...f.period,scheduleOnly:false};await app.ui.refreshCatalog(true);}

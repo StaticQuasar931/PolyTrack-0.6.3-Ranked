@@ -1,0 +1,656 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import * as sessions from './session.mjs';
+import * as archives from './archive-view.mjs';
+import {scheduledCatalog} from './schedule.mjs';
+
+// Exercise installEvents and its actual event listeners, not a rewritten launch function.
+// No browser, network, game engine, local profile or installed test packages required.
+const source=readFileSync(new URL('./client.mjs',import.meta.url),'utf8');
+const client=new vm.Script(source.replace(/^import .*;$/gm,'').replace(/^export /gm,'')
+  .replaceAll('import.meta.url',JSON.stringify(import.meta.url))+'\ninstallEvents;', {filename:'events/client.mjs'});
+const hash=n=>n.toString(16).padStart(64,'0');
+const clock=Date.parse('2026-12-12T22:00:00Z');
+const nextTask=()=>new Promise(resolve=>setImmediate(resolve));
+
+function dom(){
+  const log=[],document={listeners:{},addEventListener(type,fn){this.listeners[type]=fn;},
+    createElement:name=>new Element(name),createTextNode:textContent=>({nodeType:3,textContent}),
+    createDocumentFragment:()=>new Element('#fragment'),createComment:()=>new Element('#comment'),
+    getElementById:()=>null,querySelector:s=>document.body.querySelector(s),
+    querySelectorAll:s=>s.split(',').flatMap(selector=>document.body.querySelectorAll(selector))};
+  class Element{
+    constructor(tag,classes=''){
+      this.tag=tag;this.className=classes;this.ownerDocument=document;
+      this.children=[];this.dataset={};this.attrs={};this.listeners={};this.disabled=false;
+      this.style={getPropertyValue:()=>'',getPropertyPriority:()=>'',setProperty(){},removeProperty(){}};
+      this.classList={contains:k=>this.className.split(' ').includes(k),
+        add:k=>{if(!this.classList.contains(k))this.className=(this.className+' '+k).trim();},
+        remove:k=>{this.className=this.className.split(' ').filter(n=>n!==k).join(' ');},
+        toggle:(k,on)=>on?this.classList.add(k):this.classList.remove(k)};
+    }
+    get firstChild(){return this.children[0];}
+    get isConnected(){return document.body.contains(this);}
+    get attributes(){return Object.entries({...this.attrs,class:this.className}).map(([name,value])=>({name,value}));}
+    getAttributeNames(){return this.attributes.map(a=>a.name);}
+    getAttribute(k){return k==='class'?this.className:this.attrs[k]??null;}
+    setAttribute(k,v){if(k==='class')this.className=v;else this.attrs[k]=v;}
+    removeAttribute(k){if(k==='class')this.className='';else delete this.attrs[k];}
+    getClientRects(){return this.isConnected?[{}]:[];}
+    addEventListener(k,v){this.listeners[k]=v;}
+    removeEventListener(k){delete this.listeners[k];}
+    focus(){if(!this.disabled&&this.isConnected)document.activeElement=this;}
+    click(){if(!this.disabled)this.onclick?.();}
+    scrollIntoView(){this.scrolled=true;}
+    contains(n){return n===this||this.children.some(c=>c.contains(n));}
+    remove(){
+      if(this.isConnected&&this.contains(document.activeElement))document.activeElement=document.body;
+      if(this.parent)this.parent.children.splice(this.parent.children.indexOf(this),1);
+      this.parent=null;
+    }
+    append(...nodes){
+      for(const n of nodes){
+        if(n.tag==='#fragment'){this.append(...n.children);continue;}
+        n.remove();this.children.push(n);n.parent=this;
+        if(n.className==='sq-events-overlay')log.push('shell');
+      }
+    }
+    replaceChildren(...nodes){for(const n of [...this.children])n.remove();this.append(...nodes);}
+    replaceWith(n){
+      const p=this.parent,index=p.children.indexOf(this);this.remove();n.remove();
+      p.children.splice(index,0,n);n.parent=p;
+    }
+    cloneNode(deep){
+      const n=new Element(this.tag,this.className);
+      Object.assign(n,{textContent:this.textContent,disabled:this.disabled,attrs:{...this.attrs}});
+      if(deep)n.append(...this.children.map(c=>c.cloneNode(true)));
+      return n;
+    }
+    set innerHTML(html){
+      this.html=html;
+      if(this.className==='sq-events-overlay')this.append(el('button','close'),el('main'),el('p','sq-event-status'));
+      if(this.tag==='main')log.push(html);
+    }
+    matches(s){
+      if(s==='.track-info-ui .side-panel button.play')return this.matches('button.play');
+      if(s==='.track-info-ui .side-panel button.watch')return this.matches('button.watch');
+      if(s==='button:not(.back)')return this.tag==='button'&&!this.matches('.back');
+      if(s==='.left p:not(.position)')return this.tag==='p'&&this.matches('.time');
+      if(s==='[data-event-close]')return this.className==='close';
+      if(s===':scope > .leaderboard-ui:not(.sq-event-board)')return this.matches('.leaderboard-ui')&&!this.matches('.sq-event-board');
+      if(s==='button:not(:disabled)')return this.tag==='button'&&!this.disabled;
+      if(s===':scope > .container > button.main')return this.matches('button.main');
+      if(!/^[a-z0-9.\-]+$/.test(s))return false;
+      const [tag,...classes]=s.split('.');
+      return (!tag||tag===this.tag)&&classes.every(c=>this.classList.contains(c));
+    }
+    querySelectorAll(s){return this.children.flatMap(c=>[...(c.matches(s)?[c]:[]),...c.querySelectorAll(s)]);}
+    querySelector(s){return this.querySelectorAll(s)[0]||null;}
+  }
+  const el=(tag,classes,textContent)=>Object.assign(new Element(tag,classes),{textContent});
+  document.activeElement=document.body=el('body');
+  return {document,el,log};
+}
+
+export function fixture(kind='weekly',{own=0,size=28,viewer=hash(own||500),trackId=hash(999),waiting=true}={}){
+  const {document,el,log}=dom();
+  const period={kind,id:kind+'-fixture',trackId,trackName:'Fixture',startsAt:clock-3600000,
+    endsAt:clock+3600000,maxRp:50,entrantLimit:100,scheduleOnly:true};
+  const capture={cutoff:'2026-12-12T21:58:42.000Z',entrants:size+1,rows:Array.from({length:size},(_,i)=>
+    Object.freeze({accountId:hash(i+1),name:'Racer '+(i+1),timeMs:50000+i,rank:i+1,verified:true,
+      submittedAt:clock-300000,physicsVerified:true,replayIntegrityVerified:true}))};
+  const f={period,viewer,epoch:103,valid:true,now:clock,document,log,opens:[],capture,periods:[period],
+    filter:null,writes:[],forbidden:[],query:s=>document.querySelector(s)};
+  const blocked=op=>()=>{f.forbidden.push(op);throw Error('Unexpected '+op);};
+  const bridge=f.bridge={accountId:()=>f.viewer,snapshotOnly:()=>true,normalEventSnapshotEpoch:()=>f.epoch,
+    readCatalog:async()=>({periods:f.periods,archives:[]}),trackInfo:()=>({name:'Fixture'}),thumbnail:()=>'',
+    readInterimEvent:async(p,wanted)=>{
+      f.wanted=wanted;f.read=p;
+      return {kind:'interim',capture,current:()=>f.valid};
+    },
+    filterRevision:()=>Number(!!f.filter),filterRows:rows=>f.filter?{active:true,rows:f.filter(rows)}:{active:false},
+    ready:async()=>{},require:()=>({}),formatTime:String,restoreTrackSelection:()=>log.push('restore'),
+    submit:blocked('submit'),readReplay:blocked('replay'),readArchivedReplay:blocked('archive replay'),
+    readSnapshot:blocked('snapshot'),readArchivedSnapshot:blocked('archive'),readOwnStatus:blocked('receipt'),
+    openTrack:id=>{f.opens.push(id);f.mount(id);return true;}};
+  const storageKey='polytrack-062-events-v1';
+  const install=client.runInNewContext({...sessions,...archives,document,window:{addEventListener(k,fn){if(k==='keydown')f.windowKey=fn;}},
+    mountArchiveView:(_main,options)=>{f.archiveMenu=options;},
+    preparePublishedEventGhost:async({row})=>row,
+    createEventSession:()=>sessions.createEventSession({now:()=>f.now}),
+    Date:class extends Date{static now(){return f.now;}},setTimeout(){},clearTimeout(){},
+    localStorage:{getItem:key=>waiting&&key===storageKey+'-best'?JSON.stringify({[period.id+'_'+viewer]:
+      {accountId:viewer,timeMs:41305,pending:true,status:'waiting',attemptId:'local'}}):null,
+      setItem:key=>f.writes.push(key)},navigator:{onLine:false},fetch:blocked('fetch'),
+    MutationObserver:class{constructor(cb){f.observe=cb;}observe(){}disconnect(){}},
+    installNativeLocalBinding:()=>({bindCar:context=>context}),
+    installFinishCapture:options=>(f.captureHooks=options),
+    publishedEventAwardPresentation:row=>({status:row?.reviewHold?'held':'none'}),
+    finishOrdinal:n=>({number:String(n),suffix:'th'})});
+  const ui=f.ui=install(bridge);
+  f.open=(extra={})=>ui.openEvent({kind,trackId,...extra});
+  f.key=(key,target=document.activeElement)=>{
+    let consumed=false;
+    f.windowKey({key});
+    document.listeners.keydown({key,target,preventDefault(){consumed=true;},stopImmediatePropagation(){}});
+    return consumed;
+  };
+  f.mount=(id=trackId)=>{
+    const root=f.root=el('div','track-info-ui'),board=f.board=el('div','leaderboard-ui');
+    root.__pt062EventWatch={version:1,trackId:id};
+    const side=el('div','side-panel'),footer=el('div','button-wrapper'),back=f.nativeBack=el('button','button back','Back');
+    back.onclick=()=>log.push('native');
+    footer.append(back,f.nativePin=el('button','button icon-button first'),el('button','button only-verified disabled'));
+    side.append(el('div','personal-best',waiting?'WAITING 00:41.305':''),el('button','watch'),el('button','play'));
+    const normal=f.normal=el('div','container','Ordinary board');
+    board.append(el('h2','','Leaderboard'),el('h3','','Version'),el('div','total-players'),normal,el('div','pages'),footer);
+    board.__pt062EventRows={version:1,render(container,value){
+      const button=el('button','main'+(value.isSelf?' self':''));button.value=value;
+      button.append(el('p','time'));container.append(button);return button;
+    }};
+    root.append(board,side);document.body.append(root);
+  };
+  f.rows=()=>f.query('.container').children;
+  f.clickSide=(selector,preventDefault=blocked('practice prevented'),stopImmediatePropagation=blocked('practice blocked'))=>{
+    const button=f.query(selector);
+    document.listeners.click({target:{closest:s=>s==='button'?Object.assign(button,{closest:()=>null}):null},
+      preventDefault,stopImmediatePropagation});
+  };
+  f.play=()=>{
+    f.clickSide('button.play');
+    f.root.remove();ui.tick({cachedOnly:true});
+    f.captureHooks.onFinish({accountId:viewer,trackId:f.period.trackId,raceId:'fixture',timeMs:41305});
+  };
+  f.card=async()=>{
+    await ui.open();
+    const overlay=f.query('.sq-events-overlay'),main=f.query('main');
+    assert.match(main.html,/data-sq-interim="true"/);
+    overlay.listeners.click({target:{closest:s=>s==='[data-event-id]'?{dataset:{eventId:period.id}}:null}});
+    return overlay;
+  };
+  f.clean=(archiveId=null)=>{
+    assert.deepEqual(f.forbidden,[]);
+    assert.deepEqual(f.writes.filter(k=>k!==storageKey),archiveId?[storageKey+'-'+archiveId]:[]);
+    assert.equal(ui.isEntered(trackId),false);assert.equal(ui.finishPositions(trackId,viewer),null);
+  };
+  return f;
+}
+
+function featured(f,overrides={}){
+  const {id,kind,trackId,startsAt,endsAt,maxRp,entrantLimit}=f.period;
+  return Object.freeze({id,kind,trackId,startsAt,endsAt,maxRp,entrantLimit,...overrides});
+}
+
+test('featured guest uses the exact catalog period, including on a cold load; regular guest preview agrees',async()=>{
+  const f=fixture('kodub',{viewer:'guest-offline-001'}),identity=featured(f);
+  const open=f.bridge.openTrack;
+  f.bridge.openTrack=id=>{
+    assert.equal(f.ui.isTrackNavigationCurrent(id,f.viewer),true);
+    assert.equal(f.ui.isTrackNavigationCurrent(id,hash(1)),false);
+    return open(id);
+  };
+  assert.equal(await f.ui.openFeaturedKodub(identity,()=>true),true);
+  assert.equal(f.read,f.period);assert.notEqual(f.read,identity);assert.deepEqual(f.log,[]);
+  assert.equal(f.document.activeElement,f.query('button.back'));
+  assert.equal(f.query('button.main.self'),null);assert.ok(f.query('.sq-event-find-me').disabled);
+  const first=f.rows().map(b=>b.value.accountId);
+  f.query('.back').click();f.root.remove();assert.equal(await f.open(),true);
+  assert.deepEqual(f.rows().map(b=>b.value.accountId),first);
+  assert.deepEqual(f.opens,[identity.trackId,identity.trackId]);f.clean();
+});
+
+test('featured assignment cannot borrow any of the seven fields from another board',async()=>{
+  for(const [key,value] of Object.entries({id:'other',kind:'weekly',trackId:hash(998),
+    startsAt:clock-1,endsAt:clock+1,maxRp:999,entrantLimit:99})){
+    const f=fixture('kodub');
+    assert.equal(await f.ui.openFeaturedKodub(featured(f,{[key]:value}),()=>true),false,key);
+    assert.equal(f.read,undefined,key);assert.deepEqual(f.opens,[]);assert.deepEqual(f.log,[]);f.clean();
+  }
+});
+
+test('featured route fails closed without a single eligible assignment, visit or guard',async()=>{
+  for(const change of [f=>{f.periods.length=0;},f=>f.periods.push({...f.period}),f=>{f.period.enabled=false;},
+    f=>{f.period.historyOnly=true;},f=>{f.period.archived=true;},f=>{f.period.scheduleOnly=false;},
+    f=>{f.viewer='guest-';},f=>{f.viewer='guest-not a visit';},f=>{f.viewer='guest-'+'x'.repeat(123);},
+    f=>{f.bridge.snapshotOnly=()=>false;},f=>{f.now=f.period.endsAt;},f=>{f.now=f.period.startsAt-1;}]){
+    const f=fixture('kodub'),identity=featured(f);change(f);
+    assert.equal(await f.ui.openFeaturedKodub(identity,()=>true),false);
+    assert.equal(f.read,undefined);assert.deepEqual(f.opens,[]);assert.deepEqual(f.log,[]);f.clean();
+  }
+  for(const guard of [undefined,()=>false,()=>{throw Error('retired');}]){
+    const f=fixture('kodub');assert.equal(await f.ui.openFeaturedKodub(featured(f),guard),false);
+    assert.equal(f.read,undefined);assert.deepEqual(f.opens,[]);f.clean();
+  }
+});
+
+test('featured route never falls back to practice or race when the saved field is unavailable',async()=>{
+  for(const read of [async()=>null,async()=>({kind:'primary'}),async()=>({kind:'unavailable'}),
+    async()=>{throw Error('no package');},async()=>({kind:'interim',current:()=>true}),
+    async()=>({kind:'interim',capture:{rows:[],entrants:0,cutoff:'unused'},current:()=>false})]){
+    const f=fixture('kodub');f.bridge.readInterimEvent=read;
+    assert.equal(await f.ui.openFeaturedKodub(featured(f),()=>true),false);
+    assert.deepEqual(f.opens,[]);assert.deepEqual(f.log,[]);assert.equal(f.ui.captureReady(),false);f.clean();
+  }
+});
+
+for(const phase of ['catalog','evidence','native'])test('featured cancellation during '+phase+' cannot resurrect a visit',async()=>{
+  for(const change of [f=>{f.live=false;},f=>{f.epoch++;},f=>{f.viewer=hash(901);},f=>f.ui.leave(),
+    f=>{f.now=f.period.endsAt;},f=>{f.period.entrantLimit++;}]){
+    const f=fixture('kodub'),hold=Promise.withResolvers(),entered=Promise.withResolvers();
+    const method={catalog:'readCatalog',evidence:'readInterimEvent',native:'openTrack'}[phase],real=f.bridge[method];
+    f.live=true;
+    f.bridge[method]=async(...args)=>{
+      const result=await real(...args);if(phase==='native')f.observe([]);
+      entered.resolve();await hold.promise;return result;
+    };
+    const pending=f.ui.openFeaturedKodub(featured(f),()=>f.live);
+    await entered.promise;change(f);
+    if(phase==='evidence')assert.equal(f.wanted(),false);
+    hold.resolve();assert.equal(await pending,false);
+    assert.equal(f.opens.length,phase==='native'?1:0);
+    assert.equal(f.query('.sq-event-board'),null);assert.deepEqual(f.log,[]);f.clean();
+  }
+});
+
+test('featured stale rejection cannot tear down a newer same-track native visit',async()=>{
+  const f=fixture('kodub'),hold=Promise.withResolvers(),entered=Promise.withResolvers(),open=f.bridge.openTrack;
+  f.bridge.openTrack=()=>{entered.resolve();return hold.promise;};
+  const stale=f.ui.openFeaturedKodub(featured(f),()=>true);await entered.promise;
+  f.bridge.openTrack=open;let live=true;
+  assert.equal(await f.ui.openFeaturedKodub(featured(f),()=>live),true);
+  const first=f.rows()[0];hold.reject(Error('stale'));assert.equal(await stale,false);assert.equal(f.rows()[0],first);
+  live=false;f.ui.tick({cachedOnly:true});assert.equal(f.query('.container'),f.normal);
+  live=true;f.ui.tick({cachedOnly:true});assert.equal(f.query('.sq-event-board'),null);f.clean();
+});
+
+test('featured wrong native binding or failed handoff cannot report success',async()=>{
+  for(const result of [false,undefined,true]){
+    const f=fixture('kodub');
+    f.bridge.openTrack=()=>{f.mount(result===true?hash(42):f.period.trackId);return result;};
+    assert.equal(await f.ui.openFeaturedKodub(featured(f),()=>true),false);
+    assert.equal(f.ui.isTrackNavigationCurrent(f.period.trackId),false);assert.equal(f.query('.sq-event-board'),null);f.clean();
+  }
+});
+
+for(const kind of ['daily','weekly','kodub']){
+  test(kind+': direct launch binds the frozen field before the native open promise settles',async()=>{
+    const f=fixture(kind),gate=Promise.withResolvers();
+    f.bridge.openTrack=id=>{f.opens.push(id);f.mount(id);return gate.promise;};
+    const pending=f.open();await nextTask();
+    assert.deepEqual(f.log,[]);assert.equal(f.read,f.period);
+    f.observe([{addedNodes:[f.root]}]);
+    assert.equal(f.query('h2').textContent,'Leaderboard');
+    assert.match(f.query('h3').textContent,/Practice only.*Non-final/);
+    assert.match(f.query('.total-players').textContent,/Saved at 2026-12-12 21:58:42 UTC.*28 verified \/ 29 entrants/);
+    assert.equal(f.rows().length,20);assert.equal(f.rows()[0].value.rank,1);
+    assert.ok(f.rows().every(b=>b.disabled&&b.value.accountId!==f.viewer&&b.value.timeMs.numberOfFrames!==41305));
+    assert.equal(f.query('.personal-best').textContent,'WAITING 00:41.305');
+    assert.ok(f.query('.sq-event-find-me').disabled&&f.query('.only-verified').disabled&&f.query('.watch').disabled);
+    assert.equal(f.document.activeElement,f.query('button.back'));
+    const first=f.rows()[0];gate.resolve(true);assert.equal(await pending,true);
+    assert.equal(f.rows()[0],first,'settling must not remount the board');
+    assert.deepEqual(f.log,[]);f.clean();
+  });
+  test(kind+': Live events card keeps the originating list intact until native handoff',async()=>{
+    const f=fixture(kind),gate=Promise.withResolvers(),read=f.bridge.readInterimEvent;
+    f.bridge.readInterimEvent=async(...args)=>{await gate.promise;return read(...args);};
+    const owner=await f.card();
+    assert.equal(f.log.filter(x=>x==='shell').length,1);
+    assert.match(f.log.at(-1),/data-sq-live-events/);assert.equal(f.opens.length,0);
+    gate.resolve();await nextTask();
+    assert.equal(owner.isConnected,false);assert.deepEqual(f.opens,[f.period.trackId]);
+    assert.equal(f.rows().length,20);assert.equal(f.log.length,3);f.clean();
+  });
+}
+
+test('paging retains keyboard focus, verified ranks and the native Back handoff exactly once',async()=>{
+  const f=fixture('kodub',{own:25});
+  assert.equal(await f.open({previewOnly:true}),true);
+  const next=f.query('.pages').children.at(-1);next.focus();next.click();
+  assert.equal(f.rows().length,8);assert.equal(f.rows()[0].value.rank,21);
+  assert.match(f.query('.total-players').getAttribute('aria-label'),/Page 2 of 2/);
+  assert.ok(f.query('.pages').contains(f.document.activeElement)&&!f.document.activeElement.disabled);
+  assert.ok(f.key('ArrowLeft'));assert.equal(f.rows().length,20);
+  assert.ok(f.key('ArrowRight'));assert.equal(f.rows().length,8);
+  f.bridge.pageNavigation=(_event,_board,page,count)=>{assert.equal(page,2);assert.equal(count,2);return {page:1};};
+  assert.ok(f.key('1'));delete f.bridge.pageNavigation;
+  assert.equal(f.rows()[0].value.rank,1);
+  // An ordinary own-entry response can arrive after the saved field mounted.
+  f.nativePin.disabled=true;
+  assert.equal(f.query('.sq-event-find-me').disabled,false);
+  f.query('.sq-event-find-me').click();assert.ok(f.query('button.main.self').scrolled);
+  f.filter=rows=>[{...rows[24],rank:1,timeMs:41305},{accountId:hash(777)}];
+  f.ui.tick({cachedOnly:true});
+  assert.equal(f.rows().length,1);assert.equal(f.rows()[0].value.rank,25);
+  assert.equal(f.rows()[0].value.timeMs.numberOfFrames,50024);
+  assert.match(f.query('.total-players').getAttribute('aria-label'),/1 visible.*Page 1 of 1/);
+  const back=f.query('.back');back.click();back.click();
+  assert.deepEqual(f.log,['native','restore']);assert.equal(f.query('.container'),f.normal);
+  assert.equal(f.query('.back'),f.nativeBack);assert.equal(f.query('h3').textContent,'Version');
+  assert.equal(f.query('.sq-event-find-me'),null);assert.equal(f.query('.watch').disabled,false);
+  assert.equal(f.query('.only-verified').disabled,false);f.clean();
+});
+
+test('practice cannot queue a run or promote a waiting PB',async()=>{
+  const f=fixture();await f.ui.prepareCapture();assert.equal(await f.open(),true);
+  assert.equal(f.query('button.main.self'),null);f.play();assert.deepEqual(f.log,[]);f.clean();
+  f.ui.leave();assert.equal(f.ui.isTrackNavigationCurrent(f.period.trackId),false);
+});
+
+test('authenticated empty field still offers practice with a real cutoff and no invented result',async()=>{
+  const f=fixture('weekly',{size:0});await f.ui.prepareCapture();assert.equal(await f.open(),true);
+  assert.equal(f.rows().length,0);assert.equal(f.query('.sq-event-find-me').disabled,true);f.clean();
+  assert.equal(f.query('h3').textContent,'Weekly | Practice only | Non-final');
+  assert.equal(f.query('.total-players').textContent,'Saved at 2026-12-12 21:58:42 UTC | 0 verified / 1 entrant');
+  assert.match(f.query('.container').textContent,/No verified results/);
+  assert.ok(f.query('.watch').disabled);assert.equal(f.query('button.play').disabled,false);
+  f.play();f.clean();
+});
+
+for(const mode of ['missing','offline','unavailable','no reader'])test('w_20270308: '+mode+' cannot authorize practice or race',async()=>{
+  const f=fixture(),registry=JSON.parse(readFileSync(new URL('./rotation.json',import.meta.url),'utf8'));
+  f.now=Date.UTC(2027,2,10);
+  const weekly=scheduledCatalog(registry,null,f.now).periods.find(p=>p.kind==='weekly');
+  assert.equal(weekly.id,'w_20270308');assert.equal(weekly.scheduleOnly,true);
+  Object.assign(f.period,weekly,{trackName:'Summer 1'});
+  f.bridge.readInterimEvent=mode==='no reader'?null:async()=>{
+    if(mode==='offline')throw Error('offline');
+    return mode==='missing'?null:{kind:'unavailable'};
+  };
+  for(const previewOnly of [false,true]){
+    assert.equal(await f.open({trackId:weekly.trackId,previewOnly}),false);assert.deepEqual(f.log,[]);
+  }
+  const menu=await f.card();await nextTask();
+  assert.equal(menu.isConnected,true);assert.equal(f.log.length,3);
+  assert.deepEqual(f.opens,[]);assert.equal(f.query('.track-info-ui'),null);
+  assert.equal(f.ui.isTrackNavigationCurrent(weekly.trackId),false);
+  assert.equal(f.ui.isEntered(weekly.trackId),false);assert.equal(f.ui.captureReady(),false);
+  assert.equal(f.period.scheduleOnly,true);f.clean();
+});
+
+test('an interim tag alone cannot authorize an incomplete, stale or undated capture',async()=>{
+  for(const change of [r=>{delete r.capture;},r=>{delete r.capture.rows;},r=>{r.capture.entrants=1;},
+    r=>{r.capture.cutoff='bad';},r=>{r.capture.cutoff=new Date(clock+1).toISOString();},
+    r=>{r.capture.cutoff=new Date(clock-3600001).toISOString();},r=>{delete r.current;},
+    r=>{r.current=()=>false;},r=>{r.current=()=>{throw Error('retired');};}]){
+    const f=fixture(),result={kind:'interim',capture:f.capture,current:()=>true};
+    change(result);f.bridge.readInterimEvent=async()=>result;
+    assert.equal(await f.open(),false);assert.deepEqual(f.opens,[]);
+    assert.equal(f.ui.captureReady(),false);assert.deepEqual(f.log,[]);f.clean();
+  }
+});
+
+for(const mode of ['confirmed','primary'])test(mode+' competition still enters via the original race path',async()=>{
+  const f=fixture();
+  if(mode==='confirmed'){f.period.scheduleOnly=false;f.bridge.readInterimEvent=()=>assert.fail('unexpected read');}
+  else f.bridge.readInterimEvent=async()=>({kind:'primary'});
+  f.bridge.readSnapshot=async()=>{throw Error('fixture: no live data');};
+  f.bridge.openTrack=id=>{f.opens.push(id);return true;};
+  assert.equal(await f.open(),true);assert.equal(f.ui.isEntered(f.period.trackId),true);
+  assert.equal(f.ui.captureReady(),true);assert.deepEqual(f.opens,[f.period.trackId]);
+  f.ui.leave();f.clean();
+});
+
+for(const [reason,change] of Object.entries({
+  leave:f=>f.ui.leave(),escape:f=>f.key('Escape'),profile:f=>{f.viewer=hash(888);},epoch:f=>{f.epoch++;},
+  source:f=>{f.bridge.readInterimEvent=()=>null;},expiry:f=>{f.now=f.period.endsAt;},
+  assignment:f=>{f.period.trackId=hash(777);},limit:f=>{f.period.entrantLimit++;},
+  duplicate:f=>{f.periods.push({...f.period});},disabled:f=>{f.period.enabled=false;},
+  snapshot:f=>{f.bridge.snapshotOnly=()=>false;}
+}))test('pending read retired on '+reason,async()=>{
+  const f=fixture(),gate=Promise.withResolvers(),read=f.bridge.readInterimEvent;
+  f.bridge.readInterimEvent=async(...args)=>{const result=await read(...args);await gate.promise;return result;};
+  const pending=f.open({previewOnly:true});await nextTask();assert.ok(f.wanted());
+  change(f);assert.equal(f.wanted(),false);gate.resolve();
+  assert.equal(await pending,false);assert.deepEqual(f.opens,[]);assert.deepEqual(f.log,[]);f.clean();
+});
+
+test('Back before catalog resolution cancels even when there is no dialog',async()=>{
+  const f=fixture(),gate=Promise.withResolvers();f.bridge.readCatalog=()=>gate.promise;
+  const pending=f.open();f.ui.leave();gate.resolve({periods:[f.period]});
+  assert.equal(await pending,false);assert.deepEqual(f.log,[]);assert.deepEqual(f.opens,[]);f.clean();
+});
+
+test('closing the original Events menu cancels its pending read',async()=>{
+  const f=fixture(),gate=Promise.withResolvers(),read=f.bridge.readInterimEvent;
+  f.bridge.readInterimEvent=async(...args)=>{const result=await read(...args);await gate.promise;return result;};
+  const owner=await f.card();owner.listeners.click({target:owner});
+  gate.resolve();await nextTask();assert.equal(f.wanted(),false);
+  assert.equal(f.query('.sq-events-overlay'),null);assert.deepEqual(f.opens,[]);f.clean();
+});
+
+test('Back during native mounting disowns a late rejection, including a warm same-track revisit',async()=>{
+  const f=fixture(),gate=Promise.withResolvers(),open=f.bridge.openTrack;
+  f.bridge.openTrack=id=>{f.mount(id);return gate.promise;};
+  const old=f.open();await nextTask();f.observe([]);const back=f.query('.back');
+  back.click();f.root.remove();f.bridge.openTrack=open;
+  assert.equal(await f.open(),true);const first=f.rows()[0];
+  gate.reject(Error('late'));assert.equal(await old,false);back.click();
+  assert.equal(f.rows()[0],first);assert.deepEqual(f.log,['native','restore']);f.clean();
+});
+
+test('stale viewer, revoked snapshot and mismatched native track cannot keep preview rows',async()=>{
+  for(const change of [f=>{f.viewer=hash(123);},f=>{f.valid=false;},f=>{f.root.__pt062EventWatch.trackId=hash(42);}]){
+    const f=fixture();assert.equal(await f.open(),true);change(f);f.ui.invalidateSnapshot();
+    assert.equal(f.query('.container'),f.normal);assert.equal(f.query('.sq-event-board'),null);
+    assert.equal(f.ui.isTrackNavigationCurrent(f.period.trackId),false);f.clean();
+  }
+});
+
+test('preview-only API rejects primary, confirmed, ambiguous, missing and mismatched assignments without entry',async()=>{
+  for(const change of [f=>{f.bridge.readInterimEvent=async()=>({kind:'primary'});},
+    f=>{f.period.scheduleOnly=false;},f=>{f.periods.push({...f.period,id:'other'});},
+    f=>{f.periods.length=0;},f=>{f.period.trackId=hash(17);},f=>{f.period.archived=true;},
+    f=>{f.period.startsAt=f.now+1;},f=>{f.period.endsAt=f.now;},f=>{f.viewer='';}]){
+    const f=fixture();change(f);assert.equal(await f.open({previewOnly:true}),false);
+    assert.deepEqual(f.log,[]);assert.deepEqual(f.opens,[]);assert.equal(f.ui.captureReady(),false);f.clean();
+  }
+});
+
+test('repair: direct controls report missing evidence once with no archive or ordinary launch',async()=>{
+  for(const kind of ['daily','weekly']){
+    const f=fixture(kind),alerts=[];
+    f.bridge.showRankedTrackNavigationError=text=>alerts.push(text);
+    f.bridge.readInterimEvent=async()=>null;
+    await f.ui.refreshCatalog(true);
+    const button={dataset:{eventKind:kind,eventId:f.period.id},closest:s=>s==='button'?button:null,
+      matches:s=>s.includes('.competition-feature-button')};
+    let stopped=false;
+    f.document.listeners.click({target:button,isTrusted:true,preventDefault(){},stopImmediatePropagation(){stopped=true;}});
+    await nextTask();
+    assert.ok(stopped);assert.equal(alerts.length,1);assert.match(alerts[0],/standings unavailable/i);
+    assert.deepEqual(f.opens,[]);assert.deepEqual(f.log,[]);f.clean();
+  }
+});
+
+test('repair: no hook still gives a dismissible alert without stealing focus or opening a shell',async()=>{
+  const f=fixture(),origin=f.document.activeElement;
+  f.bridge.readInterimEvent=null;
+  assert.equal(await f.open(),false);
+  const alert=f.query('.sq-preview-error');
+  assert.equal(alert.getAttribute('role'),'alert');assert.match(alert.textContent,/standings unavailable/i);
+  assert.equal(f.document.activeElement,origin);
+  assert.equal(await f.open(),false);
+  assert.equal(f.document.querySelectorAll('.sq-preview-error').length,1);
+  f.query('.sq-preview-error').querySelector('button').click();
+  assert.equal(f.query('.sq-preview-error'),null);assert.deepEqual(f.log,[]);assert.deepEqual(f.opens,[]);f.clean();
+});
+
+test('repair: dialog and featured failures stay with their existing error owners',async()=>{
+  for(const route of ['menu','featured']){
+    const f=fixture('kodub'),alerts=[];
+    f.bridge.showRankedTrackNavigationError=text=>alerts.push(text);
+    f.bridge.readInterimEvent=async()=>null;
+    if(route==='menu'){
+      const menu=await f.card();await nextTask();
+      assert.ok(menu.isConnected);assert.match(f.query('.sq-event-status').textContent,/standings unavailable/i);
+    }else assert.equal(await f.ui.openFeaturedKodub(featured(f),()=>true),false);
+    assert.deepEqual(alerts,[]);assert.deepEqual(f.opens,[]);f.clean();
+  }
+});
+
+for(const origin of ['direct','featured'])test('repair: '+origin+' page, focus and native Back survive failed retries',async()=>{
+  const f=fixture('kodub'),alerts=[],read=f.bridge.readInterimEvent;
+  let next=read;
+  f.bridge.showRankedTrackNavigationError=text=>alerts.push(text);
+  f.bridge.readInterimEvent=(...args)=>next(...args);
+  assert.equal(await (origin==='featured'?f.ui.openFeaturedKodub(featured(f),()=>true):f.open()),true);
+  f.key('ArrowRight');
+  const back=f.query('button.back'),row=f.rows()[0],focus=f.document.activeElement;
+  const unchanged=()=>{
+    f.ui.tick({cachedOnly:true});
+    assert.equal(f.rows()[0],row);assert.equal(f.rows().length,8);assert.equal(row.value.rank,21);
+    assert.equal(f.document.activeElement,focus);assert.equal(f.query('button.back'),back);
+    assert.equal(f.ui.isTrackNavigationCurrent(f.period.trackId,f.viewer),true);
+    assert.deepEqual(f.opens,[f.period.trackId]);assert.deepEqual(f.log,[]);f.clean();
+  };
+  const gate=Promise.withResolvers();
+  next=()=>gate.promise;
+  const retry=f.open();await nextTask();unchanged();assert.deepEqual(alerts,[]);
+  gate.resolve(null);assert.equal(await retry,false);unchanged();
+  next=async()=>{throw Error('no package');};
+  assert.equal(await f.open({previewOnly:true}),false);unchanged();
+  assert.equal(await f.open({trackId:hash(42)}),false);unchanged();
+  next=async()=>({kind:'primary'});
+  assert.equal(await f.open({previewOnly:true}),false);unchanged();
+  assert.equal(alerts.length,4);
+  back.click();assert.deepEqual(f.log,['native','restore']);assert.equal(f.query('.sq-event-board'),null);
+});
+
+test('repair: a cancelled or superseded retry cannot flash an error, change rows or reopen a track',async()=>{
+  for(const action of ['back','leave','supersede','account','snapshot']){
+    const f=fixture(),alerts=[],read=f.bridge.readInterimEvent,gate=Promise.withResolvers();
+    let waiting=false;
+    f.bridge.readInterimEvent=(...args)=>waiting?gate.promise:read(...args);
+    f.bridge.showRankedTrackNavigationError=text=>alerts.push(text);
+    assert.equal(await f.open(),true);
+    waiting=true;
+    const retry=f.open();await nextTask();
+    if(action==='back')f.key('Escape');
+    if(action==='leave')f.ui.leave();
+    if(action==='account'){f.viewer=hash(88);f.ui.tick({cachedOnly:true});}
+    if(action==='snapshot'){f.epoch++;f.ui.invalidateSnapshot();}
+    if(action==='supersede'){
+      waiting=false;assert.equal(await f.open(),true);
+    }
+    gate.resolve(null);assert.equal(await retry,false);
+    assert.deepEqual(alerts,[]);assert.deepEqual(f.opens,[f.period.trackId]);
+    assert.equal(!!f.query('.sq-event-board'),action==='supersede');
+    assert.deepEqual(f.log,action==='back'?['native','restore']:[]);f.clean();
+  }
+});
+
+test('repair: a hidden host error target falls back to a visible notice and clears on success',async()=>{
+  const f=fixture(),read=f.bridge.readInterimEvent;
+  let hidden;
+  f.document.getElementById=id=>id==='rankedTrackNavigationError'?hidden:null;
+  f.bridge.showRankedTrackNavigationError=()=>{
+    hidden=f.document.createElement('div');hidden.getClientRects=()=>[];f.document.body.append(hidden);
+  };
+  f.bridge.readInterimEvent=async()=>null;
+  assert.equal(await f.open(),false);
+  assert.equal(hidden.isConnected,false);assert.ok(f.query('.sq-preview-error')?.isConnected);
+  f.bridge.readInterimEvent=read;
+  assert.equal(await f.open(),true);assert.equal(f.query('.sq-preview-error'),null);
+  assert.deepEqual(f.log,[]);f.clean();
+});
+
+test('repair: rejected replacement handoff retains the valid prior native field',async()=>{
+  for(const fail of [()=>false,async()=>{throw Error('track not available');}]){
+    const f=fixture('weekly'),alerts=[];
+    const other={...f.period,id:'daily-fixture',kind:'daily',trackId:hash(99)};
+    f.periods.push(other);f.bridge.showRankedTrackNavigationError=text=>alerts.push(text);
+    assert.equal(await f.open(),true);f.key('ArrowRight');
+    const first=f.rows()[0],back=f.query('button.back');
+    let attempted;
+    f.bridge.openTrack=id=>{attempted=id;return fail();};
+    assert.equal(await f.open({kind:other.kind,trackId:other.trackId}),false);
+    assert.equal(attempted,other.trackId);assert.equal(alerts.length,1);
+    assert.equal(f.rows()[0],first);assert.equal(f.query('button.back'),back);
+    assert.equal(f.ui.isTrackNavigationCurrent(f.period.trackId,f.viewer),true);
+    assert.equal(f.ui.isTrackNavigationCurrent(other.trackId,f.viewer),false);
+    assert.deepEqual(f.log,[]);back.click();assert.deepEqual(f.log,['native','restore']);f.clean();
+  }
+});
+
+for(const action of ['launcher','player','Escape'])test('repair: '+action+' Back during a different-track handoff',async()=>{
+  const f=fixture('weekly'),alerts=[];
+  const other={...f.period,id:'daily-fixture',kind:'daily',trackId:hash(99)};
+  f.periods.push(other);f.bridge.showRankedTrackNavigationError=text=>alerts.push(text);
+  assert.equal(await f.open(),true);
+  f.bridge.openTrack=async id=>{
+    const root=f.root;
+    if(action==='Escape')f.key('Escape');
+    else f.query('button.back').onclick({isTrusted:action==='player'});
+    root.remove();await nextTask();
+    if(!f.ui.isTrackNavigationCurrent(id,f.viewer))return false;
+    f.opens.push(id);f.mount(id);f.observe([{addedNodes:[f.root]}]);return true;
+  };
+  const switching=action==='launcher';
+  assert.equal(await f.open({kind:other.kind,trackId:other.trackId}),switching);
+  assert.deepEqual(f.opens,switching?[f.period.trackId,other.trackId]:[f.period.trackId]);
+  assert.deepEqual(f.log,switching?['native']:['native','restore']);
+  if(switching){
+    assert.match(f.query('h3').textContent,/Daily.*Practice only/);
+    f.query('button.back').click();assert.deepEqual(f.log,['native','native','restore']);
+  }
+  assert.deepEqual(alerts,[]);f.clean();
+});
+
+test('repair: changing snapshot mode while the catalog is pending cannot start a live race',async()=>{
+  const f=fixture(),gate=Promise.withResolvers(),alerts=[];
+  f.bridge.readInterimEvent=null;f.bridge.readCatalog=()=>gate.promise;
+  f.bridge.showRankedTrackNavigationError=text=>alerts.push(text);
+  const pending=f.open();f.bridge.snapshotOnly=()=>false;
+  gate.resolve({periods:f.periods,archives:[]});
+  assert.equal(await pending,false);assert.deepEqual(alerts,[]);
+  assert.deepEqual(f.opens,[]);assert.deepEqual(f.log,[]);assert.equal(f.ui.captureReady(),false);f.clean();
+});
+
+test('repair: non-snapshot live service keeps its scheduled race path without a package reader',async()=>{
+  const f=fixture(),alerts=[];
+  f.bridge.snapshotOnly=()=>false;f.bridge.readInterimEvent=null;
+  f.bridge.showRankedTrackNavigationError=text=>alerts.push(text);
+  f.bridge.readSnapshot=async()=>{throw Error('no live data in fixture');};
+  f.bridge.openTrack=id=>{f.opens.push(id);return true;};
+  assert.equal(await f.open(),true);assert.equal(f.ui.isEntered(f.period.trackId),true);
+  assert.equal(f.ui.captureReady(),true);assert.deepEqual(f.opens,[f.period.trackId]);assert.deepEqual(alerts,[]);
+  f.ui.leave();f.clean();
+});
+
+test('Escape cancels a cold catalog lookup and follows native Back on a mounted preview',async()=>{
+  const f=fixture(),gate=Promise.withResolvers();f.bridge.readCatalog=()=>gate.promise;
+  const pending=f.open();f.key('Escape');gate.resolve({periods:[f.period]});
+  assert.equal(await pending,false);assert.deepEqual(f.opens,[]);
+  assert.equal(await f.open(),true);assert.equal(f.key('Escape'),true);
+  assert.deepEqual(f.log,['native','restore']);f.clean();
+});
+
+test('Past Events retains the exact archived replay request and native Watch handoff after preview Back',async()=>{
+  const f=fixture();assert.equal(await f.open({previewOnly:true}),true);
+  assert.equal(f.query('.sq-event-earned-rp'),null);f.query('.back').click();f.root.remove();f.clean();
+  const period={...f.period,id:'w_20261130',archived:true,scheduleOnly:false,
+    startsAt:Date.UTC(2026,10,30),endsAt:Date.UTC(2026,11,7)};
+  const row={...f.capture.rows[0],rank:7,runId:hash(61),replayHash:hash(62),submittedAt:period.startsAt+1000};
+  const requested=[],ghost={fixture:true};let opened;
+  f.bridge.readStaticArchiveCatalog=async()=>({archives:[period]});
+  f.bridge.readArchivedSnapshot=async id=>{assert.equal(id,period.id);return {period,archived:true,entries:[row],updatedAt:period.endsAt};};
+  f.bridge.readArchivedReplay=async(...args)=>{requested.push(args);return ghost;};
+  f.bridge.watchEvent=()=>assert.fail('live replay handoff');
+  await f.ui.open();
+  const menu=f.query('.sq-events-overlay');
+  menu.listeners.click({target:{closest:s=>s==='[data-event-archives]'?{}:null}});await nextTask();
+  const saved=await f.archiveMenu.loadSnapshot(period);
+  f.archiveMenu.onOpenPeriod(period,saved);await nextTask();
+  assert.equal(f.query('h2').textContent,'Frozen final event standings');
+  assert.equal(f.rows()[0].value.rank,7);
+  f.root.__pt062EventWatch.open=ghosts=>{opened=ghosts;};
+  f.rows()[0].click();f.clickSide('button.watch',()=>{},()=>{});await nextTask();
+  assert.equal(requested.length,1);
+  const [id,account,pending,binding]=requested[0];
+  assert.deepEqual([id,account,pending],[period.id,row.accountId,null]);
+  assert.deepEqual({...binding},{timeMs:row.timeMs,trackId:period.trackId,runId:row.runId,replayHash:row.replayHash});
+  assert.equal(opened?.[0],ghost);f.clean(period.id);
+});

@@ -1,13 +1,14 @@
 const releaseInfo = {
-  "number": 563,
+  "number": 564,
   "version": "0.6.3",
-  "revision": 469,
+  "revision": 470,
   "notes": [
-    "Your personal best now counts down to an ordinal place on the finish line, even when playing as a guest. It compares your time with the saved field and leaves the time on its own when a place can't be calculated.",
-    "Pressing Space as a track opens starts Play even when the outgoing track card still has keyboard focus."
+    "The featured Kodub Track of the Week now opens the same saved standings as Event Standings. A waiting personal best stays separate from the verified field.",
+    "Daily, Weekly and Kodub previews open in the track menu without flashing the archive. See the saved time and verified count, page through the field, or go Back to your selection.",
+    "Practice does not submit an event result or earn Event RP. Past Events still opens the archived standings."
   ],
-  "preparedAt": "2026-12-13T05:14:24.511Z",
-  "committedAt": "2026-12-13T05:16:31.000Z"
+  "preparedAt": "2026-12-13T06:03:22.765Z",
+  "committedAt": "2026-12-13T06:16:55.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
