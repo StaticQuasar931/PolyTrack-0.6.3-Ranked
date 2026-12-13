@@ -2,15 +2,24 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 569,
+    "number": 570,
     "version": "0.6.3",
-    "revision": 475,
+    "revision": 476,
     "notes": [
-      "When the leaderboard is unavailable, your saved best now shows PB instead of a false first place.",
-      "Select your saved replay to Watch or Race without waiting for standings."
+      "Longer saved replays that passed verification can now start in Watch and Race again."
     ]
   },
   "entries": [
+    {
+      "number": 569,
+      "title": "Keep saved personal replays playable without a false first place",
+      "commit": "4f31a4e58ead3e0713feb40afff89753a0c3dd2f",
+      "committedAt": "2026-12-13T12:00:16.000Z",
+      "notes": [
+        "When the leaderboard is unavailable, your saved best now shows PB instead of a false first place.",
+        "Select your saved replay to Watch or Race without waiting for standings."
+      ]
+    },
     {
       "number": 568,
       "title": "Load visible event cars first and clarify unavailable archive awards",
@@ -191,15 +200,6 @@ const historyData = {
       "committedAt": "2026-12-12T07:59:38.000Z",
       "notes": [
         "Rival ghosts keep their Workshop accessories when you restart after the leaderboard refreshes."
-      ]
-    },
-    {
-      "number": 549,
-      "title": "Recheck Update Offers on Cached Tab Restore",
-      "commit": "b581b1a86c2fa3414d612acc7e527bfd61274ca3",
-      "committedAt": "2026-12-12T07:31:06.000Z",
-      "notes": [
-        "Restoring a cached tab now rechecks the update button instead of keeping an outdated prompt."
       ]
     }
   ],

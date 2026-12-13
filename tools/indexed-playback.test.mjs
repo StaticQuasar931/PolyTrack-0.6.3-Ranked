@@ -60,6 +60,7 @@ test('Windows JS line endings preserve the reviewed asset identity but changed c
  const token=await confirmPlaybackEngine({worker:new Worker(),workerBytes:crlf(workerBytes),mainBytes:crlf(mainBytes)});
  assert.equal(playbackEngineMetadata(token).engineDigest,pin.engineDigest);
  await assert.rejects(confirmPlaybackEngine({worker:new Worker(),workerBytes:new TextEncoder().encode(new TextDecoder().decode(workerBytes)+' '),mainBytes}),/asset mismatch/);
+ await assert.rejects(confirmPlaybackEngine({worker:new Worker(),workerBytes,mainBytes:Buffer.concat([mainBytes,Buffer.from(' ')])}),/asset mismatch/);
 });
 test('REAL worker capability listener survives the REAL post-WASM onmessage replacement',()=>{
   const f=lifecycle(),request={messageType:'polytrack-playback-capability-v1',nonce:'a'.repeat(32)};

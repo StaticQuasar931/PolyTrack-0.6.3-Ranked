@@ -1,13 +1,12 @@
 const releaseInfo = {
-  "number": 569,
+  "number": 570,
   "version": "0.6.3",
-  "revision": 475,
+  "revision": 476,
   "notes": [
-    "When the leaderboard is unavailable, your saved best now shows PB instead of a false first place.",
-    "Select your saved replay to Watch or Race without waiting for standings."
+    "Longer saved replays that passed verification can now start in Watch and Race again."
   ],
-  "preparedAt": "2026-12-13T12:00:15.553Z",
-  "committedAt": "2026-12-13T12:00:16.000Z"
+  "preparedAt": "2026-12-13T14:50:46.237Z",
+  "committedAt": "2026-12-13T14:50:47.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
