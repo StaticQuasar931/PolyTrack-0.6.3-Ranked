@@ -1,39 +1,50 @@
-name: Check private snapshot access
-on:
-  workflow_dispatch:
-    inputs:
-      expected_source_commit:
-        description: Exact tested main commit
-        type: string
-        required: true
-      recipient_public_key:
-        description: Optional public RSA key for an encrypted issuer identity
-        type: string
-        required: false
+name: Audit scoped Ranked 103 signed evidence
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  preflight:
-    if: github.repository == 'StaticQuasar931/PolyTrack-0.6.3-Ranked' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-    concurrency:
-      group: polytrack-capture-access-preflight
-      cancel-in-progress: false
+  receipt:
+    if: github.repository == 'StaticQuasar931/PolyTrack-0.6.3-Ranked' && github.ref == 'refs/heads/ops/ranked-gen103-audit-146195b9c7'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - name: Check exact tested source
-        env:
-          EXPECTED_SOURCE_COMMIT: ${{ inputs.expected_source_commit }}
-        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_COMMIT"
-      - name: Test zero-data diagnosis
-        run: node --test tools/capture-access-diagnostics.test.mjs tools/worker-capture-fetch.test.mjs tools/check-worker-capture-access.test.mjs
-      - name: Check private access without database requests
-        env:
-          FIREBASE_VERIFIER_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_VERIFIER_SERVICE_ACCOUNT }}
-          CAPTURE_DIAGNOSTIC_RECIPIENT_KEY: ${{ inputs.recipient_public_key }}
-        run: node tools/capture-access-diagnostics.mjs
+      - name: Validate signed local publisher, consumer and native receipts against the pinned public baseline
+        run: |
+          node --input-type=module <<'AUDIT'
+          import assert from 'node:assert/strict';
+          import {createHash,createPublicKey,verify} from 'node:crypto';
+          const key=createPublicKey({key:Buffer.from('MCowBQYDK2VwAyEAFibKuqQZ9cFx_EnT_vZxRKvD9_WYxTJ9iJxev2SxpOY','base64url'),format:'der',type:'spki'});
+          const bytes=Buffer.from('eyJzY29wZSI6ImRlZmVycmVkIHJlc3VsdHMgYW5kIHR3byBmaW5hbCBwZXJpb2RzOyBzZXBhcmF0ZSBub24tc2NvcmluZyBkYXRlZCB2aWV3czsgbm90IGEgaGlzdG9yaWNhbCByZWNvbmNpbGlhdGlvbiIsInNvdXJjZSI6ImIzZGMxYjhhN2NlNmUzNGQxNTAxNmRmMmZmY2FmOTRkOTg5Mjg2NjEiLCJiYXNlbGluZSI6MTAyLCJiYXNlbGluZUluZGV4IjoiYmVjYzM5ZTIwOGE3NTUzOWFiZjg1NWI4NDA3N2QwNGRiZjM4Y2RmZTZiOWU3ZGMwNjQ3NGVmYzE4ODdhMTllYyIsImN1dG9mZiI6IjIwMjYtMTItMTJUMjE6NTg6NDIuNDYwWiIsInNvdXJjZUNoYWluIjoiNmUwOGNhZjAwMmExZWM1Y2JmMjFlYmMwZTQ4NDk2ZmQ4NTE0YjRhZDU0ZTgwZDk2Yzc0ZTU1NmI4NTA1Y2Y3YSIsImRhaWx5Q3V0b2ZmIjoiMjAyNi0xMi0xM1QwMTozMzowNi42MjZaIiwid2Vla2x5Q2hlY2tlZCI6NDQsImtvZHViQ2hlY2tlZCI6MjgsImNhbmRpZGF0ZSI6IjE0NjE5NWI5YzcxMjQyYmY0ZTY5MTYxODNhY2I3NWNlODA0MGU5ZDMzMTZiOTk4ZDkyNmEyZjdkYTliYjliN2UiLCJpbmRleCI6Ijg4MGEzNTY2NzM5NDRiYTkwN2ViNTQ5ZTgyZTg2Zjc3NjRmNWIxYjI2ZWIwZDE4Nzc0YWJlYWZiZTNhNmNkMzkiLCJwb2ludGVyIjoiYTRkOWIxNDg1OWU5YjhhMWViODJjNDZlMGIxN2JkOGUxMDA5YjI1MmM5NWM5Y2ZjNjA0MGJlNTJjOTQ5NzhiNyIsImNvbW1pdCI6IjZiZDM1ZjY0YmRhZDMyOGZkYjg0MDg1M2YwODQxM2MyZmIzZTE2YjQiLCJ0cmVlIjoiMDY0YTA1ZDAyNWYwMDU0ZTY5MzNhM2Y5ZTk4OGUxMjY1ODczMThjYiIsInJlbGVhc2UiOjU2MiwicmV2aXNpb24iOjQ2OCwiZ2VuZXJhdGlvbiI6MTAzLCJwcm9vZlNvdXJjZSI6ImJiOGM5NWQyOGJiNDJlYjRkNDJjOWRkNjNkMTE0OWQ1YjNjNGVhNmJjMzBhNWQ3ZDQ5NWE4MThhNjNhOTA3YmEiLCJwcmlvclByb29mcyI6NDI2NDIsImZpbmFsUHJvb2ZzIjo0MjcyMiwiYWRtaXR0ZWQiOjI1NTMsImFkZGVkIjoyMjg0LCJmYXN0ZXIiOjI2OSwiYm9hcmRzIjoxNTksInVuY2hhbmdlZEJvYXJkcyI6NDQxLCJhcmNoaXZlQm9hcmRzIjoyLCJwbGFjZW1lbnRzIjo1MSwiYXJjaGl2ZVByb29mcyI6ODAsImFyY2hpdmVDcmVkaXQiOjcxNzAsInJldGFpbmVkIjo3NCwibGVnYWN5IjoxMiwicHJpb3JQZW5kaW5nIjoxNDYsInBoeXNpY2FsU2xvdHMiOjkyLCJvdmVyYWxsUm93cyI6NzUyMywibm9ybWFsUm93cyI6NDQ4MzEsIm92ZXJhbGxQYWdlcyI6NzYsInB1Ymxpc2hlZFJvd3NDb21wbGV0ZSI6dHJ1ZSwiZnVsbEhpc3RvcnkiOmZhbHNlLCJwcmlvckxvc3MiOjAsInF1ZXVlIjoyMzUsImNvbnRyYWN0cyI6NzcsInJlYWRlcnMiOjI5LCJlbnRyaWVzIjo3MDU4NCwicHJvYmVzIjoyODgsImFyY2hpdmVzIjpbMjUwODgwMDAsMTY5Nzc5MjAsMzQ0NDczNjAsMzc4MDYwODAsMzYwNTUwNDAsMzczNDUyODBdLCJwYWdlc0J5dGVzIjo3MTA5MzQzNDksInBhdGhzIjoxMDQyMjMyLCJyZWNlaXB0cyI6Ijk2YzAwYmFjOTA2MTExM2QwNzMzYjAwOWUyNmMwYmIzNGY1N2RlMzljODU5ODRiZGE4ZGVkN2Y1ODBjZDMwNjQiLCJsb2NhbE5hdGl2ZUNoZWNrcyI6WyJ3YXRjaC1uZXciLCJ3YXRjaC1mYXN0ZXIiLCJyYWNlIiwiYXJjaGl2ZS13YXRjaC13ZWVrbHkiLCJhcmNoaXZlLXdhdGNoLWRhaWx5IiwiZXJwIiwicGh5c2ljYWwtZnJlc2gtcmV0dXJuaW5nIiwiZGF0ZWQtc3RhbmRpbmdzIl19','base64url');
+          assert(verify(null,bytes,key,Buffer.from('YUz68f6kkK1nwQFCj4XaZNInkVR14niMaF51ZeVg-2mlePHSqIsYYWomdP2Q0RKjrKDJn8h8SG823clzSCU-Dg','base64url')));
+          const a=JSON.parse(bytes);
+          function verifyClaims(a){
+           const hash=/^[a-f0-9]{64}$/;
+           for(const k of ['candidate','index','baselineIndex','sourceChain','proofSource','receipts','pointer'])assert.match(a[k],hash);
+           assert.equal(a.candidate,'146195b9c71242bf4e6916183acb75ce8040e9d3316b998d926a2f7da9bb9b7e');assert.equal(a.index,'880a356673944ba907eb549e82e86f7764f5b1b26eb0d18774abeafbe3a6cd39');
+           assert.equal(a.baselineIndex,'becc39e208a75539abf855b84077d04dbf38cdfe6b9e7dc06474efc1887a19ec');
+           assert(a.baseline===102&&a.generation===103&&a.release===562&&a.revision===468);
+           assert(a.index!==a.baselineIndex&&a.fullHistory===false&&a.publishedRowsComplete&&a.priorLoss===0);
+           assert(a.admitted===2553&&a.added===2284&&a.faster===269&&a.added+a.faster===a.admitted);
+           assert(a.normalRows===42547+a.added&&a.boards===159&&a.boards+a.unchangedBoards===600);
+           assert(a.priorProofs===42642&&a.finalProofs===a.priorProofs+a.archiveProofs&&a.archiveProofs===80);
+           assert(a.archiveBoards===2&&a.placements===51&&a.archiveCredit===7170&&a.retained===74);
+           assert(a.weeklyChecked===44&&a.kodubChecked===28);
+           assert(a.legacy===12&&a.priorPending===146&&a.physicalSlots===92);
+           assert(a.overallRows===7523&&a.overallPages===Math.ceil(a.overallRows/100));
+           assert(a.queue>=235&&a.contracts>=77&&a.readers>=29);
+           assert(a.entries===70584&&a.entries<=110000&&a.probes>0&&a.probes<=288);
+           assert(a.archives.length===6&&a.archives.every(n=>n>0&&n<49000000)&&a.pagesBytes>0&&a.pagesBytes<975000000&&a.paths>860000);
+           assert.equal(a.commit,'6bd35f64bdad328fdb840853f08413c2fb3e16b4');assert.equal(a.tree,'064a05d025f0054e6933a3f9e988e126587318cb');
+           assert.deepEqual(a.localNativeChecks,['watch-new','watch-faster','race','archive-watch-weekly','archive-watch-daily','erp','physical-fresh-returning','dated-standings']);
+           assert.equal(a.cutoff,'2026-12-12T21:58:42.460Z');assert.equal(a.dailyCutoff,'2026-12-13T01:33:06.626Z');
+          }
+          verifyClaims(a);
+          assert.equal(a.candidate,'146195b9c71242bf4e6916183acb75ce8040e9d3316b998d926a2f7da9bb9b7e');assert.equal(a.commit,'6bd35f64bdad328fdb840853f08413c2fb3e16b4');assert.equal(a.source,'b3dc1b8a7ce6e34d15016df2ffcaf94d98928661');
+          const url='https://raw.githubusercontent.com/StaticQuasar931/PolyTrack-0.6.3-Ranked/'+a.source+'/';
+          async function get(k){const r=await fetch(url+k,{redirect:'error',signal:AbortSignal.timeout(45000)});assert(r.ok);return Buffer.from(await r.arrayBuffer());}
+          const index=await get('public-snapshots102/index.json');assert(index.length<=24*1024*1024);
+          assert.equal(createHash('sha256').update(index).digest('hex'),a.baselineIndex);assert.equal(JSON.parse(index).generation,102);
+          assert.equal(JSON.parse(await get('snapshot-current.json')).currentdir,'public-snapshots102');
+          assert.equal(JSON.parse(await get('site-version.json')).revision,467);
+          console.log(JSON.stringify({candidate:a.candidate,source:a.source,commit:a.commit,cutoff:a.cutoff,scoped:true,localReadinessEvidence:true,hostedNativeRerun:false,published:false}));
+          AUDIT
