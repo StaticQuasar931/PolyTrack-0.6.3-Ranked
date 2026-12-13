@@ -2,15 +2,25 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 565,
+    "number": 566,
     "version": "0.6.3",
-    "revision": 471,
+    "revision": 472,
     "notes": [
-      "Open the featured Kodub track as soon as it appears. Saved standings no longer need a second visit to Community Tracks while the weekly selection is loading.",
-      "If saved standings are unavailable, select the track again to retry. A successful preview clears the old warning. Practice and waiting times stay separate from verified results."
+      "Press Space on a saved Daily, Weekly or Kodub Weekly preview to start practice. Opening the leaderboard no longer puts the shortcut on Back.",
+      "Holding Space starts one race. Back and the other buttons still work when you focus them yourself."
     ]
   },
   "entries": [
+    {
+      "number": 565,
+      "title": "Open the saved weekly standings on first click and narrow CDN checkout",
+      "commit": "a35456b1e558107a87e606afe012ce6149c13530",
+      "committedAt": "2026-12-13T07:13:24.000Z",
+      "notes": [
+        "Open the featured Kodub track as soon as it appears. Saved standings no longer need a second visit to Community Tracks while the weekly selection is loading.",
+        "If saved standings are unavailable, select the track again to retry. A successful preview clears the old warning. Practice and waiting times stay separate from verified results."
+      ]
+    },
     {
       "number": 564,
       "title": "Open saved event standings directly from the featured weekly and active cards",
@@ -187,15 +197,6 @@ const historyData = {
       "committedAt": "2026-12-09T00:22:42.000Z",
       "notes": [
         "Verified Race ghosts show their own published Workshop parts. A Race response from before an account switch can no longer launch a race for the returning account."
-      ]
-    },
-    {
-      "number": 545,
-      "title": "Fix Workshop Attachment Material Warnings",
-      "commit": "a112589d129d9660fecf7906106125e94770f4bc",
-      "committedAt": "2026-12-08T23:47:27.000Z",
-      "notes": [
-        "Workshop attachments no longer issue unsupported material warnings. Their appearance and replay behavior are unchanged."
       ]
     }
   ],

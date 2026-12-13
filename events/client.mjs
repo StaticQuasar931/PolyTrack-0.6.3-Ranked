@@ -1,5 +1,5 @@
-import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=471';
-import {readSavedArchiveTrack} from './archive-track.mjs?v=471';
+import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=472';
+import {readSavedArchiveTrack} from './archive-track.mjs?v=472';
 import {preparePublishedEventGhost} from './public-replay.mjs';
 import {getPlaybackWorkerBridge} from '../tools/playback-worker-bridge.mjs';
 import {eventFinishPlace} from './placement.mjs';
@@ -7,9 +7,9 @@ import {createEventSession,keepEventBest,matchingEventRuns} from './session.mjs'
 import {installNativeLocalBinding} from './native-binding.mjs?v=153';
 import {installFinishCapture} from './native-finish.mjs';
 import {prepareOwnEventGhost} from './native-replay.mjs';
-import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=471';
-import {finishOrdinal} from '../tools/finish-presentation.mjs?v=471';
-import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=471';
+import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=472';
+import {finishOrdinal} from '../tools/finish-presentation.mjs?v=472';
+import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=472';
 const eventAwardRowRestricted=row=>publishedEventAwardPresentation(row).status==='held';
 const STORE='polytrack-062-events-v1',QUEUE=STORE+'-queue',BEST=STORE+'-best';
 const SUBMISSION_RETRY=STORE+'-submission-retry-v1';
@@ -2156,6 +2156,12 @@ export function installEvents(bridge){
     if(!rows.length){const empty=document.createElement('p');empty.className='error-message';empty.textContent=!bound?description:state==='final'?'No verified results are present in the saved final standings.':'No verified results are present in this saved capture. Final results are not known.';container.append(empty);}
     renderEventPagination(view,rows.length,()=>syncNativeArchiveBoard(view));
   }
+  function canPlaySaved(view,button){
+    const binding=view.root.__pt062EventWatch;
+    return !dialog&&nativeView===view&&archiveIntent?.interim===view.interim&&!view.interim.playing&&
+      binding?.version===1&&binding.trackId===view.period.trackId&&
+      button===view.root.querySelector('.side-panel button.play')&&view.interim.access.current();
+  }
   function syncNativeBoard(session){
     const root=document.querySelector('.track-info-ui');
     if(session?.interim){
@@ -2265,11 +2271,18 @@ export function installEvents(bridge){
       renderInterimStandings(view,bridge,periodName(period),()=>{
         if(nativeView===view&&archiveIntent===session)syncNativeBoard(session);
       });
-      if(!view.interim.mounted){
-        view.interim.mounted=true;view.interim.playing=false;
+      // Native load failures can replace the root without an intervening empty tick.
+      if(!view.previewMounted){
+        view.previewMounted=true;view.interim.mounted=true;view.interim.playing=false;
         const focus=document.activeElement;
-        if(focus===document.body||focus===view.interim.origin||!focus?.isConnected)
-          view.board.querySelector('button.back')?.focus({preventScroll:true});
+        // Announce the saved practice status without making Space activate Back.
+        const fromPicker=focus===view.interim.origin&&focus?.closest?.(
+          '.track-selection-ui :is(.track > button,.sq-event-card,.sq-kodub-rollover-card,.sq-events-entry)');
+        if(focus===document.body||!focus?.isConnected||fromPicker){
+          const status=view.board.querySelector('h3');
+          status.tabIndex=-1;
+          status.focus({preventScroll:true});
+        }
         view.interim.origin=null;
       }
       return;
@@ -2546,7 +2559,7 @@ export function installEvents(bridge){
     }
     if(button.matches('.track-info-ui .side-panel button.watch')&&(nativeView||eventIntent||sessions.current())){e.preventDefault();e.stopImmediatePropagation();watchEvent();return;}
     if(button.matches('.track-info-ui .side-panel button.play')&&nativeView?.interim){
-      if(archiveIntent?.interim!==nativeView.interim||!nativeView.interim.access.current()){
+      if(!canPlaySaved(nativeView,button)){
         e.preventDefault();e.stopImmediatePropagation();tick({cachedOnly:true});return;
       }
       nativeView.interim.playing=true;
@@ -2621,7 +2634,10 @@ export function installEvents(bridge){
     ensureCapture();
     tick({cachedOnly:true});
   }
-  return {openFeaturedKodub,invalidateSnapshot(){
+  return {openFeaturedKodub,savedPlayGuard(button){
+    const view=nativeView;
+    return view?.interim?()=>canPlaySaved(view,button):null;
+  },invalidateSnapshot(){
     if(archiveIntent?.interim)syncNativeBoard(archiveIntent);
   },prepareCapture,decorateNormalLeaderboardRow:(button,row,trackId)=>{normalKodubErp.decorate(button,row,trackId);normalRollingErp.decorate(button,row,trackId);},invalidateNormalLeaderboardERP:normalKodubErp.invalidate,captureReady:()=>!!capture,finishPositions,isTrackNavigationCurrent,isEntered:trackId=>sessions.current()?.trackId===trackId,featuredSection:selection=>{void standingsPreview.load();if(selection?.matches?.('.track-selection-ui'))featuredSelection=selection;return ensureFeaturedSection(document,selection);},open,openEvent,totals,tick,flush,getOwnReplay,resumeRace,refreshCatalog:loadCatalog,leave(){entryRequest++;sessions.leave();eventIntent=null;archiveIntent=null;tick();}};
 }
