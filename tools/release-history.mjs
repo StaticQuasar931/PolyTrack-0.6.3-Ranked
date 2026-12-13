@@ -2,16 +2,26 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 564,
+    "number": 565,
     "version": "0.6.3",
-    "revision": 470,
+    "revision": 471,
     "notes": [
-      "The featured Kodub Track of the Week now opens the same saved standings as Event Standings. A waiting personal best stays separate from the verified field.",
-      "Daily, Weekly and Kodub previews open in the track menu without flashing the archive. See the saved time and verified count, page through the field, or go Back to your selection.",
-      "Practice does not submit an event result or earn Event RP. Past Events still opens the archived standings."
+      "Open the featured Kodub track as soon as it appears. Saved standings no longer need a second visit to Community Tracks while the weekly selection is loading.",
+      "If saved standings are unavailable, select the track again to retry. A successful preview clears the old warning. Practice and waiting times stay separate from verified results."
     ]
   },
   "entries": [
+    {
+      "number": 564,
+      "title": "Open saved event standings directly from the featured weekly and active cards",
+      "commit": "3911c5b991d69270a979a009e195f2ff3d51bf71",
+      "committedAt": "2026-12-13T06:16:55.000Z",
+      "notes": [
+        "The featured Kodub Track of the Week now opens the same saved standings as Event Standings. A waiting personal best stays separate from the verified field.",
+        "Daily, Weekly and Kodub previews open in the track menu without flashing the archive. See the saved time and verified count, page through the field, or go Back to your selection.",
+        "Practice does not submit an event result or earn Event RP. Past Events still opens the archived standings."
+      ]
+    },
     {
       "number": 563,
       "title": "Restore native personal best placement against the saved field and immediate Space to Play",
@@ -186,15 +196,6 @@ const historyData = {
       "committedAt": "2026-12-08T23:47:27.000Z",
       "notes": [
         "Workshop attachments no longer issue unsupported material warnings. Their appearance and replay behavior are unchanged."
-      ]
-    },
-    {
-      "number": 544,
-      "title": "Show Only Confirmed Ranked Finish Placements",
-      "commit": "067ec9b8a9f8f07f80350addc895e2713159040b",
-      "committedAt": "2026-12-08T22:55:06.000Z",
-      "notes": [
-        "New Ranked personal bests keep their saved replay without showing a place until the published board confirms the exact run."
       ]
     }
   ],

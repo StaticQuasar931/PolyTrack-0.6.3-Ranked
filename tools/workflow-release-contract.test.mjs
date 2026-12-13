@@ -59,6 +59,19 @@ test('capture serialization remains shared/non-cancelling and CDN uses a separat
   assert.match(cdn,/fetch-depth: 0/);
 });
 
+test('CDN checkout omits only historical payloads, not the current package, rollback or future generations',async()=>{
+  const checkout=steps(cdn).find(s=>s.includes('uses: actions/checkout@'));
+  assert.match(checkout,/^          filter: blob:none$/m);
+  assert.match(checkout,/^          sparse-checkout-cone-mode: false$/m);
+  const patterns=checkout.match(/^          sparse-checkout: \|\n((?:            [^\n]+\n)+)/m)?.[1];
+  assert.ok(patterns);
+  const archived=[91,93,94,95,96,97,98,99,100,101];
+  assert.deepEqual(patterns.trim().split(/\n +/),['/*',...archived.map(n=>'!/public-snapshots'+n+'/')]);
+  const index=await fs.readFile(new URL('../index.html',import.meta.url),'utf8');
+  const generation=Number(index.match(/name="polytrack-snapshot" content="\.\/public-snapshots(\d+)\//)?.[1]);
+  assert.ok(generation>=102,'restore required checkout paths before retiring any newer generation');
+});
+
 test('all three bot-push publishers expose publication.changed and require a successful changed sync before CDN',()=>{
   for(const name of captures){
     const source=workflows[name],sync=job(source,'sync'),downstream=job(source,'publish_cdn_release');

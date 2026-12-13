@@ -184,6 +184,77 @@ for(const [reason,change] of [
   assert.equal(await pending,false);assert.deepEqual(f.opens,[]);assert.deepEqual(f.errors,[]);f.clean();
 });
 
+function beforeEnrichment(f){
+  f.bridge.readCatalog=async()=>({periods:[],archives:[]});
+  f.bridge.normalKodubPeriod=()=>({...assignment});
+  f.bridge.readWeeklyCatalog=async()=>({periods:[{...f.period}],archives:[]});
+}
+
+test('early featured click joins the weekly schedule without re-entry or replacing a waiting PB',async()=>{
+  const f=together({waiting:true});beforeEnrichment(f);
+  const saved=f.normalField();
+  assert.equal(await f.launch(),true);f.field();
+  assert.equal(f.native,1);assert.deepEqual(f.errors,[]);assert.deepEqual(f.normalField(),saved);
+});
+
+for(const [name,interrupt] of [
+  ['profile visit',f=>f.context.ghostAccountVisit+=2],['Back',f=>f.escape()],
+  ['new snapshot',f=>f.context.eventCloudRead.snapshotEpoch++],
+  ['different selection',f=>f.context.nativeWeeklySelection.trackId=sha('new')]
+])test('late weekly enrichment cannot open after '+name,async()=>{
+  const f=together();beforeEnrichment(f);
+  const gate=Promise.withResolvers();let reads=0;
+  f.bridge.readWeeklyCatalog=()=>{reads++;return gate.promise;};
+  const opening=f.launch();await turn();interrupt(f);gate.resolve({periods:[{...f.period}]});
+  assert.equal(await opening,false);assert.equal(reads,1);
+  assert.deepEqual(f.opens,[]);assert.deepEqual(f.errors,[]);assert.deepEqual(f.reads,[]);
+});
+
+for(const reason of ['missing','different','duplicate','existing conflict','no proof'])test('early weekly: reject '+reason+' and never use the ordinary board',async()=>{
+  const f=together({mutate:reason==='no proof'?b=>{b.entries[0].verified=false;}:undefined});
+  beforeEnrichment(f);
+  const wrong={...f.period,trackId:sha('other track')};
+  if(reason==='existing conflict')f.bridge.readCatalog=async()=>({periods:[wrong]});
+  if(reason==='missing')f.bridge.readWeeklyCatalog=async()=>null;
+  if(reason==='different')f.bridge.readWeeklyCatalog=async()=>({periods:[wrong]});
+  if(reason==='duplicate')f.bridge.readWeeklyCatalog=async()=>({periods:[f.period,f.period]});
+  assert.equal(await f.launch(),false);assert.equal(f.errors.length,1);
+  assert.deepEqual(f.opens,[]);assert.equal(f.ordinary,0);
+});
+
+test('explicit retry after local schedule failure rebuilds just the static assets despite the cached failure',async()=>{
+  const f=together(),assets=[];
+  const read=take('  async function localEventCatalog(', '  const directPublicReads=')
+    .replace("import(new URL('./schedule.mjs',eventsModuleUrl).href)",'fixtureSchedule');
+  const ctx={URL,Date:f.context.Date,eventsModuleUrl:'https://static.test/events/client.mjs',
+    kodubAdapter,nativeWeeklySelection:selection,localEventSchedulePromise:null,
+    fixtureSchedule:{scheduledCatalog:()=>({periods:[],archives:[]})},eventRequestSignal:()=>null,
+    warmLocalWeeklyCatalog(){assert.fail('no recursive weekly feed');},
+    fetch:async url=>{
+      assets.push(url.pathname);
+      return {ok:assets.length!==1,json:async()=>({periods:[],archives:[]})};
+    }};
+  const api=runInNewContext(read+';({localEventCatalog,'+take('readWeeklyCatalog:retry=>','clearFeaturedNotice,')+'})',ctx);
+  f.bridge.normalKodubPeriod=()=>assignment;
+  f.bridge.readCatalog=api.localEventCatalog;
+  f.bridge.readWeeklyCatalog=api.readWeeklyCatalog;
+  assert.equal(await f.launch(),false);
+  assert.equal(api.readWeeklyCatalog(false),null);
+  assert.equal(await f.launch(),true);f.field();
+  assert.deepEqual(assets,['/events/rotation.json','/events/public-catalog.json','/events/rotation.json','/events/public-catalog.json']);
+  assert.equal(f.native,1);
+});
+
+test('a successful retry removes only the stale featured error',async()=>{
+  const f=together();beforeEnrichment(f);
+  const good=f.bridge.readWeeklyCatalog;let removed=0;
+  f.bridge.readWeeklyCatalog=async()=>null;
+  f.context.showRankedTrackNavigationError=()=>({remove(){removed++;}});
+  assert.equal(await f.launch(),false);assert.equal(removed,0);
+  f.bridge.readWeeklyCatalog=good;
+  assert.equal(await f.launch(),true);assert.equal(removed,1);
+});
+
 test('combined: rollover uses the same preview, not the ordinary tile',async()=>{
   const f=together({rollover:true});assert.equal(await f.launch(),true);
   assert.equal(f.native,0);assert.equal(f.imports,1);f.field();f.back();

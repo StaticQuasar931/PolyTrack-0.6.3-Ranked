@@ -45,6 +45,22 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
           filter: blob:none
+          # Only omit historical snapshots from this runner's working tree.
+          # Keep current, rollback and future generations. The publisher still
+          # selects and validates the exact Git tree, not a filesystem glob.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/public-snapshots91/
+            !/public-snapshots93/
+            !/public-snapshots94/
+            !/public-snapshots95/
+            !/public-snapshots96/
+            !/public-snapshots97/
+            !/public-snapshots98/
+            !/public-snapshots99/
+            !/public-snapshots100/
+            !/public-snapshots101/
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24

@@ -1,5 +1,5 @@
-import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=470';
-import {readSavedArchiveTrack} from './archive-track.mjs?v=470';
+import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=471';
+import {readSavedArchiveTrack} from './archive-track.mjs?v=471';
 import {preparePublishedEventGhost} from './public-replay.mjs';
 import {getPlaybackWorkerBridge} from '../tools/playback-worker-bridge.mjs';
 import {eventFinishPlace} from './placement.mjs';
@@ -7,9 +7,9 @@ import {createEventSession,keepEventBest,matchingEventRuns} from './session.mjs'
 import {installNativeLocalBinding} from './native-binding.mjs?v=153';
 import {installFinishCapture} from './native-finish.mjs';
 import {prepareOwnEventGhost} from './native-replay.mjs';
-import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=470';
-import {finishOrdinal} from '../tools/finish-presentation.mjs?v=470';
-import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=470';
+import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=471';
+import {finishOrdinal} from '../tools/finish-presentation.mjs?v=471';
+import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=471';
 const eventAwardRowRestricted=row=>publishedEventAwardPresentation(row).status==='held';
 const STORE='polytrack-062-events-v1',QUEUE=STORE+'-queue',BEST=STORE+'-best';
 const SUBMISSION_RETRY=STORE+'-submission-retry-v1';
@@ -1207,6 +1207,25 @@ export function installEvents(bridge){
   const interimFor=p=>p?.scheduleOnly===true&&
     ['weekly','daily','kodub'].includes(p.kind)&&p.archived!==true&&!p.historyOnly&&
     (typeof bridge.readInterimEvent==='function'||bridge.snapshotOnly?.()===true);
+  // The native selection can arrive between the first catalog and its
+  // deferred enrichment. Reproject the already-loaded schedule, never the
+  // tile or a local PB. A conflict must go through the ordinary refresh.
+  async function joinWeeklySchedule(current,retry=false){
+    if(!current()||bridge.snapshotOnly?.()!==true||!bridge.readInterimEvent||!bridge.readWeeklyCatalog)return;
+    const selection=bridge.normalKodubPeriod?.(),prior=catalog;
+    if(selection?.kind!=='kodub'||!interimFor(selection)||now()<selection.startsAt||now()>=selection.endsAt||
+       prior.periods.some(p=>p.id===selection.id||p.kind==='kodub'&&p.startsAt<=now()&&p.endsAt>now()))return;
+    const epoch=bridge.normalEventSnapshotEpoch?.(),visit=bridge.previewVisit?.(),viewer=bridge.accountId();
+    let refreshed;
+    try{refreshed=await bridge.readWeeklyCatalog(retry);}catch{return;}
+    if(!current()||catalog!==prior||bridge.snapshotOnly?.()!==true||bridge.normalEventSnapshotEpoch?.()!==epoch||
+       bridge.previewVisit?.()!==visit||bridge.accountId()!==viewer||!Array.isArray(refreshed?.periods))return;
+    const live=bridge.normalKodubPeriod?.();
+    const rows=refreshed.periods.filter(p=>p.id===selection.id||p.kind==='kodub'&&p.startsAt<=now()&&p.endsAt>now());
+    if(rows.length!==1||!interimFor(rows[0])||rows[0].enabled===false||now()>=selection.endsAt||
+       !interimKeys.every(k=>selection[k]===live?.[k]&&selection[k]===rows[0][k]))return;
+    catalog={...prior,periods:[...prior.periods,rows[0]]};
+  }
   async function openFeaturedKodub(period,isCurrent){
     if(dialog||period?.kind!=='kodub'||typeof isCurrent!=='function'||!interimKeys.every(k=>Object.hasOwn(period,k)))return false;
     const assignment={...period},viewer=bridge.accountId(),epoch=bridge.normalEventSnapshotEpoch?.(),source=bridge.readInterimEvent;
@@ -1226,6 +1245,7 @@ export function installEvents(bridge){
     pendingPreview=attempt;
     try{
       await loadCatalog(false,true);
+      await joinWeeklySchedule(()=>!dialog&&requestId===token&&entryRequest===attempt&&current(),true);
       if(dialog||requestId!==token||entryRequest!==attempt||!current())return false;
       // The tile describes a selection, not proof. Read only the catalog object.
       const matches=catalog.periods.filter(p=>interimFor(p)&&p.enabled!==false&&interimKeys.every(k=>p[k]===assignment[k]));
@@ -1331,6 +1351,7 @@ export function installEvents(bridge){
     intent.interim.opening=false;
     tick({cachedOnly:true});
     committed=archiveIntent===intent&&current();
+    if(committed)bridge.clearFeaturedNotice?.();
     return committed;
   }
   async function race(period,{direct=false}={}){
@@ -1458,7 +1479,7 @@ export function installEvents(bridge){
     const next=holder.firstElementChild;next.dataset.sqLiveKodub=identity;
     if(old){const focused=document.activeElement===old;old.replaceWith(next);if(focused)next.focus({preventScroll:true});}else rail.prepend(next);
   }
-  async function open(){void standingsPreview.load();shell();selectView('home');selected=null;const token=++requestId;body('<p>Loading events...</p>');try{await loadCatalog();if(!dialog||token!==requestId)return;body('<div class="sq-event-browser-heading"><h3>Live events</h3><p>Choose a track for standings, replays, or your next PB.</p></div><div class="sq-event-cards" data-sq-live-events>'+cards(livePeriods().filter(p=>p.kind==='kodub'),{details:true})+permanentCard(true)+cards(livePeriods().filter(p=>p.kind!=='kodub').sort((a,b)=>['weekly','daily'].indexOf(a.kind)-['weekly','daily'].indexOf(b.kind)),{details:true})+'</div>');refreshOpenKodubCard();message(['Event RP is separate from Overall RP.',bridge.dataNotice?.()||''].filter(Boolean).join(' '));void loadPermanent().then(()=>{if(!dialog||token!==requestId||!dialog.querySelector('[data-event-permanent]'))return;const active=document.activeElement;if(active?.closest('[data-event-permanent]'))return;const holder=document.createElement('div');holder.innerHTML=permanentCard(false);dialog.querySelector('[data-event-permanent]')?.replaceWith(holder.firstElementChild);}).catch(()=>{});}catch{if(token===requestId){body('<p>Events are unavailable. Normal racing and your saved PBs still work.</p>');}}}
+  async function open(){void standingsPreview.load();shell();selectView('home');selected=null;const token=++requestId;body('<p>Loading events...</p>');try{await loadCatalog();await joinWeeklySchedule(()=>dialog&&token===requestId);if(!dialog||token!==requestId)return;body('<div class="sq-event-browser-heading"><h3>Live events</h3><p>Choose a track for standings, replays, or your next PB.</p></div><div class="sq-event-cards" data-sq-live-events>'+cards(livePeriods().filter(p=>p.kind==='kodub'),{details:true})+permanentCard(true)+cards(livePeriods().filter(p=>p.kind!=='kodub').sort((a,b)=>['weekly','daily'].indexOf(a.kind)-['weekly','daily'].indexOf(b.kind)),{details:true})+'</div>');refreshOpenKodubCard();message(['Event RP is separate from Overall RP.',bridge.dataNotice?.()||''].filter(Boolean).join(' '));void loadPermanent().then(()=>{if(!dialog||token!==requestId||!dialog.querySelector('[data-event-permanent]'))return;const active=document.activeElement;if(active?.closest('[data-event-permanent]'))return;const holder=document.createElement('div');holder.innerHTML=permanentCard(false);dialog.querySelector('[data-event-permanent]')?.replaceWith(holder.firstElementChild);}).catch(()=>{});}catch{if(token===requestId){body('<p>Events are unavailable. Normal racing and your saved PBs still work.</p>');}}}
   function receiptText(receipt,local,period,published){
     if(published&&eventPublishedPbCoversReceipt(receipt,local,period,published))return '';
     if(period&&Date.now()>=period.endsAt+(period.graceMs||0)&&receipt?.status==='waiting')return 'This event closed before the run could be scored.';
@@ -2397,8 +2418,8 @@ export function installEvents(bridge){
       const infoNode=kodubCard.querySelector('.track-of-the-week-info');
       if(infoNode){
         let reward=infoNode.querySelector('.sq-kodub-reward');if(!reward){reward=document.createElement('small');reward.className='sq-kodub-reward';infoNode.append(reward);}
-        const text=p?eventRewardLabel(p):'Results offline';if(reward.textContent!==text)reward.textContent=text;
-        const title=p?.scheduleOnly?'Practice follows the saved schedule. The server has not confirmed this event or its scoring. Event RP is not guaranteed.':p?'Event RP uses scored event results.':'Event results could not be checked. No Event RP reward is confirmed.';
+        const text=p?eventRewardLabel(p):'Check saved standings';if(reward.textContent!==text)reward.textContent=text;
+        const title=p?.scheduleOnly?'Practice follows the saved schedule. The server has not confirmed this event or its scoring. Event RP is not guaranteed.':p?'Event RP uses scored event results.':'Select this track to check for saved standings. Practice does not earn Event RP.';
         if(reward.title!==title)reward.title=title;
         const label=text+'. '+title;if(reward.getAttribute('aria-label')!==label)reward.setAttribute('aria-label',label);
         // Leave the native normal PB intact; an event PB is a different record.
