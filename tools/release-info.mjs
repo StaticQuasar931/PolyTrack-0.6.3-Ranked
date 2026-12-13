@@ -1,13 +1,13 @@
 const releaseInfo = {
-  "number": 566,
+  "number": 567,
   "version": "0.6.3",
-  "revision": 472,
+  "revision": 473,
   "notes": [
-    "Press Space on a saved Daily, Weekly or Kodub Weekly preview to start practice. Opening the leaderboard no longer puts the shortcut on Back.",
-    "Holding Space starts one race. Back and the other buttons still work when you focus them yourself."
+    "Choose a saved Weekly or Kodub Weekly ghost to Watch or race in practice. Only the replays you select are downloaded.",
+    "Use R for a faster saved rival or X for first place and your saved event ghost if available. Practice saves stay on this device and never award Event RP."
   ],
-  "preparedAt": "2026-12-13T08:15:45.294Z",
-  "committedAt": "2026-12-13T08:15:46.000Z"
+  "preparedAt": "2026-12-13T09:44:26.009Z",
+  "committedAt": "2026-12-13T09:44:40.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
