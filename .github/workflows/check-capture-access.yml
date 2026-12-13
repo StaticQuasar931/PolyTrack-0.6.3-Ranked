@@ -1,39 +1,49 @@
-name: Check private snapshot access
-on:
-  workflow_dispatch:
-    inputs:
-      expected_source_commit:
-        description: Exact tested main commit
-        type: string
-        required: true
-      recipient_public_key:
-        description: Optional public RSA key for an encrypted issuer identity
-        type: string
-        required: false
+name: Audit scoped Ranked 102 signed evidence
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  preflight:
-    if: github.repository == 'StaticQuasar931/PolyTrack-0.6.3-Ranked' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-    concurrency:
-      group: polytrack-capture-access-preflight
-      cancel-in-progress: false
+  receipt:
+    if: github.repository == 'StaticQuasar931/PolyTrack-0.6.3-Ranked' && github.ref == 'refs/heads/ops/ranked-gen102-audit-8dfa5fcb10'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - name: Check exact tested source
-        env:
-          EXPECTED_SOURCE_COMMIT: ${{ inputs.expected_source_commit }}
-        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_COMMIT"
-      - name: Test zero-data diagnosis
-        run: node --test tools/capture-access-diagnostics.test.mjs tools/worker-capture-fetch.test.mjs tools/check-worker-capture-access.test.mjs
-      - name: Check private access without database requests
-        env:
-          FIREBASE_VERIFIER_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_VERIFIER_SERVICE_ACCOUNT }}
-          CAPTURE_DIAGNOSTIC_RECIPIENT_KEY: ${{ inputs.recipient_public_key }}
-        run: node tools/capture-access-diagnostics.mjs
+      - name: Validate signed local publisher, consumer and native receipts against the pinned public baseline
+        run: |
+          node --input-type=module <<'AUDIT'
+          import assert from 'node:assert/strict';
+          import {createHash,createPublicKey,verify} from 'node:crypto';
+          const key=createPublicKey({key:Buffer.from('MCowBQYDK2VwAyEA2TkuRZUjilMizmvrKJ_ZTqNk6mNqsGkcCAbuyFFxI4I','base64url'),format:'der',type:'spki'});
+          const bytes=Buffer.from('eyJzY29wZSI6InNjb3BlZCBhZGRpdGlvbnMsIHByb2ZpbGUgY2hhbmdlcyBhbmQgMTEgYXJjaGl2ZSByZXBhaXJzOyBubyBjbGFpbSBvZiBjb21wbGV0ZSBoaXN0b3J5Iiwic291cmNlIjoiYzIxZGRiYWJjZDZiZGY0OGZiZmZhMDI0OTM4OWJlM2E1MDAxMThhMSIsImJhc2VsaW5lIjoxMDEsImJhc2VsaW5lSW5kZXgiOiJmMDg2ODAzMzAxY2JkMmExMjUzY2E4YTVhNTg4NTgyOWZhZDJkYTZiNzFmODNjNjY5YWQ0MDFmMjZhODg0Y2VmIiwiY3V0b2ZmIjoiMjAyNi0xMi0xMlQyMTo1ODo0Mi40NjBaIiwicHJldmlvdXMiOiIyMDI2LTEyLTA2VDA5OjIwOjIxLjg0NVoiLCJzb3VyY2VDaGFpbiI6IjZlMDhjYWYwMDJhMWVjNWNiZjIxZWJjMGU0ODQ5NmZkODUxNGI0YWQ1NGU4MGQ5NmM3NGU1NTZiODUwNWNmN2EiLCJjYW5kaWRhdGUiOiI4ZGZhNWZjYjEwZDE5MmM1OGRkY2Q3OTFiZWY2MjY2MzRjOTZhODlmYmU3YTU0NmMzZjBiZjAzMzRjNjQxMmYxIiwiaW5kZXgiOiJiZWNjMzllMjA4YTc1NTM5YWJmODU1Yjg0MDc3ZDA0ZGJmMzhjZGZlNmI5ZTdkYzA2NDc0ZWZjMTg4N2ExOWVjIiwicG9pbnRlciI6IjczYTI2NzQyYTE0ZTEzOWZhMzE2MTE1Njg5NTVjYWFkNGEyNTk1MTY2MTc5MGI1NzM2MjIxN2U5YmZkMmZlMmQiLCJjb21taXQiOiJiM2RjMWI4YTdjZTZlMzRkMTUwMTZkZjJmZmNhZjk0ZDk4OTI4NjYxIiwicmVsZWFzZSI6NTYxLCJyZXZpc2lvbiI6NDY3LCJnZW5lcmF0aW9uIjoxMDIsInByb29mU291cmNlIjoiMGNkNjk3NzAzMjUyYjAyMWMwZjVhZGUwMWUzZTMzZWQ3MzMyNzA5ZjAwNDY5OTAxMTVmMTA5ZjdlNTA4MWNkMyIsInByaW9yUHJvb2ZzIjozNzAxMiwiZmluYWxQcm9vZnMiOjQwMDg5LCJhZG1pdHRlZCI6Mjk0NywicGFzc2VkIjo1NjQwLCJsaW1pdHMiOjg0LCJoZWxkIjo3MjksImFkZGVkIjoyMzgwLCJmYXN0ZXIiOjU2NywiYm9hcmRzIjo3OCwib3RoZXJWZXJpZmllZCI6MjU1MywiYXJjaGl2ZUJvYXJkcyI6MTEsImFyY2hpdmVBZGRlZCI6MTI2LCJhcmNoaXZlSW1wcm92ZWQiOjQsImFyY2hpdmVDcmVkaXQiOjEzMzU1LCJsZWdhY3kiOjEyLCJwcmlvclBlbmRpbmciOjE0NiwiZXF1aXBtZW50Q2hhbmdlcyI6MjYsInBoeXNpY2FsU2xvdHMiOjkyLCJvdmVyYWxsUm93cyI6NzIxMywibm9ybWFsUm93cyI6NDI1NDcsIm92ZXJhbGxQYWdlcyI6NzMsInB1Ymxpc2hlZFJvd3NDb21wbGV0ZSI6dHJ1ZSwiZnVsbEhpc3RvcnkiOmZhbHNlLCJwcmlvckxvc3MiOjAsImVudHJpZXMiOjEwOTg1OSwicHJvYmVzIjoyODgsImFyY2hpdmVzIjpbMjUwNjc1MjAsMzQxMjk5MjAsNDc0MjE0NDAsNDgxOTk2ODAsNDc2NjcyMDAsNDc3OTAwODBdLCJwYWdlc0J5dGVzIjo2NDg3ODk3OTUsInBhdGhzIjo5NzEzNTQsInJlY2VpcHRzIjoiYTZkNTg1Yzc2Nzg1ZjkzZWFkODhkYWY0ZTEwNTBkMGViYmJiODY0M2YyMTNkYTgwYTJkZTI1MDljMmFhYWU3NyIsImxvY2FsTmF0aXZlQ2hlY2tzIjpbIndhdGNoLW5ldyIsIndhdGNoLWZhc3RlciIsInJhY2UiLCJhcmNoaXZlLXdhdGNoLW5ldyIsImFyY2hpdmUtd2F0Y2gtZmFzdGVyIiwiZXJwIiwicGh5c2ljYWwtZnJlc2gtcmV0dXJuaW5nIl19','base64url');
+          assert(verify(null,bytes,key,Buffer.from('MpksxNvpkNgLgiuR1iGYGdPofoTZjMJhASR5I0IIFdqWRfTxT8dyCuCxqaRO6FBNXEdHfmdR-S4w7VopGouBCg','base64url')));
+          const a=JSON.parse(bytes);
+          function verifyClaims(a) {
+           const hash=/^[a-f0-9]{64}$/;
+           for(const k of ['candidate','index','baselineIndex','sourceChain','proofSource','receipts','pointer'])assert.match(a[k],hash);
+           assert(a.baseline===101&&a.generation===102&&a.release===561&&a.revision===467);
+           assert(a.index!==a.baselineIndex&&a.fullHistory===false&&a.publishedRowsComplete&&a.priorLoss===0);
+           assert.equal(a.passed+a.limits+a.held,6453);
+           assert.equal(a.passed,a.admitted+a.otherVerified+140);
+           assert.equal(a.added+a.faster,a.admitted);
+           assert(a.added>0&&a.faster>0&&a.boards>0&&a.priorProofs===37012);
+           assert.equal(a.finalProofs,a.priorProofs+a.admitted+a.archiveAdded+a.archiveImproved);
+           assert(a.archiveBoards===11&&a.archiveAdded===126&&a.archiveImproved===4&&a.archiveCredit===13355);
+           assert(a.legacy===12&&a.priorPending===146&&a.equipmentChanges===26&&a.physicalSlots>0);
+           assert(a.overallRows>6593&&a.overallPages===Math.ceil(a.overallRows/100)&&a.normalRows===39600+a.admitted);
+           assert(a.entries>102000&&a.entries<=110000&&a.probes>0&&a.probes<=288);
+           assert(a.archives.length===6&&a.archives.every(n=>n>0&&n<49000000)&&a.pagesBytes<975000000&&a.paths>860000);
+           assert.match(a.commit,/^[a-f0-9]{40}$/);
+           assert.deepEqual(a.localNativeChecks,['watch-new','watch-faster','race','archive-watch-new','archive-watch-faster','erp','physical-fresh-returning']);
+           assert.equal(a.cutoff,'2026-12-12T21:58:42.460Z');
+           assert.equal(a.previous,'2026-12-06T09:20:21.845Z');
+          }
+          verifyClaims(a);
+          assert.equal(a.candidate,'8dfa5fcb10d192c58ddcd791bef626634c96a89fbe7a546c3f0bf0334c6412f1');assert.equal(a.commit,'b3dc1b8a7ce6e34d15016df2ffcaf94d98928661');assert.equal(a.source,'c21ddbabcd6bdf48fbffa0249389be3a500118a1');
+          const url='https://raw.githubusercontent.com/StaticQuasar931/PolyTrack-0.6.3-Ranked/'+a.source+'/';
+          async function get(k){const r=await fetch(url+k,{redirect:'error',signal:AbortSignal.timeout(45000)});assert(r.ok);return Buffer.from(await r.arrayBuffer());}
+          const index=await get('public-snapshots101/index.json');assert(index.length<=24*1024*1024);
+          assert.equal(createHash('sha256').update(index).digest('hex'),a.baselineIndex);assert.equal(JSON.parse(index).generation,101);
+          assert.equal(JSON.parse(await get('snapshot-current.json')).currentdir,'public-snapshots101');
+          assert.equal(JSON.parse(await get('site-version.json')).revision,466);
+          console.log(JSON.stringify({candidate:a.candidate,source:a.source,commit:a.commit,cutoff:a.cutoff,scoped:true,localReadinessEvidence:true,hostedNativeRerun:false,published:false}));
+          AUDIT
