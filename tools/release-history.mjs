@@ -2,16 +2,27 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 561,
+    "number": 562,
     "version": "0.6.3",
-    "revision": 467,
+    "revision": 468,
     "notes": [
-      "Ranked snapshot 102 adds 2,380 verified results and 567 faster personal bests across 78 tracks. Overall scores and profiles have been recalculated.",
-      "Eleven archived events gain 126 results and four improved times. Event RP includes these corrections once.",
-      "This is a scoped update through Dec 12, 21:58 UTC. It includes 26 equipped Workshop changes. Other boards and unsupported results retain their previous published data."
+      "Ranked adds 2,284 verified results and 269 faster personal bests across 159 tracks from the December 12 capture. Overall and profiles reflect those changes.",
+      "Winter 3 and lu muvimento now include final standings, replays and Event RP for 51 placements. Earlier awards are preserved.",
+      "For selected active events you can see saved standings and the time of the check. They are not live scores. Practice runs do not award Event RP."
     ]
   },
   "entries": [
+    {
+      "number": 561,
+      "title": "Publish scoped Ranked results, Workshop styles and archived event credit",
+      "commit": "b3dc1b8a7ce6e34d15016df2ffcaf94d98928661",
+      "committedAt": "2026-12-12T23:56:14.000Z",
+      "notes": [
+        "Ranked snapshot 102 adds 2,380 verified results and 567 faster personal bests across 78 tracks. Overall scores and profiles have been recalculated.",
+        "Eleven archived events gain 126 results and four improved times. Event RP includes these corrections once.",
+        "This is a scoped update through Dec 12, 21:58 UTC. It includes 26 equipped Workshop changes. Other boards and unsupported results retain their previous published data."
+      ]
+    },
     {
       "number": 560,
       "title": "Show evidence-backed provisional PB placement at the native finish",
@@ -182,15 +193,6 @@ const historyData = {
       "committedAt": "2026-12-07T02:20:24.000Z",
       "notes": [
         "Corrected the GitHub Pages deployment archive format. Ranked standings are unchanged."
-      ]
-    },
-    {
-      "number": 541,
-      "title": "Preserve Snapshot Links in Smaller Pages Builds",
-      "commit": "faed60c634458865bba08888596382de967e3243",
-      "committedAt": "2026-12-07T02:00:52.000Z",
-      "notes": [
-        "Reduced the Pages deployment archive size without removing older snapshot links. Ranked standings are unchanged."
       ]
     }
   ],

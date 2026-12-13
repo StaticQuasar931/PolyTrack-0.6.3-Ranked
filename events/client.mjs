@@ -118,6 +118,13 @@ export function eventRewardLabel(period){
   const cap=period?.maxRp;
   return Number.isFinite(cap)&&cap>0?'Up to '+cap+' Event RP':'Event RP details unavailable';
 }
+// The static catalog may still list closed events under periods after rotation.
+export function savedAwardPeriods(live,saved,at){
+  const ended=(Array.isArray(saved?.periods)?saved.periods:[]).filter(p=>
+    Number.isSafeInteger(p?.endsAt)&&p.endsAt<=at);
+  return [...(live.periods||[]),...ended,...(saved?.archives||[])];
+}
+
 export function eventRunDate(row,at=Date.now()){
   const stamp=eventDisplayRunAt(row,at);
   if(!stamp)return {label:'Date unavailable',title:'This saved result has no run date.'};
@@ -929,6 +936,47 @@ export function createNormalKodubErpDecorator(bridge){
   }
   return {decorate,invalidate};
 }
+export function renderInterimStandings(view,bridge,title,redraw){
+  const {board,interim,period}=view,{access,capture}=interim;
+  const label=access.label(capture);
+  const signature=JSON.stringify([label,view.page,bridge.filterRevision?.(),bridge.identityRevision?.()]);
+  if(view.signature===signature)return;
+  view.signature=signature;
+  if(view.watch)view.watch.disabled=true;
+  const container=board.querySelector('.container'),total=board.querySelector('.total-players');
+  container.replaceChildren();
+  container.setAttribute('aria-busy','false');
+  board.querySelector('h2').textContent='Saved non-final standings';
+  board.querySelector('h3').textContent=title;
+  board.title='Read-only event capture. Counts and places are frozen, not live or final.';
+  if(!label){
+    total.textContent='Standings changed. Reopen Events.';
+    total.setAttribute('aria-label',total.textContent);
+    board.querySelector('.pages').replaceChildren();
+    view.changePage=null;
+    return;
+  }
+  // Personal filters can hide racers, never rescore them or change saved places.
+  const filtered=bridge.filterRows?.(capture.rows,{event:true,trackId:period.trackId,complete:false});
+  const visible=filtered?.active?new Set(filtered.rows.map(row=>row.accountId)):null;
+  const rows=visible?capture.rows.filter(row=>visible.has(row.accountId)):capture.rows;
+  const page=renderEventPagination(view,rows.length,redraw);
+  total.textContent=label+(visible?' | '+rows.length+' visible':'')+' | Page '+(page.page+1)+' of '+page.pageCount;
+  total.setAttribute('aria-label',total.textContent);
+  const renderer=board.__pt062EventRows;
+  if(!rows.length||renderer?.version!==1){
+    container.textContent=rows.length?'Saved standings renderer unavailable.':!capture.entrants?'No entrants at this cutoff. Practice only.':'No saved results match your filters.';
+    return;
+  }
+  for(const row of rows.slice(page.offset,page.offset+20)){
+    const button=renderer.render(container,nativeEventRow(row,view.accountId,row.submittedAt));
+    button.type='button';button.tabIndex=-1;button.disabled=true;
+    button.setAttribute('aria-disabled','true');button.title='Verified time at capture';
+    button.querySelector('.left p:not(.position)')?.classList.add('event-time');
+    decorateEventRowPresentation(button,row);
+  }
+}
+
 export function installEvents(bridge){
   const normalKodubErp=createNormalKodubErpDecorator(bridge);
   const sessions=createEventSession();let capture=null,catalog=read(STORE,{periods:[],archives:[]}),catalogAt=0,catalogFreshUntil=0,fetching=null,flushing=false,dialog=null,returnFocus=null,selected=null,requestId=0,entryRequest=0;
@@ -1108,7 +1156,77 @@ export function installEvents(bridge){
     try{capture=installFinishCapture({Car:binding.Car,bindCar:car=>{const context=binding.bindCar(car);if(context){latestFinish=null;sessions.bind(context);}return context;},shouldCapture:context=>context.accountId===bridge.accountId()&&activePeriods().some(period=>period.trackId===context.trackId),validateFinish:binding.validateFinish,onFinish:captured,onError:()=>message('Event recording could not be captured. Your normal PB still saves.')});}
     catch(error){binding.stop();throw error;}
   }
+  const interimFor=p=>typeof bridge.readInterimEvent==='function'&&p?.scheduleOnly===true&&
+    ['weekly','daily','kodub'].includes(p.kind)&&p.archived!==true&&!p.historyOnly;
+  async function openInterim(period){
+    const viewer=bridge.accountId(),epoch=bridge.normalEventSnapshotEpoch?.(),source=bridge.readInterimEvent;
+    const keys=['id','kind','trackId','startsAt','endsAt','maxRp','entrantLimit'];
+    const original={...period};
+    const eligible=()=>{
+      if(!EVENT_RECORD_HASH.test(viewer)||typeof viewer!=='string'||!Number.isSafeInteger(epoch)||epoch<0||
+         bridge.accountId()!==viewer||bridge.normalEventSnapshotEpoch?.()!==epoch||bridge.readInterimEvent!==source||
+         bridge.snapshotOnly?.()!==true||!interimFor(period)||period.enabled===false||
+         now()<original.startsAt||now()>=original.endsAt||snapshotFetching.has(original.id))return false;
+      const live=(catalog.periods||[]).filter(p=>p?.id===original.id);
+      return live.length===1&&interimFor(live[0])&&live[0].enabled!==false&&
+        keys.every(k=>original[k]===live[0][k]&&period[k]===original[k]);
+    };
+    const hasBoard=()=>{
+      const saved=cache.get(original.id);
+      return saved&&(saved._eventSnapshotEpoch===undefined||saved._eventSnapshotEpoch===epoch);
+    };
+    if(!eligible()){
+      shell();body('<p role="status">Event selection changed. Reopen Events to check again.</p>');
+      return false;
+    }
+    if(hasBoard())return undefined;
+    shell();selectView('home');selected=null;
+    const owner=dialog,token=++requestId,attempt=++entryRequest;
+    const wanted=()=>dialog===owner&&requestId===token&&entryRequest===attempt&&bridge.accountId()===viewer;
+    body('<p role="status">Checking saved event standings...</p>');
+    let result=null;
+    try{result=await source(period,()=>wanted()&&eligible()&&!hasBoard());}catch{}
+    if(!wanted())return false;
+    // A real indexed board belongs to the original 561 path, even if empty.
+    if(eligible()&&result?.kind==='primary')return undefined;
+    let retired=false;
+    const current=()=>{
+      if(!retired)retired=!eligible()||hasBoard()||result?.kind!=='interim'||!result.current();
+      return !retired;
+    };
+    if(!current()){
+      body('<p role="status">Saved event standings unavailable. Reopen Events to check again.</p>');
+      return false;
+    }
+    const capture=result.capture;
+    const access={current,label:()=>current()?capture.rows.length+' verified / '+capture.entrants+
+      ' entrants at capture | Practice only | Non-final | '+capture.cutoff.slice(0,19).replace('T',' ')+' UTC':null};
+    // A transient non-submitting visit only. Never confirm a schedule, write a
+    // snapshot, enter a race, or merge local PBs into the frozen field.
+    sessions.leave();eventIntent=null;
+    const accountId=viewer;
+    const intent=archiveIntent={archive:true,period,periodId:period.id,trackId:period.trackId,accountId,
+      interim:{access,capture,opening:true}};
+    close();message('');nativeOpenPermit=true;
+    try{
+      if(await bridge.openTrack(period.trackId)===false)throw Error('Track unavailable');
+    }catch{
+      if(archiveIntent===intent){
+        archiveIntent=null;
+        if(bridge.accountId()===accountId){shell();body('<p>Saved event track unavailable.</p>');}
+      }
+      return false;
+    }finally{nativeOpenPermit=false;}
+    if(archiveIntent!==intent)return false;
+    if(!access.current()||bridge.accountId()!==accountId){archiveIntent=null;clearNativeView();return false;}
+    intent.interim.opening=false;
+    tick({cachedOnly:true});return archiveIntent===intent&&current();
+  }
   async function race(period,{direct=false}={}){
+    if(interimFor(period)){
+      const handled=await openInterim(period);
+      if(handled!==undefined)return handled;
+    }
     archiveIntent=null;if(direct)close();
     shell();selected=period;body('<p role="status">Opening event...</p><p>You can cancel with Close. Your saved PBs are unchanged.</p>');message('Preparing event racing.');
     const attempt=++entryRequest,accountId=bridge.accountId();
@@ -1137,6 +1255,7 @@ export function installEvents(bridge){
     catch(error){const ownsIntent=!!intent&&sessions.current()===intent&&eventIntent===intent;if(ownsIntent){sessions.leave();eventIntent=null;}if((attempt===entryRequest||ownsIntent)&&accountId===bridge.accountId()){shell();message(error.message);body('<p>The event track could not be opened. Your saved records are unchanged.</p>');}return false;}
   }
   async function openEvent({kind,trackId}={}){
+    const viewer=bridge.accountId(),epoch=bridge.normalEventSnapshotEpoch?.();
     archiveIntent=null;sessions.leave();eventIntent=null;tick();
     shell();selectView('home');selected=null;const token=++requestId;
     body('<p>Checking event availability...</p>');
@@ -1145,6 +1264,9 @@ export function installEvents(bridge){
       await loadCatalog();if(!dialog||token!==requestId)return false;
       const matches=activePeriods().filter(p=>p.kind===kind&&p.trackId===trackId);
       if(matches.length!==1){body('<p>This '+escape(kind)+' event is unavailable for this track. No event race was opened.</p>');return false;}
+      if(interimFor(matches[0])&&(bridge.accountId()!==viewer||bridge.normalEventSnapshotEpoch?.()!==epoch)){
+        body('<p>Event selection changed. Reopen Events to check again.</p>');return false;
+      }
       knownPeriods.set(matches[0].id,matches[0]);return await race(matches[0],{direct:true});
     }catch{if(dialog&&token===requestId)body('<p>Event availability could not be checked. Try again from Events. No event race was opened.</p>');return false;}
   }
@@ -1188,7 +1310,10 @@ export function installEvents(bridge){
     return '<small class="sq-event-card-summary">'+count+' '+(Number.isInteger(board.racerCount)||Number.isInteger(board.entrantCount)?'racers':'loaded racers')+' · '+entries.length+' verified'+pointTotal+'</small>'+
       (leader?'<small class="sq-event-card-leader">Leader: '+escape(displayName(leader))+' · '+time(leader.timeMs)+'</small>':'');
   }
-  function cards(periods,{details=false}={}){periods.forEach(p=>knownPeriods.set(p.id,p));return periods.map(p=>`<button type="button" class="sq-event-card" data-event-id="${escape(p.id)}" data-event-kind="${escape(p.kind)}"><span class="sq-event-thumb">${bridge.thumbnail(p.trackId)}</span><div class="sq-event-record">${recordMarkup(p)}</div><span><small>${escape(p.kind==='daily'?'DAILY EVENT':p.kind==='weekly'?'WEEKLY EVENT':p.kind==='kodub'?'KODUB WEEKLY':p.label||'EVENT')}</small><strong>${escape(periodName(p))}</strong><span class="sq-event-card-details"><span class="sq-event-reward"${p.scheduleOnly?' title="Scheduled reward cap. Scoring and published standings await event service confirmation."':''}>${escape(eventRewardLabel(p))}</span>${details?cardStandings(p):''}${Number.isInteger(p.entrantLimit)?`<small class="sq-event-capacity">Up to ${p.entrantLimit} racers</small>`:''}<small class="sq-event-reset">${now()<p.endsAt?'Resets':'Ended'} ${escape(reset(p))}</small></span></span></button>`).join('');}
+  function cards(periods,{details=false}={}){periods.forEach(p=>knownPeriods.set(p.id,p));return periods.map(p=>{
+    const interim=interimFor(p);
+    return `<button type="button" class="sq-event-card" ${interim?'data-sq-interim="true" ':''}data-event-id="${escape(p.id)}" data-event-kind="${escape(p.kind)}"><span class="sq-event-thumb">${bridge.thumbnail(p.trackId)}</span><div class="sq-event-record">${recordMarkup(p)}</div><span><small>${escape(p.kind==='daily'?'DAILY EVENT':p.kind==='weekly'?'WEEKLY EVENT':p.kind==='kodub'?'KODUB WEEKLY':p.label||'EVENT')}</small><strong>${escape(periodName(p))}</strong><span class="sq-event-card-details"><span class="sq-event-reward"${!interim&&p.scheduleOnly?' title="Scheduled reward cap. Scoring and published standings await event service confirmation."':''}>${interim?'Practice only | Check saved standings':escape(eventRewardLabel(p))}</span>${details&&!interim?cardStandings(p):''}${!interim&&Number.isInteger(p.entrantLimit)?`<small class="sq-event-capacity">Up to ${p.entrantLimit} racers</small>`:''}<small class="sq-event-reset">${now()<p.endsAt?'Resets':'Ended'} ${escape(reset(p))}</small></span></span></button>`;
+  }).join('');}
   function permanentCard(loading=false){
     const board=permanentRollingPolicy(permanent)?{...permanent,period:PERMANENT_ROLLING}:null;
     const counts=archivePeriodCounts(PERMANENT_ROLLING,board),own=counts.verifiedEntries.find(row=>row.accountId===bridge.accountId());
@@ -1294,7 +1419,7 @@ export function installEvents(bridge){
         if(typeof bridge.readStaticEventSnapshot!=='function')throw Error('Static event breakdowns are unavailable. Published lifetime ERP is unchanged.');
         const archives=await bridge.readStaticArchiveCatalog?.();if(!current())return;
         const periods=new Map();
-        for(const p of [...(catalog.periods||[]),...(archives?.archives||[])]){
+        for(const p of savedAwardPeriods(catalog,archives,now())){
           if(p?.kind!==filter||!p.id||!EVENT_RECORD_HASH.test(p.trackId||'')||!Number.isSafeInteger(p.startsAt)||!Number.isSafeInteger(p.endsAt)||p.endsAt<=p.startsAt)continue;
           const prior=periods.get(p.id);if(prior&&['kind','trackId','startsAt','endsAt'].some(key=>prior[key]!==p[key]))throw Error('Conflicting saved event identities.');
           periods.set(p.id,p);
@@ -1342,7 +1467,8 @@ export function installEvents(bridge){
   let nativeView=null,eventIntent=null,archiveIntent=null,featuredSelection=null;
   function isTrackNavigationCurrent(trackId,accountId=bridge.accountId()){
     const context=sessions.current()||archiveIntent;
-    return context?.trackId===trackId&&context.accountId===accountId&&bridge.accountId()===accountId;
+    return context?.trackId===trackId&&context.accountId===accountId&&bridge.accountId()===accountId&&
+      (!context.interim||context.interim.access.current());
   }
   async function openArchivedTrack(period,saved){
     if(period?.kind==='custom'||period?.historyOnly)return importArchived(period);
@@ -1499,6 +1625,7 @@ export function installEvents(bridge){
       ghost:preparedGhosts.get(eventReplayKey(session,period,row)+'_'+viewer)||null};
   }
   async function selectReplay(period,row,{silent=false}={}){
+    if(archiveIntent?.interim)return false;
     const session=sessions.current()||archiveIntent,viewer=bridge.accountId(),readReplay=session?.archive?bridge.readArchivedReplay:bridge.readReplay;
     if(!session||session.periodId!==period.id||session.accountId!==viewer||typeof readReplay!=='function'||row.replayUnavailable===true)return false;
     ++topSelectionToken;++replayRequest;cancelPendingEventGroups();pendingGhosts.delete(row.accountId);
@@ -1552,6 +1679,7 @@ export function installEvents(bridge){
     }catch(error){if(current())rememberReplayFailure(ghostKey,error);throw error;}
   }
   async function selectEventRows(first,last,fromTop=false,explicitRows=null){
+    if(archiveIntent?.interim)return;
     const view=nativeView,session=sessions.current()||archiveIntent,accountId=bridge.accountId();
     if(!view||!session||session.periodId!==view.periodId||session.accountId!==accountId)return;
     const readReplay=session.archive?bridge.readArchivedReplay:bridge.readReplay;
@@ -1622,6 +1750,7 @@ export function installEvents(bridge){
     return true;
   }
   function watchEvent(){
+    if(archiveIntent?.interim)return;
     const session=sessions.current()||archiveIntent;if(!session||session.accountId!==bridge.accountId())return;
     if(launching){message('Event Play is preparing the selected replays.');return;}
     if([...pendingGhosts.values()].some(row=>row.periodId===session.periodId&&row.accountId===session.accountId)){message('Selected replays are still loading. Wait or unselect them before watching.');return;}
@@ -1885,12 +2014,23 @@ export function installEvents(bridge){
   }
   function syncNativeBoard(session){
     const root=document.querySelector('.track-info-ui');
+    if(session?.interim){
+      const current=session===archiveIntent&&isTrackNavigationCurrent(session.trackId,session.accountId);
+      const binding=root?.__pt062EventWatch;
+      const matched=binding?.version===1&&binding.trackId===session.trackId;
+      if(!current||session.interim.opening||!matched){
+        if(session===archiveIntent&&(!current||(!session.interim.opening&&(root||session.interim.mounted))))archiveIntent=null;
+        clearNativeView();return;
+      }
+      session.interim.mounted=true;
+    }
     if(!session||!root){clearNativeView();return;}
     const period=session.period||knownPeriods.get(session.periodId)||(catalog.periods||[]).find(p=>p.id===session.periodId);
     if(!period)return;
     const accountId=bridge.accountId();
     if(accountId!==session.accountId){clearNativeView();return;}
-    if(nativeView&&(nativeView.root!==root||nativeView.periodId!==period.id||nativeView.accountId!==accountId))clearNativeView();
+    if(nativeView&&(nativeView.root!==root||nativeView.periodId!==period.id||nativeView.accountId!==accountId||
+       nativeView.interim!==session.interim))clearNativeView();
     if(!nativeView){
       const original=root.querySelector(':scope > .leaderboard-ui:not(.sq-event-board)');
       if(!original)return;
@@ -1927,6 +2067,7 @@ export function installEvents(bridge){
       if(!archiveMode){pbTitle=document.createElement('div');pbTitle.className='personal-best-title sq-event-personal-title';pbTitle.textContent='Event personal best';pb=document.createElement('div');pb.className='personal-best sq-event-personal';pb.style.setProperty('display','flex','important');const normalPb=side?.querySelector('.personal-best-title');if(normalPb)normalPb.before(pbTitle,pb);opponentsNote=document.createElement('div');opponentsNote.className='opponents-container sq-event-opponents';opponentsNote.textContent='Event ghosts are not available. Normal PB ghosts are not used.';opponents?.after(opponentsNote);}
       const contextMenuHandler=archiveMode?null:event=>event.stopPropagation();
       const view=nativeView={root,board,nativeMarkup,nativeButtonWrapper,buttonPlaceholder,nativeButtons,eventBack,nativeBack,nativeDisplay,nativeTitle,pb,pbTitle,watch,watchDisabled:watch?.disabled,opponents,opponentsNote,period,periodId:period.id,accountId,page:0,onlyVerified:false,signature:'',carStyles:new WeakMap(),archive:archiveMode,snapshot:session.snapshot,contextMenuHandler};
+      view.interim=session.interim;
       view.deferredCarRows=new Set();
       if(!archiveMode){if(typeof IntersectionObserver==='function')view.carObserver=new IntersectionObserver(entries=>handleEventCarIntersections(view,entries,renderCachedCar),{root:board.querySelector('.container'),rootMargin:'50px'});board.addEventListener('contextmenu',contextMenuHandler);
         const verified=buttonWrapper.querySelector('.only-verified');verified.onclick=()=>{view.onlyVerified=!view.onlyVerified;verified.classList.toggle('disabled',!view.onlyVerified);verified.setAttribute('aria-pressed',String(view.onlyVerified));view.page=0;view.signature='';view.quickSignature='';syncNativeBoard(session);};
@@ -1949,6 +2090,12 @@ export function installEvents(bridge){
       };
     }
     const view=nativeView;
+    if(view.interim){
+      renderInterimStandings(view,bridge,periodName(period),()=>{
+        if(nativeView===view&&archiveIntent===session)syncNativeBoard(session);
+      });
+      return;
+    }
     if(view.archive){syncNativeArchiveBoard(view);return;}
     const quickBoard=cache.get(period.id);
     if(quickBoard&&view.signature){
@@ -2070,13 +2217,14 @@ export function installEvents(bridge){
     for(const [kind,selector] of [['weekly','.weekly-cup'],['daily','.daily-card']]){
       const card=ranked?.querySelector(selector),button=card?.querySelector('.competition-feature-button');if(!button)continue;
       const matches=activePeriods().filter(p=>p.kind===kind),period=matches.length===1?matches[0]:null;
-      const signature=JSON.stringify([period?.id,period?.trackId,period?.endsAt,period?.maxRp,period?.scheduleOnly]);if(button.dataset.eventBinding===signature)continue;button.dataset.eventBinding=signature;
+      const interim=interimFor(period);
+      const signature=JSON.stringify([period?.id,period?.trackId,period?.endsAt,period?.maxRp,period?.scheduleOnly,!!interim]);if(button.dataset.eventBinding===signature)continue;button.dataset.eventBinding=signature;
       button.dataset.eventKind=kind;button.dataset.eventId=period?.id||'';button.removeAttribute('data-track-id');
       const kicker=kind==='weekly'?'WEEKLY EVENT':'DAILY EVENT';card.setAttribute('aria-label',kicker);button.setAttribute('aria-label',period?'Open '+kicker+': '+info(period.trackId).name:'Browse events: '+kicker+' unavailable');
       const put=(selector,text)=>{const node=button.querySelector(selector);if(node)node.textContent=text;};
-      put('.competition-kicker',kicker);put('.competition-track-name',period?eventPeriodDisplayName(period,info,'footer'):'No active event');put('.competition-result',period?eventRewardLabel(period):'Browse Events for availability');
-      const result=button.querySelector('.competition-result');if(result){result.title=period?.scheduleOnly?'Practice follows the saved schedule. The server has not confirmed this event or its scoring. Event RP is not guaranteed.':'';result.setAttribute('aria-label',result.textContent+(result.title?'. '+result.title:''));}
-      if(period?.scheduleOnly)button.setAttribute('aria-label','Practice '+kicker+': '+info(period.trackId).name+'. '+eventRewardLabel(period)+'. '+(result?.title||'Event RP is not guaranteed.'));
+      put('.competition-kicker',kicker);put('.competition-track-name',period?eventPeriodDisplayName(period,info,'footer'):'No active event');put('.competition-result',interim?'Practice only | Check saved standings':period?eventRewardLabel(period):'Browse Events for availability');
+      const result=button.querySelector('.competition-result');if(result){result.title=interim?'Read-only capture. Not live or final.':period?.scheduleOnly?'Practice follows the saved schedule. The server has not confirmed this event or its scoring. Event RP is not guaranteed.':'';result.setAttribute('aria-label',result.textContent+(result.title?'. '+result.title:''));}
+      if(!interim&&period?.scheduleOnly)button.setAttribute('aria-label','Practice '+kicker+': '+info(period.trackId).name+'. '+eventRewardLabel(period)+'. '+(result?.title||'Event RP is not guaranteed.'));
       const image=button.querySelector('.competition-feature-image');if(image)image.innerHTML=period?bridge.thumbnail(period.trackId):'';
       const note=card.querySelector(':scope > small');if(note){
         if(period){const local=document.createElement('strong');local.textContent=reset(period);note.replaceChildren(document.createTextNode('Resets'),document.createElement('br'),local);note.title='Event ends '+new Intl.DateTimeFormat(undefined,{dateStyle:'full',timeStyle:'long'}).format(period.endsAt);}
@@ -2146,6 +2294,7 @@ export function installEvents(bridge){
       if(navigation.page)nativeView.changePage?.(navigation.page-1);
       return;
     }
+    if(nativeView.interim)return;
     const code=String(event.code||'').match(/^(?:Digit|Numpad)([0-9])$/);
     const digit=code?Number(code[1])||10:/^[0-9]$/.test(event.key)?Number(event.key)||10:null;
     let action=null;
@@ -2269,5 +2418,7 @@ export function installEvents(bridge){
     ensureCapture();
     tick({cachedOnly:true});
   }
-  return {prepareCapture,decorateNormalLeaderboardRow:(button,row,trackId)=>{normalKodubErp.decorate(button,row,trackId);normalRollingErp.decorate(button,row,trackId);},invalidateNormalLeaderboardERP:normalKodubErp.invalidate,captureReady:()=>!!capture,finishPositions,isTrackNavigationCurrent,isEntered:trackId=>sessions.current()?.trackId===trackId,featuredSection:selection=>{void standingsPreview.load();if(selection?.matches?.('.track-selection-ui'))featuredSelection=selection;return ensureFeaturedSection(document,selection);},open,openEvent,totals,tick,flush,getOwnReplay,resumeRace,refreshCatalog:loadCatalog,leave(){entryRequest++;sessions.leave();eventIntent=null;archiveIntent=null;tick();}};
+  return {invalidateSnapshot(){
+    if(archiveIntent?.interim)syncNativeBoard(archiveIntent);
+  },prepareCapture,decorateNormalLeaderboardRow:(button,row,trackId)=>{normalKodubErp.decorate(button,row,trackId);normalRollingErp.decorate(button,row,trackId);},invalidateNormalLeaderboardERP:normalKodubErp.invalidate,captureReady:()=>!!capture,finishPositions,isTrackNavigationCurrent,isEntered:trackId=>sessions.current()?.trackId===trackId,featuredSection:selection=>{void standingsPreview.load();if(selection?.matches?.('.track-selection-ui'))featuredSelection=selection;return ensureFeaturedSection(document,selection);},open,openEvent,totals,tick,flush,getOwnReplay,resumeRace,refreshCatalog:loadCatalog,leave(){entryRequest++;sessions.leave();eventIntent=null;archiveIntent=null;tick();}};
 }

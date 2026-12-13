@@ -23,7 +23,63 @@ function freezeCertifiedOverall(value){
 const SNAPSHOT_CHUNK_TIMEOUT_MS=15000;
 const COMPRESSED_CACHE_READ_BUDGET_MS=50;
 // Public, same-origin backups never replace the authoritative PB submission path.
-export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now,packed=false,bootstrap=false,optimizedIndex=false,publication=null,byteCache,onRead,beforeGenerationChange,onGenerationChange,prepareRecording,onPlaybackFailure,payloadShards=documentSnapshotPayloadShards()}){
+const interimKey='events-interim.json';
+const periodKeys=['id','kind','trackId','startsAt','endsAt','maxRp'];
+const boardKeys=['period','cutoff','archived','final','verifiedCount','entrantCount','entries'];
+const entryKeys=['accountId','name','timeMs','rank','submittedAt','verified'];
+const exactKeys=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
+const eventHash=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
+const sameWindow=(a,b)=>periodKeys.every(k=>a[k]===b[k]);
+function timedWindow(p){
+  if(!p||!eventHash(p.trackId)||!Number.isSafeInteger(p.startsAt)||p.startsAt<=0||
+     !Number.isSafeInteger(p.endsAt)||p.endsAt>8640000000000000||p.endsAt<=p.startsAt)return false;
+  const daily=p.kind==='daily',week=p.kind==='weekly',day=86400000;
+  if(p.endsAt-p.startsAt!==(daily?day:7*day))return false;
+  if(p.kind==='kodub')return p.id==='kodub_'+p.endsAt&&p.maxRp===700;
+  const date=new Date(p.startsAt);
+  return (daily||week&&date.getUTCDay()===1)&&p.startsAt%day===0&&p.maxRp===(daily?100:500)&&
+    p.id===(daily?'d_':'w_')+date.toISOString().slice(0,10).replaceAll('-','');
+}
+
+// This file is not an event award source. Validate the entire small document,
+// then expose only the requested frozen field, not a reusable snapshot object.
+function savedField(text,index,period){
+  const value=JSON.parse(text);
+  if(!exactKeys(value,['schema','generation','boards'])||value.schema!=='ranked-events-interim-v1'||
+     value.generation!==index.generation||!Array.isArray(value.boards)||!value.boards.length||value.boards.length>3)return null;
+  const kinds=new Set();
+  let field=null;
+  for(const board of value.boards){
+    if(!exactKeys(board,boardKeys)||board.archived!==false||board.final!==false||
+       !exactKeys(board.period,periodKeys)||!timedWindow(board.period))return null;
+    const {period:p,cutoff,verifiedCount,entrantCount,entries}=board;
+    const at=Date.parse(cutoff);
+    if(kinds.has(p.kind)||Object.hasOwn(index.files,'events/'+p.id+'.json')||
+       typeof cutoff!=='string'||!Number.isSafeInteger(at)||new Date(at).toISOString()!==cutoff||
+       at<p.startsAt||at>=p.endsAt||at>index.publishedAt||
+       !Number.isSafeInteger(entrantCount)||entrantCount<0||entrantCount>2000||
+       !Array.isArray(entries)||entries.length!==verifiedCount||verifiedCount>entrantCount)return null;
+    kinds.add(p.kind);
+    const seen=new Set();
+    for(const [i,row] of entries.entries()){
+      const prev=entries[i-1];
+      if(!exactKeys(row,entryKeys)||row.verified!==true||!eventHash(row.accountId)||seen.has(row.accountId)||
+         typeof row.name!=='string'||!row.name.trim()||row.name.length>24||/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(row.name)||
+         !Number.isSafeInteger(row.timeMs)||row.timeMs<1||row.timeMs>300000||
+         !Number.isSafeInteger(row.submittedAt)||row.submittedAt<p.startsAt||row.submittedAt>at||
+         prev&&prev.timeMs>row.timeMs)return null;
+      const tied=prev?.timeMs===row.timeMs;
+      if(tied&&prev.accountId>=row.accountId||row.rank!==(tied?prev.rank:i+1))return null;
+      seen.add(row.accountId);
+      Object.freeze(row);
+    }
+    if(sameWindow(period,p))field=Object.freeze({rows:Object.freeze(entries),entrants:entrantCount,cutoff});
+  }
+  return field;
+}
+
+export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now,packed=false,bootstrap=false,optimizedIndex=false,publication=null,eventPackage=null,byteCache,onRead,beforeGenerationChange,onGenerationChange,prepareRecording,onPlaybackFailure,payloadShards=documentSnapshotPayloadShards()}){
+  const eventPin=packed&&eventPackage?.generation===103&&eventHash(eventPackage.indexSha256)?eventPackage.indexSha256:null;
   let payloadMapping=parseSnapshotPayloadShards(payloadShards);
   const pending=new Map(),saved=new Map(),retryAt=new Map(),payloadPending=new Map();
   const lookupCache=new Map(),lookupPending=new Map(),lookupRetryAt=new Map();let manifestValue=null;
@@ -95,7 +151,14 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
         if(compact&&optimizedIndex&&!fastIndexDisabled&&(response.status===404||response.status===410))response=await fetchSnapshot(new URL('bootstrap-index.json',requestedBase),{credentials:'omit',cache,signal:AbortSignal.timeout(5000)});
         if(compact&&(response.status===404||response.status===410))return null;
         if(!response.ok){const error=Error('Snapshot index unavailable');error.status=response.status;error.base=requestedBase.href;throw error;}
-        const text=await responseBody(response,'text');if(text.length>(compact?2:24)*1024*1024)throw integrityError('Snapshot index too large');
+        // Preserve the exact index bytes for the opt-in trust check. An invalid
+        // event pin must not change the normal reader's success or retry policy.
+        const raw=eventPin&&!compact&&/\/public-snapshots103\/$/.test(requestedBase.pathname)?
+          new Uint8Array(await responseBody(response,'arrayBuffer')):null;
+        const text=raw?new TextDecoder().decode(raw):await responseBody(response,'text');
+        if(text.length>(compact?2:24)*1024*1024)throw integrityError('Snapshot index too large');
+        const eventDigest=raw&&raw.length<=24*1024*1024&&globalThis.crypto?.subtle?crypto.subtle.digest('SHA-256',raw)
+          .then(bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')).catch(()=>null):null;
         let index;try{index=JSON.parse(text);}catch{throw integrityError('Invalid snapshot index JSON');}
         const compactRecords=index?.compactIndexVersion===1;
         if(!index||typeof index!=='object'||Array.isArray(index)||index.schemaVersion!==1||index.encoding!=='gzip-xor-a7-v1'||!index.files||typeof index.files!=='object'||Array.isArray(index.files)||
@@ -116,7 +179,7 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
         if(requestedGeneration===generation)packagePublishedAt=Number.isSafeInteger(index.publishedAt)&&index.publishedAt>0?index.publishedAt:snapshotPublicationTime(publication,requestedBase.href,index,now());
         // Hash lazily, only when an official track actually uses a first-page certificate.
         const binding=compact&&index.generation===101?{text}:null;
-        return {index,base:requestedBase,generation:requestedGeneration,binding};
+        return {index,base:requestedBase,generation:requestedGeneration,binding,eventDigest};
       });
       let tracked;
       tracked=request.catch(error=>{
@@ -266,7 +329,7 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
     if(total!==record.decodedBytes)throw integrityError('Snapshot length mismatch');
     const output=new Uint8Array(total);let offset=0;for(const chunk of chunks){output.set(chunk,offset);offset+=chunk.length;}
     if(originalBytes)rememberCompressed(diskKey,originalBytes);
-    return new TextDecoder().decode(output);
+    return new TextDecoder('utf-8',{fatal:logical===interimKey}).decode(output);
     });
     if(payloadPending.size<64){
       payloadPending.set(payloadKey,request);
@@ -849,6 +912,54 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
     const epoch=generation;
     const reader=await getNativeWindowReader();
     return epoch===generation&&reader?reader(request):null;
+  };
+  // Explicit event visits only. A partial index, 404, null board or cached
+  // failure is never negative evidence. Do not use pointer recovery here.
+  read.interimEvent=async(period,wanted=()=>true)=>{
+    if(!eventPin||!timedWindow(period))return null;
+    const epoch=generation,base=packageBase.href,identity={...period};
+    const valid=()=>epoch===generation&&base===packageBase.href&&read.packageInfo().generation===103&&
+      period.scheduleOnly===true&&period.archived!==true&&period.enabled!==false&&!period.historyOnly&&
+      sameWindow(period,identity)&&now()>=identity.startsAt&&now()<identity.endsAt;
+    const current=()=>valid()&&wanted();
+    try{
+      if(!current())return null;
+      const full=await loadPackageIndex(false),index=full.index;
+      if(!current()||full.generation!==epoch||full.base.href!==base||index.generation!==103||
+         index.partial!==undefined&&index.partial!==false||index.fallbackIndex!==undefined||
+         !Number.isSafeInteger(index.publishedAt)||index.publishedAt>now()||
+         await full.eventDigest!==eventPin||!current())return null;
+      const path='events/'+identity.id+'.json',record=index.files[interimKey];
+      if(preferBootstrap){
+        const pack=await loadPackageIndex(true);
+        if(!current()||!pack||pack.generation!==epoch||pack.base.href!==base||
+           pack.index.generation!==index.generation||pack.index.publishedAt!==index.publishedAt)return null;
+        for(const key of [path,interimKey]){
+          const a=pack.index.files[key],b=index.files[key];
+          if(a?.sha256!==b?.sha256||a?.decodedBytes!==b?.decodedBytes)return null;
+        }
+      }
+      if(Object.hasOwn(index.files,path)){
+        // Never take an index hit alone as a usable board. A broken primary
+        // stops this visit instead of downgrading it to a saved projection.
+        const primary=index.files[path];
+        const body=await packedTextAtCurrent(path,epoch,{trustedRecord:primary,expected:primary.sha256});
+        if(!body||!current())return null;
+        const board=JSON.parse(body);
+        if(board?.id!==identity.id||!board.period||!sameWindow(board.period,identity)||
+           board.archived===true||board.period.archived===true||board.period.scheduleOnly===true||
+           board.period.enabled===false||!Array.isArray(board.entries)||!Number.isSafeInteger(board.updatedAt)||
+           board.updatedAt<0||board.updatedAt>index.publishedAt)return null;
+        return Object.freeze({kind:'primary'});
+      }
+      if(!record||record.decodedBytes>256*1024)return null;
+      const text=await packedTextAtCurrent(interimKey,epoch,{trustedRecord:record,expected:record.sha256});
+      if(!current()||!text)return null;
+      const capture=savedField(text,index,identity);
+      if(!capture||!current()||period.entrantLimit!==undefined&&
+         (!Number.isSafeInteger(period.entrantLimit)||period.entrantLimit<1||capture.entrants>period.entrantLimit))return null;
+      return Object.freeze({kind:'interim',capture,current:()=>valid()&&now()>=index.publishedAt});
+    }catch{return null;}
   };
   Object.defineProperty(read,'packageInfo',{value:()=>Object.freeze({
     generation:Number(/(?:^|\/)public-snapshots([1-9]\d*)\/$/.exec(packageBase.pathname)?.[1]||0),
