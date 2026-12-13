@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 570,
+  "number": 572,
   "version": "0.6.3",
-  "revision": 476,
+  "revision": 477,
   "notes": [
-    "Longer saved replays that passed verification can now start in Watch and Race again."
+    "Open Mount Eridanus from the featured tile or Event Standings before its first standings arrive. Practice runs are not submitted."
   ],
-  "preparedAt": "2026-12-13T14:50:46.237Z",
-  "committedAt": "2026-12-13T14:50:47.000Z"
+  "preparedAt": "2026-12-13T20:42:04.688Z",
+  "committedAt": "2026-12-13T20:42:05.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
