@@ -2,16 +2,26 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 562,
+    "number": 563,
     "version": "0.6.3",
-    "revision": 468,
+    "revision": 469,
     "notes": [
-      "Ranked adds 2,284 verified results and 269 faster personal bests across 159 tracks from the December 12 capture. Overall and profiles reflect those changes.",
-      "Winter 3 and lu muvimento now include final standings, replays and Event RP for 51 placements. Earlier awards are preserved.",
-      "For selected active events you can see saved standings and the time of the check. They are not live scores. Practice runs do not award Event RP."
+      "Your personal best now counts down to an ordinal place on the finish line, even when playing as a guest. It compares your time with the saved field and leaves the time on its own when a place can't be calculated.",
+      "Pressing Space as a track opens starts Play even when the outgoing track card still has keyboard focus."
     ]
   },
   "entries": [
+    {
+      "number": 562,
+      "title": "Publish verified Ranked additions, final event standings and dated event views",
+      "commit": "6bd35f64bdad328fdb840853f08413c2fb3e16b4",
+      "committedAt": "2026-12-13T03:14:44.000Z",
+      "notes": [
+        "Ranked adds 2,284 verified results and 269 faster personal bests across 159 tracks from the December 12 capture. Overall and profiles reflect those changes.",
+        "Winter 3 and lu muvimento now include final standings, replays and Event RP for 51 placements. Earlier awards are preserved.",
+        "For selected active events you can see saved standings and the time of the check. They are not live scores. Practice runs do not award Event RP."
+      ]
+    },
     {
       "number": 561,
       "title": "Publish scoped Ranked results, Workshop styles and archived event credit",
@@ -184,15 +194,6 @@ const historyData = {
       "notes": [
         "Ranked snapshot 101 adds 2,912 verified results and 513 faster personal bests across 189 tracks.",
         "Overall standings were recalculated and profiles now include current equipped Workshop car parts. Event standings and Event RP carry forward unchanged."
-      ]
-    },
-    {
-      "number": 542,
-      "title": "Fix Ranked Pages Archive Format",
-      "commit": "b36bc6cb14e1451e8b5452dc5c305271b0c7957e",
-      "committedAt": "2026-12-07T02:20:24.000Z",
-      "notes": [
-        "Corrected the GitHub Pages deployment archive format. Ranked standings are unchanged."
       ]
     }
   ],

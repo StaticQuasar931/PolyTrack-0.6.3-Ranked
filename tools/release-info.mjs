@@ -1,14 +1,13 @@
 const releaseInfo = {
-  "number": 562,
+  "number": 563,
   "version": "0.6.3",
-  "revision": 468,
+  "revision": 469,
   "notes": [
-    "Ranked adds 2,284 verified results and 269 faster personal bests across 159 tracks from the December 12 capture. Overall and profiles reflect those changes.",
-    "Winter 3 and lu muvimento now include final standings, replays and Event RP for 51 placements. Earlier awards are preserved.",
-    "For selected active events you can see saved standings and the time of the check. They are not live scores. Practice runs do not award Event RP."
+    "Your personal best now counts down to an ordinal place on the finish line, even when playing as a guest. It compares your time with the saved field and leaves the time on its own when a place can't be calculated.",
+    "Pressing Space as a track opens starts Play even when the outgoing track card still has keyboard focus."
   ],
-  "preparedAt": "2026-12-13T03:14:43.243Z",
-  "committedAt": "2026-12-13T03:14:44.000Z"
+  "preparedAt": "2026-12-13T05:14:24.511Z",
+  "committedAt": "2026-12-13T05:16:31.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

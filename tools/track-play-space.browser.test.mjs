@@ -9,7 +9,7 @@ const start=source.indexOf('  let trackLeaderboardSpaceHeld=false;');
 const end=source.indexOf('  function shortcutDigit(',start);
 assert.ok(start>0&&end>start);
 let browser;
-before(async()=>{browser=await chromium.launch({headless:true});});
+before(async()=>{browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE||undefined});});
 after(async()=>{await browser?.close();});
 
 async function fixture(t,event=false){
@@ -44,6 +44,24 @@ for(const event of [false,true])test(`${event?'event':'normal'} racer focus: Spa
   await page.keyboard.press('Enter');assert.equal(await page.evaluate(()=>counts.row),1);
   await page.keyboard.press('Space');assert.equal(await page.evaluate(()=>counts.play),2);
   assert.equal(await page.evaluate(()=>counts.row),1);
+});
+
+test('Space follows the visible board when the outgoing picker still holds focus',async t=>{
+  const page=await fixture(t);
+  await page.evaluate(()=>{
+    const picker=document.createElement('div');
+    picker.className='track-selection-ui';
+    picker.innerHTML='<div class="track"><button><span class="track-title">Summer 1</span></button></div>';
+    document.body.append(picker);
+    const card=picker.querySelector('button');
+    card.onclick=()=>counts.wrong++;
+    card.focus();
+  });
+  await page.keyboard.press('Space');
+  assert.deepEqual(await page.evaluate(()=>[counts.play,counts.wrong]),[0,1]);
+  await page.evaluate(()=>document.querySelector('.track-selection-ui').classList.add('hidden'));
+  await page.keyboard.press('Space');
+  assert.deepEqual(await page.evaluate(()=>[counts.play,counts.wrong]),[1,1]);
 });
 
 test('held Space cannot launch repeatedly or activate a racer on keyup after Play changes screens',async t=>{
@@ -104,5 +122,5 @@ test('typing, modifiers, Overall, dialogs and other focused buttons keep their n
 test('capture listeners are installed before bubble shortcuts and reset held keys on blur',()=>{
   assert.match(source,/window\.addEventListener\('keydown',handleTrackLeaderboardPlayShortcut,true\)/);
   assert.match(source,/window\.addEventListener\('keyup',handleTrackLeaderboardPlayShortcut,true\)/);
-  assert.match(source,/window\.addEventListener\('blur',\(\)=>\{trackLeaderboardSpaceHeld=false;\}\)/);
+  assert.match(source,/window\.addEventListener\('blur',\(\)=>\{trackLeaderboardSpaceHeld=false;nearbyGhostKeyHeld='';\}\)/);
 });

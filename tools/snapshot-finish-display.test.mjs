@@ -21,6 +21,8 @@ function finishContext(rows,local=[],options={}){
     mirrorRaceResult:async(url,body)=>{const result={accountId,trackId,timeMs:55,frames:55,uploadId:99,...options.result};
       saved.push(JSON.parse(body).recording);options.duringSave?.(context);return result;}});
   context.saved=saved;context.board=board;
+  context.localRaceRowsForTrack=id=>local.filter(row=>row.trackId===id);
+  vm.runInContext(section('  function localPersonalBestMs(', '\n  function '),context);
   vm.runInContext(section('  function localTrackDisplayEntries(', '  function computeTrackTopEntries('),context);
   vm.runInContext(section('  async function confirmedNativeFinishPosition(', '  function makeLeaderboardPayload('),context);
   const start=source.indexOf('        const scope={viewer:activeRankedAccountId()');
@@ -169,18 +171,16 @@ test('return to A, refreshed board during hashing and event visits suppress a no
 });
 test('missing board updates in place, without a second submission or stale session leak',async()=>{
   const c=finishContext([{...confirmed,accountId:'rival',timeMs:44}],[],{board:{complete:false},result:{permissionDenied:true}});
-  const queue=[],labels=[];
-  c.setTimeout=cb=>queue.push(cb);
-  const host={isConnected:true,querySelector:()=>({textContent:'00:00.055',after:l=>labels.push(l)})};
-  c.document.querySelector=()=>host;
-  c.document.createElement=()=>({style:{},setAttribute(){},remove(){this.removed=true;}});
+  const ui=mountFinish(c);
   assert.equal(await c.finish(),99);
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.match(labels[0].textContent,/pending/);
-  c.board.complete=true;c.trackCacheGeneration++;queue.shift()();
-  assert.match(labels[0].textContent,/Would place #2/);
-  c.ghostAccountVisit+=3;queue.shift()();
-  assert.equal(labels[0].removed,true);assert.equal(labels.length,1);
+  await ui.advance(1800);
+  ui.timeOnly();
+  c.board.complete=true;c.trackCacheGeneration++;
+  await ui.advance(500);
+  ui.check('2nd');
+  c.ghostAccountVisit+=3;
+  await ui.advance(500);
+  ui.check('');
   assert.deepEqual(c.saved,['recorded-run']);
 });
 
@@ -210,11 +210,7 @@ test('complete local comparison matches the native display ordering across track
 
 test('immediate Play uses at most one complete same-package page, with late visit rejection',async()=>{
   for(const mode of ['ok','partial','wrong-course','rotated','revisit','offline','wrong-total','not-certified']){
-    const c=finishContext([],[],{missing:true}),queue=[],labels=[];
-    c.setTimeout=cb=>queue.push(cb);
-    c.document.querySelector=()=>host;
-    const host={isConnected:true,querySelector:()=>({textContent:'00:00.055',after:l=>labels.push(l)})};
-    c.document.createElement=()=>({style:{},setAttribute(){},remove(){this.removed=true;}});
+    const c=finishContext([],[],{missing:true}),ui=mountFinish(c);
     let calls=0,epoch=4;
     c.publicSnapshotReaderPromise=Promise.resolve({
       packageInfo:()=>({epoch,generation:101,baseUrl:'local'}),
@@ -229,55 +225,164 @@ test('immediate Play uses at most one complete same-package page, with late visi
       }
     });
     assert.equal(await c.finish(),99);
-    await new Promise(resolve=>setImmediate(resolve));
-    assert.equal(calls,1);
-    if(mode==='revisit'){assert.ok(labels[0].removed);continue;}
-    if(mode==='ok')assert.match(labels[0].textContent,/Would place #2/);
-    else assert.match(labels[0].textContent,/pending/,mode);
+    await ui.advance(0);
+    assert.equal(calls,1,mode);
+    ui.timeOnly();
     assert.deepEqual(c.saved,['recorded-run']);
-    c.trackCacheGeneration++;queue.shift()();
-    await new Promise(resolve=>setImmediate(resolve));
-    assert.equal(calls,1);
-    if(mode==='ok')assert.match(labels[0].textContent,/Would place #2/);
+    c.trackCacheGeneration++;
+    await ui.advance(500);
+    assert.equal(calls,1,mode);
+    ui.timeOnly();
+    await ui.advance(1000);
+    if(mode==='ok'){
+      ui.check('2nd');
+      assert.equal(calls,1);
+    }else ui.timeOnly();
   }
 });
 
 test('event finish stays with its own announcer; late results never attach to a replacement screen',async()=>{
   for(const mode of ['event','replaced','signedOut']){
-    const c=finishContext([],[],{eventUi:{finishPositions:()=>null,isEntered:()=>mode==='event'},
-      duringSave:()=>{if(mode==='replaced')host={...host};}});
-    const queue=[],labels=[];
-    let host={isConnected:true,querySelector:()=>({textContent:'00:00.055',after:l=>labels.push(l)})};
+    const rows=mode==='signedOut'?[]:[{...confirmed,accountId:'rival',timeMs:44}];
+    const c=finishContext(rows,[],{eventUi:{finishPositions:()=>null,isEntered:()=>mode==='event'},
+      duringSave:()=>{if(mode==='replaced')ui.replaceHost();}});
+    const ui=mountFinish(c);
     if(mode==='signedOut')c.window.firebase.auth=()=>({currentUser:null});
-    c.document.querySelector=()=>host;
-    c.document.createElement=()=>({style:{},setAttribute(){},remove(){this.removed=true;}});
-    c.setTimeout=cb=>queue.push(cb);
     assert.equal(await c.finish(),99);
     assert.deepEqual(c.saved,['recorded-run']);
+    await ui.advance(1600);
+    ui.timeOnly();
     if(mode==='signedOut'){
-      assert.match(labels[0].textContent,/pending/);
-      assert.doesNotMatch(labels[0].textContent,/signed out|#\d/i);
-      c.ghostAccountVisit++;queue.shift()();assert.ok(labels[0].removed);
-    }else assert.equal(labels.length,0);
+      c.ghostAccountVisit++;
+      c.board.entries.push({...confirmed,accountId:'other'});c.board.totalEntries=1;c.trackCacheGeneration++;
+      await ui.advance(2000);
+      ui.timeOnly();
+    }
   }
 });
 
+// One monotonic timeline: timer deadlines, then frames on a 16 ms grid.
+function finishClock(c){
+  let now=0,id=0;
+  const jobs=new Map(),flush=()=>new Promise(done=>setImmediate(done));
+  function enqueue(fn,at,frame=false){
+    jobs.set(++id,{id,at,fn,frame});
+    return id;
+  }
+  c.Date=class extends Date {
+    constructor(...args){super(...(args.length?args:[c.Date.now()]));}
+    static now(){return 1700000000000+now;}
+  };
+  c.performance={now:()=>3200+now};
+  c.setTimeout=(fn,ms=0,...args)=>enqueue(()=>fn(...args),now+Math.max(0,ms));
+  c.requestAnimationFrame=fn=>enqueue(fn,now+16-now%16,true);
+  c.cancelAnimationFrame=c.clearTimeout=key=>{jobs.delete(key);};
+  Object.assign(c.window,{Date:c.Date,performance:c.performance,setTimeout:c.setTimeout,clearTimeout:c.clearTimeout,
+    requestAnimationFrame:c.requestAnimationFrame,cancelAnimationFrame:c.cancelAnimationFrame});
+  async function advance(ms){
+    const end=now+ms;
+    await flush();
+    for(let count=0;;count++){
+      assert.ok(count<2000,'runaway finish callbacks');
+      const job=[...jobs.values()].sort((a,b)=>a.at-b.at||a.frame-b.frame||a.id-b.id)[0];
+      if(!job||job.at>end)break;
+      now=job.at;jobs.delete(job.id);
+      job.fn(c.performance.now());
+      await flush();
+    }
+    now=end;
+  }
+  return {advance,now:()=>now,pending:(frame=false)=>[...jobs.values()].filter(j=>j.frame===frame).length};
+}
+
 function mountFinish(c){
-  const jobs=[],labels=[],attributes={},slot={textContent:''},classes=new Set();
-  const line={after(node){labels.push(node);node.parentNode=this;},classList:{add:x=>classes.add(x),remove:x=>classes.delete(x)},
-    querySelector:s=>s==='.position'?slot:null};
-  const host={isConnected:true,contains:node=>node.parentNode===line,
-    querySelector:s=>s==='.current'?line:{textContent:'00:00.055'}};
-  c.document.querySelector=()=>host;
-  c.document.createElement=()=>({style:{},setAttribute(k,v){attributes[k]=v;},remove(){this.removed=true;this.parentNode=null;}});
-  c.setTimeout=cb=>jobs.push(cb);
-  return {jobs,labels,slot,attributes,classes,host};
+  const clock=finishClock(c),writes=[],reveals=[],extra=[],metadata=[];
+  // Record mutations outside the VM: refresh().catch(clear) must not swallow a failed assertion.
+  function node(className,text=''){
+    const attrs=new Map(),classes=new Set(className.split(' '));
+    function toggle(name,on=!classes.has(name)){
+      if(name==='show-position'&&on&&!classes.has(name))reveals.push(clock.now());
+      if(on)classes.add(name);else classes.delete(name);
+      return on;
+    }
+    const attach=child=>{extra.push(child);if(child&&typeof child==='object')child.parentNode=el;};
+    const el={style:{},isConnected:true,childElementCount:0,
+      get className(){return [...classes].join(' ');},
+      set className(value){classes.clear();for(const name of value.split(/\s+/))toggle(name,true);},
+      get parentElement(){return this.parentNode;},
+      classList:{contains:x=>classes.has(x),add:x=>toggle(x,true),remove:x=>toggle(x,false),toggle},
+      get textContent(){return text;},set textContent(value){
+        if(className==='position')writes.push([clock.now(),value]);
+        else extra.push(className+' text');
+        text=value;
+      },
+      get title(){return attrs.get('title')||'';},set title(value){this.setAttribute('title',value);},
+      get ariaLabel(){return this.getAttribute('aria-label');},set ariaLabel(value){this.setAttribute('aria-label',value);},
+      setAttribute(k,v){attrs.set(k,String(v));metadata.push([k,String(v)]);},
+      getAttribute:k=>attrs.get(k)??null,removeAttribute:k=>attrs.delete(k),
+      set innerHTML(value){extra.push('innerHTML');},set innerText(value){extra.push('innerText');},
+      after:attach,append:attach,appendChild:attach,insertAdjacentHTML:attach,
+      remove(){this.isConnected=false;this.parentNode=null;}};
+    return el;
+  }
+  const host=node('time-announcer-ui'),line=node('current'),slot=node('position');
+  const time=node('time','00:00.055'),record=node('record personal-best','NEW PERSONAL BEST');
+  const dash=node('position-dash','-'),track=node('track-name','Summer 1');
+  const children=[line,slot,time,dash,track,record];
+  for(const child of children)child.parentNode=[time,dash,slot].includes(child)?line:host;
+  let currentSlot=slot;
+  function replaceSlot(){
+    currentSlot.remove();
+    currentSlot=node('position');
+    currentSlot.parentNode=line;
+    children.push(currentSlot);
+    return currentSlot;
+  }
+  line.querySelector=s=>s==='.position'&&currentSlot.isConnected?currentSlot:s==='.time'?time:null;
+  host.contains=n=>n===host||children.includes(n)&&n.isConnected||n?.parentNode===line;
+  line.contains=n=>n?.parentNode===line;
+  host.querySelector=s=>{
+    if(s==='.current')return line;
+    if(s==='.record.personal-best:not(.hidden)')return record.classList.contains('hidden')?null:record;
+    if(s==='.track-name')return track;
+    return line.querySelector(s.replace(/^\.current\s*>?\s*/,''));
+  };
+  let screen=host;
+  c.document.querySelector=s=>s==='.time-announcer-ui'?screen:null;
+  c.window.document=c.document;
+  c.document.createElement=()=>{const el=node('');extra.push(el);return el;};
+  function check(expected){
+    assert.equal(extra.length,0,'no comparison node (even hidden), markup or non-position writes');
+    for(const el of [host,...children])assert.ok(!el.classList.contains('ranked-finish-comparison'));
+    assert.equal(time.textContent,'00:00.055');assert.equal(record.textContent,'NEW PERSONAL BEST');
+    assert.equal(dash.textContent,'-');assert.equal(track.textContent,'Summer 1');
+    assert.equal(currentSlot.textContent,expected,'native .current .position');
+    assert.equal(line.classList.contains('show-position'),!!expected);
+    for(const [,value] of writes){
+      assert.equal(typeof value,'string');
+      if(value)assert.match(value,/^[1-9]\d{0,2}(?:\u202f\d{3})*(?:st|nd|rd|th)$/);
+    }
+    for(const [key,value] of metadata){
+      if(key==='title'||key.startsWith('aria-'))
+        assert.doesNotMatch(value,/publish|pending|verif|provisional|checking|confirmed|official|signed out/i);
+    }
+    if(!expected)for(const el of [currentSlot,line,host]){
+      assert.equal(el.title,'');
+      assert.equal(el.getAttribute('aria-label')||'','');
+    }
+  }
+  function timeOnly(){
+    check('');
+    assert.deepEqual(writes.filter(([,v])=>v),[],'no transient rank');
+    assert.deepEqual(reveals,[],'no transient slide');
+  }
+  return {...clock,host,slot,record,line,writes,reveals,check,timeOnly,replaceSlot,replaceHost(){screen={...host};}};
 }
 
 test('guest PB animates an exact full-field comparison, never an upload rank',async()=>{
   for(const trackId of ['summer1','extra','custom']){
-    const rows=[['aaa',55],['zzz',55],['fast',50],['me',88]].map(([accountId,timeMs])=>({
-      ...confirmed,accountId,timeMs,trackId
+    const rows=[['fast',50],['aaa',55],['zzz',55],['me',88]].map(([accountId,timeMs],i)=>({
+      ...confirmed,accountId,timeMs,frames:timeMs,trackId,rank:i+1,globalRank:i+1
     }));
     const c=finishContext(rows,[],{result:{trackId,permissionDenied:true}});
     c.trackId=trackId;
@@ -285,21 +390,19 @@ test('guest PB animates an exact full-field comparison, never an upload rank',as
     const ui=mountFinish(c);
     assert.equal(await c.finish(),99);
     assert.deepEqual(c.saved,['recorded-run']);
-    assert.equal(ui.slot.textContent,'#3');
-    assert.ok(ui.classes.has('show-position'));
-    assert.equal(ui.attributes['aria-label'],'Would place #3 on the published board');
-    assert.equal(ui.labels[0].textContent,'Provisional');
+    await ui.advance(1499);ui.timeOnly();
+    await ui.advance(1);ui.check('4th');
+    await ui.advance(1000);ui.check('4th');
+    await ui.advance(500);ui.check('3rd');
     c.ghostAccountVisit+=3;
-    ui.jobs.shift()();
-    assert.ok(ui.labels[0].removed);
-    assert.equal(ui.slot.textContent,'');
+    await ui.advance(500);ui.check('');
   }
 });
 
 function certifiedFixture(n=260){
   const pin={generation:101,epoch:2,baseUrl:'local'};
   const rows=Array.from({length:n},(_,i)=>({...confirmed,rank:i+1,globalRank:i+1,fieldSize:n,timingVersion:2,
-    accountId:'r'+String(i).padStart(3,'0'),timeMs:i+1}));
+    accountId:'r'+String(i).padStart(3,'0'),timeMs:i+1,frames:i+1}));
   const bound=()=>Array.from({length:Math.ceil(n/100)},(_,i)=>({offset:i*100,maxTimeMs:rows[Math.min(i*100+99,n-1)].timeMs}));
   const manifest=()=>({trackId:'summer1',totalEntries:n,pageSize:100,pageBounds:bound(),sourceComplete:true,ranksExact:true,totalEntriesExact:true});
   const reader=async kind=>{assert.equal(kind,'track-manifest');return manifest();};
@@ -362,36 +465,41 @@ test('late certified placement updates this same screen only, with exact identit
     }
     c.publicSnapshotReaderPromise=pending.promise;
     assert.equal(await c.finish(),99);
+    await ui.advance(1873);
+    ui.timeOnly();
     if(mode==='aba')c.ghostAccountVisit+=3;
     if(mode==='auth')c.ghostAuthVisit++;
     if(mode==='new track')c.rankedTrackNavigationEpoch++;
     if(mode==='new run')c.nativeRecordingEpoch++;
     if(mode==='rollover')c.publicSnapshotGeneration++;
-    if(mode==='screen')c.document.querySelector=()=>({...ui.host});
+    if(mode==='screen')ui.replaceHost();
     if(mode==='epoch'){
       const get=reader.certifiedNativeTrackWindow;
       reader.certifiedNativeTrackWindow=async req=>{const res=await get(req);pin.epoch++;return res;};
     }
-    pending.resolve(reader);await new Promise(resolve=>setImmediate(resolve));
-    assert.equal(ui.slot.textContent,mode==='confirmed'||mode==='guest'?'#55':'',mode);
-    if(mode==='confirmed')assert.equal(ui.labels[0].textContent,'Published');
+    pending.resolve(reader);await ui.advance(16);
+    if(mode==='confirmed'||mode==='guest'){
+      ui.check(mode==='guest'?'260th':'55th');
+      await ui.advance(1800);ui.check('55th');
+      assert.equal(ui.reveals.length,1,'late evidence must not restart the 1500 ms wait');
+    }else{
+      await ui.advance(3000);ui.timeOnly();
+    }
     assert.deepEqual(c.saved,['recorded-run']);
   }
 });
 
 test('bounded recovery retries snapshot evidence in place, not the submission',async()=>{
   const c=finishContext([],[],{missing:true});
-  let now=2000,calls=0;
-  c.Date={now:()=>now};
+  let calls=0;
   const ui=mountFinish(c),{reader}=certifiedFixture(),get=reader.certifiedNativeTrackWindow;
   reader.certifiedNativeTrackWindow=async req=>++calls===1?null:get(req);
   c.publicSnapshotReaderPromise=Promise.resolve(reader);
   assert.equal(await c.finish(),99);
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(ui.slot.textContent,'');
-  now+=1600;ui.jobs.shift()();
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(ui.slot.textContent,'#55');
+  await ui.advance(1499);ui.timeOnly();assert.equal(calls,1);
+  await ui.advance(101);ui.check('260th');
+  await ui.advance(1700);ui.check('55th');
+  assert.equal(calls,3,'one miss, then a two-window comparison');
   assert.deepEqual(c.saved,['recorded-run']);
 });
 
@@ -409,9 +517,8 @@ test('newer or hidden PB in a reused finish node suppresses delayed evidence',as
     };
     c.publicSnapshotReaderPromise=Promise.resolve(reader);
     assert.equal(await c.finish(),99);
-    await new Promise(resolve=>setImmediate(resolve));
-    assert.equal(ui.slot.textContent,'',mode);
-    assert.ok(ui.labels[0].removed);
+    await ui.advance(3000);
+    ui.timeOnly();
   }
 });
 
@@ -427,26 +534,437 @@ test('a faster certified PB cannot be downgraded to a conflicting fallback #1',a
   };
   c.publicSnapshotReaderPromise=Promise.resolve(reader);
   assert.equal(await c.finish(),99);
-  await new Promise(resolve=>setImmediate(resolve));
+  await ui.advance(4000);
   assert.equal(fallbacks,0);
-  assert.equal(ui.slot.textContent,'');
-  assert.match(ui.labels[0].textContent,/faster/i);
+  ui.timeOnly();
 });
 
 test('a retired finish cannot erase its successor and eviction clears all comparison text',async()=>{
   const c=finishContext([{...confirmed,accountId:'other',timeMs:60}]),ui=mountFinish(c);
   assert.equal(await c.finish(),99);
-  assert.equal(ui.slot.textContent,'#1');
+  await ui.advance(1500);ui.check('1st');
   c.board.entries[0].timeMs=44;
   assert.equal(await c.finish(),99);
-  ui.jobs.shift()();
-  assert.equal(ui.slot.textContent,'#2');
-  assert.ok(ui.labels[0].removed);
+  await ui.advance(500);ui.check('');
+  await ui.advance(1000);ui.check('2nd');
+  await ui.advance(500);ui.check('2nd');
+  assert.equal(ui.pending(),1,'only the successor still polls');
+  // The native finish observer can supply this even if the painter never sets it.
+  ui.slot.setAttribute('aria-label','2nd place');
   c.board.complete=false;c.trackCacheGeneration++;
-  ui.jobs.shift()();
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(ui.slot.textContent,'');
-  assert.equal(ui.labels[1].title,'');
-  assert.ok(!ui.classes.has('show-position'));
-  assert.match(ui.labels[1].textContent,/pending/);
+  await ui.advance(500);ui.check('');
+  assert.deepEqual(c.saved,['recorded-run','recorded-run']);
+});
+
+test('a slow reader never hides a new complete board or keeps a stale provisional number',async()=>{
+  for(const eviction of [true,false]){
+    const c=finishContext([{...confirmed,accountId:'other',timeMs:60}],[],{board:{complete:eviction}});
+    const ui=mountFinish(c);
+    const held=Promise.withResolvers();
+    const {reader}=certifiedFixture();
+    let calls=0;
+    const lookup=reader.certifiedNativeTrackWindow;
+    reader.certifiedNativeTrackWindow=async req=>{calls++;await held.promise;return lookup(req);};
+    c.publicSnapshotReaderPromise=Promise.resolve(reader);
+    await c.finish();await ui.advance(1500);
+    if(eviction){
+      ui.check('1st');
+      c.board.complete=false;c.trackCacheGeneration++;
+      await ui.advance(500);
+    }
+    assert.equal(calls,1);
+    ui.check('');
+    c.board.complete=true;c.board.entries[0].timeMs=44;c.trackCacheGeneration++;
+    assert.equal(ui.pending(),1);
+    await ui.advance(500);ui.check('2nd');
+    held.resolve();await ui.advance(500);ui.check('2nd');
+    assert.equal(calls,1);
+    assert.equal(ui.pending(),1);
+    assert.deepEqual(c.saved,['recorded-run']);
+  }
+});
+
+test('replay hashing cannot leave an old provisional place visible or hide a newer comparison',async()=>{
+  const c=finishContext([{...confirmed,accountId:'other',timeMs:60}]),ui=mountFinish(c);
+  await c.finish();
+  await ui.advance(1500);ui.check('1st');
+  const hold=Promise.withResolvers();
+  c.sha256Hex=()=>hold.promise;
+  c.board.entries=[confirmed];c.trackCacheGeneration++;
+  await ui.advance(500);ui.check('');
+  assert.equal(ui.pending(),1);
+  c.board.entries=[{...confirmed,accountId:'other',timeMs:44}];c.trackCacheGeneration++;
+  await ui.advance(500);ui.check('2nd');
+  hold.reject(Error('late hash failure'));await ui.advance(500);ui.check('2nd');
+  assert.equal(ui.pending(),1);
+});
+
+test('eviction during a superseded lookup rechecks once after it drains',async()=>{
+  const c=finishContext([{...confirmed,accountId:'other',timeMs:44}],[],{board:{complete:false}});
+  const ui=mountFinish(c),hold=Promise.withResolvers(),{reader}=certifiedFixture();
+  let calls=0;
+  const lookup=reader.certifiedNativeTrackWindow;
+  reader.certifiedNativeTrackWindow=async req=>{
+    if(++calls===1)await hold.promise;
+    return lookup(req);
+  };
+  c.publicSnapshotReaderPromise=Promise.resolve(reader);
+  await c.finish();await ui.advance(1500);
+  c.board.complete=true;c.trackCacheGeneration++;
+  await ui.advance(500);ui.check('2nd');
+  c.board.complete=false;c.trackCacheGeneration++;
+  await ui.advance(500);ui.check('');
+  assert.equal(calls,1);
+  hold.resolve();await ui.advance(0);ui.check('');
+  await ui.advance(500);ui.check('260th');
+  await ui.advance(1800);ui.check('55th');
+  assert.equal(calls,3,'one abandoned lookup and one two-window comparison');
+  assert.equal(ui.pending(),1);
+});
+
+test('a certified mismatched replay is checked once, never promoted by retry timers',async()=>{
+  const c=finishContext([],[],{missing:true}),ui=mountFinish(c),{reader,rows}=certifiedFixture();
+  let hashes=0;
+  c.sha256Hex=async()=>{hashes++;return 'b'.repeat(64);};
+  rows[54].accountId='me';c.publicSnapshotReaderPromise=Promise.resolve(reader);
+  await c.finish();await ui.advance(6000);
+  ui.timeOnly();
+  assert.equal(hashes,1);
+});
+
+test('detached native slot cannot leave a bare rank after the finish content is rebuilt',async()=>{
+  const c=finishContext([],[],{missing:true}),ui=mountFinish(c),{reader}=certifiedFixture();
+  const hold=Promise.withResolvers();
+  c.publicSnapshotReaderPromise=hold.promise;
+  await c.finish();await ui.advance(250);
+  const replacement=ui.replaceSlot();
+  assert.equal(ui.host.querySelector('.current > .time').textContent,'00:00.055');
+  assert.equal(ui.slot.isConnected,false);assert.equal(replacement.isConnected,true);
+  hold.resolve(reader);await ui.advance(3000);
+  ui.timeOnly();
+  assert.equal(replacement.textContent,'');
+});
+
+function improvementContext(){
+  const rows=Array.from({length:21},(_,i)=>({...confirmed,accountId:i===20?'me':'r'+i,
+    timeMs:60+i,frames:60+i,rank:i+1,globalRank:i+1,position:i+1,fieldSize:21}));
+  return finishContext(rows);
+}
+
+test('native plain-text ordinals use a narrow no-break thousands separator and no badge',async()=>{
+  for(const [place,expected] of [[1,'1st'],[2,'2nd'],[3,'3rd'],[11,'11th'],[12,'12th'],[13,'13th'],
+    [21,'21st'],[22,'22nd'],[23,'23rd'],[1003,'1\u202f003rd'],[1011,'1\u202f011th']]){
+    const rows=Array.from({length:place},(_,i)=>({...confirmed,accountId:'r'+String(i).padStart(4,'0'),rank:i+1,
+      timeMs:i===place-1?70:40,frames:i===place-1?70:40}));
+    const c=finishContext(rows),ui=mountFinish(c);
+    assert.equal(await c.finish(),99);
+    await ui.advance(1499);ui.timeOnly();
+    await ui.advance(1);ui.check(expected);
+    await ui.advance(2000);ui.check(expected);
+    assert.deepEqual(ui.writes.filter(([,v])=>v),[[1500,expected]]);
+    assert.deepEqual(ui.reveals,[1500]);
+    assert.equal(ui.pending(true),0);
+  }
+});
+
+test('a known improvement holds the previous position for 1000 ms then lerps on elapsed frame time',async()=>{
+  const c=improvementContext(),ui=mountFinish(c);
+  assert.equal(await c.finish(),99);
+  await ui.advance(1499);ui.timeOnly();
+  await ui.advance(1);ui.check('21st');
+  await ui.advance(999);ui.check('21st');
+  assert.equal(ui.pending(true),0);
+  await ui.advance(1);ui.check('21st');
+  assert.equal(ui.pending(true),1);
+  // Native lerp: 21 -> 18.6 after 12 ms -> 15.784 after another 16 ms. Round only for display.
+  await ui.advance(12);ui.check('19th');
+  await ui.advance(16);ui.check('16th');
+  await ui.advance(600);ui.check('1st');
+  assert.equal(ui.pending(true),0);
+  assert.deepEqual(ui.reveals,[1500]);
+  const ranks=ui.writes.filter(([,v])=>v).map(([,v])=>parseInt(v,10));
+  assert.ok(ranks.every((n,i)=>!i||n<=ranks[i-1]));
+  assert.deepEqual(c.saved,['recorded-run']);
+});
+
+test('early asynchronous evidence uses only the remainder of the native delay; duplicates never replay it',async()=>{
+  const c=finishContext([],[],{missing:true}),ui=mountFinish(c),{reader}=certifiedFixture();
+  const held=Promise.withResolvers();
+  c.publicSnapshotReaderPromise=held.promise;
+  assert.equal(await c.finish(),99);
+  await ui.advance(813);held.resolve(reader);
+  await ui.advance(686);ui.timeOnly();
+  await ui.advance(1);ui.check('260th');
+  for(let i=0;i<5;i++){
+    c.trackCacheGeneration++;
+    await ui.advance(500);
+    if(i<2)ui.check('260th');
+    else if(i>2)ui.check('55th');
+    else ui.check('56th');
+  }
+  assert.deepEqual(ui.reveals,[1500]);
+  assert.deepEqual(ui.writes.filter(([,v])=>v==='260th'),[[1500,'260th']]);
+  assert.equal(ui.writes.filter(([,v])=>v==='55th').length,1);
+  assert.equal(ui.pending(),1);
+  assert.deepEqual(c.saved,['recorded-run']);
+});
+
+test('duplicate complete boards cannot restart the improvement delay or fork the countdown',async()=>{
+  const c=improvementContext(),ui=mountFinish(c);
+  await c.finish();
+  for(let i=0;i<5;i++){
+    c.trackCacheGeneration++;
+    await ui.advance(500);
+    if(i<2)ui.timeOnly();else ui.check('21st');
+  }
+  assert.equal(ui.pending(true),1);
+  await ui.advance(12);ui.check('19th');
+  // A refresh with identical proof between frames must not strand or restart the countdown.
+  c.board.entries=c.board.entries.map(row=>({...row}));c.trackCacheGeneration++;
+  await ui.advance(16);ui.check('16th');
+  await ui.advance(984);ui.check('1st');
+  assert.deepEqual(ui.reveals,[1500]);
+  assert.equal(ui.writes.filter(([,v])=>v==='21st').length,1);
+  assert.equal(ui.pending(true),0);
+  assert.equal(ui.pending(),1);
+});
+
+test('stale deadline, hold and RAF callbacks cannot paint even briefly between observer polls',async()=>{
+  for(const [at,invalidate] of [
+    [1499,c=>c.ghostAuthVisit++],
+    [1499,c=>c.nativeRecordingEpoch++],
+    [2499,c=>c.rankedTrackNavigationEpoch++],
+    [2513,c=>c.publicSnapshotGeneration++],
+    [2513,(c,ui)=>ui.replaceHost()],
+    [2513,(c,ui)=>ui.record.classList.add('hidden')]
+  ]){
+    const c=improvementContext(),ui=mountFinish(c);
+    await c.finish();await ui.advance(at);
+    if(at<1500)ui.timeOnly();else ui.check(at<2500?'21st':'19th');
+    const start=ui.writes.length;
+    invalidate(c,ui);
+    await ui.advance(2000);
+    assert.deepEqual(ui.writes.slice(start).filter(([,v])=>v),[],'stale paint at '+at);
+    ui.check('');
+    assert.equal(ui.pending(true),0);
+    assert.equal(ui.pending(),0);
+  }
+});
+
+test('a missing PB screen times out and cannot adopt a later same-time screen',async()=>{
+  const c=improvementContext(),ui=mountFinish(c);
+  ui.record.classList.add('hidden');
+  assert.equal(await c.finish(),99);
+  await ui.advance(5200);ui.timeOnly();
+  assert.equal(ui.pending(),0);
+  ui.record.classList.remove('hidden');
+  await ui.advance(4000);ui.timeOnly();
+  assert.deepEqual(c.saved,['recorded-run']);
+});
+
+test('exhausted snapshot retries keep time only; a stalled read cannot paint a retired visit',async()=>{
+  for(const stall of [false,true]){
+    const c=finishContext([],[],{missing:true}),ui=mountFinish(c),{reader}=certifiedFixture();
+    const held=Promise.withResolvers(),lookup=reader.certifiedNativeTrackWindow;
+    let calls=0;
+    reader.certifiedNativeTrackWindow=async req=>{
+      calls++;
+      if(!stall)return null;
+      await held.promise;
+      return lookup(req);
+    };
+    c.publicSnapshotReaderPromise=Promise.resolve(reader);
+    assert.equal(await c.finish(),99);
+    await ui.advance(60000);ui.timeOnly();
+    assert.equal(calls,stall?1:4);
+    c.ghostAccountVisit++;
+    await ui.advance(500);
+    held.resolve();await ui.advance(3000);ui.timeOnly();
+    assert.equal(ui.pending(),0);
+    assert.deepEqual(c.saved,['recorded-run']);
+  }
+});
+
+test('unranked, already faster, invalid and unprovable finishes leave the normal PB untouched',async()=>{
+  for(const mode of ['unranked','cacheVerified','cancelled','filtered','partial','stale','empty','local','no slot']){
+    const rows=mode==='empty'?[]:[{...confirmed,accountId:'rival',timeMs:44}];
+    const board={filtered:mode==='filtered',complete:mode!=='partial',snapshotGeneration:mode==='stale'?100:101,
+      source:mode==='local'?'local':'public-backup'};
+    const c=finishContext(rows,[],{board,result:{cacheVerified:mode==='cacheVerified',cancelled:mode==='cancelled'}});
+    const ui=mountFinish(c);
+    if(mode==='no slot')ui.slot.remove();
+    if(mode==='unranked'){
+      const scope={unranked:true,viewer:c.viewer,ticket:vm.runInContext('++finishVisit',c),visit:c.ghostAccountVisit,
+        authVisit:c.ghostAuthVisit,authUid:'uid-a',generation:101,epoch:c.nativeRecordingEpoch,nav:c.rankedTrackNavigationEpoch};
+      c.showFinishComparison(c.trackId,confirmed,scope,c.body);
+    }else assert.equal(await c.finish(),99);
+    await ui.advance(6000);ui.timeOnly();
+  }
+});
+
+test('first PB starts at max(field size, place), holds, then counts down only if ahead',async()=>{
+  for(const last of [false,true]){
+    const rows=Array.from({length:21},(_,i)=>{
+      const timeMs=(last?20:60)+i;
+      return {...confirmed,accountId:'r'+i,rank:i+1,timeMs,frames:timeMs};
+    });
+    const c=finishContext(rows),ui=mountFinish(c);
+    assert.equal(await c.finish(),99);
+    await ui.advance(1499);ui.timeOnly();
+    await ui.advance(1);ui.check(last?'22nd':'21st');
+    await ui.advance(999);ui.check(last?'22nd':'21st');
+    assert.equal(ui.pending(true),0);
+    await ui.advance(13);ui.check(last?'22nd':'19th');
+    await ui.advance(700);ui.check(last?'22nd':'1st');
+    assert.deepEqual(ui.reveals,[1500]);
+    assert.equal(ui.pending(true),0);
+    assert.deepEqual(c.saved,['recorded-run']);
+  }
+});
+
+test('replacement PB uses the prior position, not field size, on cached and certified boards',async()=>{
+  for(const certified of [false,true]){
+    for(const [localMs,expected] of [[0,'181st'],[200,'181st'],[140,'140th']]){
+      const {rows,reader}=certifiedFixture();
+      rows[180].accountId='me';
+      const local=[{...confirmed,trackId:'other'},{...confirmed,accountId:'other'}];
+      if(localMs)local.push({...confirmed,timeMs:localMs,frames:localMs,localPending:true});
+      const c=finishContext(rows,local,{missing:certified,duringSave:()=>local.push({...confirmed})});
+      if(certified)c.publicSnapshotReaderPromise=Promise.resolve(reader);
+      const ui=mountFinish(c);
+      assert.equal(await c.finish(),99);
+      await ui.advance(1499);ui.timeOnly();
+      await ui.advance(1);ui.check(expected);
+      await ui.advance(1000);ui.check(expected);
+      await ui.advance(12);ui.check(localMs===140?'130th':'166th');
+      await ui.advance(800);ui.check('55th');
+      assert.deepEqual(ui.reveals,[1500]);
+      assert.deepEqual(c.saved,['recorded-run']);
+    }
+  }
+});
+
+test('device-only previous PB without a published self still starts at its insertion position',async()=>{
+  for(const certified of [false,true]){
+    const {reader,rows}=certifiedFixture();
+    const c=finishContext(rows,[{...confirmed,timeMs:80,frames:80,localPending:true}],{missing:certified});
+    if(certified)c.publicSnapshotReaderPromise=Promise.resolve(reader);
+    const ui=mountFinish(c);
+    assert.equal(await c.finish(),99);
+    await ui.advance(1500);ui.check('80th');
+    await ui.advance(1000);ui.check('80th');
+    await ui.advance(12);ui.check('77th');
+    await ui.advance(800);ui.check('55th');
+  }
+});
+
+test('a held prior-position proof cannot repaint a retired PB',async()=>{
+  const c=finishContext([],[{...confirmed,timeMs:140,frames:140}],{missing:true});
+  const {reader}=certifiedFixture(),ui=mountFinish(c),hold=Promise.withResolvers();
+  const read=reader.certifiedNativeTrackWindow;
+  let waiting=false;
+  reader.certifiedNativeTrackWindow=async req=>{
+    if(req.offset===100){waiting=true;await hold.promise;}
+    return read(req);
+  };
+  c.publicSnapshotReaderPromise=Promise.resolve(reader);
+  assert.equal(await c.finish(),99);
+  // The optional start lookup is still held, but the exact destination has its own deadline.
+  await ui.advance(1700);assert.equal(waiting,true);ui.check('55th');
+  assert.deepEqual(ui.reveals,[1500]);
+  c.nativeRecordingEpoch++;
+  hold.resolve();await ui.advance(3500);ui.check('');
+  assert.deepEqual(ui.writes.filter(([,v])=>v),[[1500,'55th']]);
+  assert.equal(ui.pending(),0);
+  assert.deepEqual(c.saved,['recorded-run']);
+});
+
+test('evicting a cached board mid-countdown stops stale RAF writes before the next poll',async()=>{
+  const c=improvementContext(),ui=mountFinish(c);
+  assert.equal(await c.finish(),99);
+  await ui.advance(2513);ui.check('19th');
+  const start=ui.writes.length;
+  c.board.complete=false;c.trackCacheGeneration++;
+  await ui.advance(500);ui.check('');
+  assert.equal(ui.pending(true),0);
+  assert.deepEqual(ui.writes.slice(start).filter(([,v])=>v),[],'no stale ordinal after eviction');
+});
+
+test('eviction clears native observer metadata as well as the rank and the slide',async()=>{
+  const c=finishContext([{...confirmed,accountId:'other',timeMs:60}]),ui=mountFinish(c);
+  await c.finish();await ui.advance(1500);ui.check('1st');
+  ui.slot.setAttribute('aria-label','1st place');
+  c.board.complete=false;c.trackCacheGeneration++;
+  await ui.advance(500);ui.check('');
+  await ui.advance(1500);ui.check('');
+});
+
+for(const delay of ['reader','prior']){
+  test('settled 55th survives identical complete standings after a late '+delay,async()=>{
+    const {reader,rows}=certifiedFixture(),hold=Promise.withResolvers();
+    const c=finishContext(rows,[{...confirmed,timeMs:140,frames:140}],{board:{complete:false}});
+    const ui=mountFinish(c),read=reader.certifiedNativeTrackWindow;
+    let waiting=false;
+    reader.certifiedNativeTrackWindow=async req=>{
+      if(req.offset===100){waiting=true;await hold.promise;}
+      return read(req);
+    };
+    c.publicSnapshotReaderPromise=delay==='reader'?hold.promise:Promise.resolve(reader);
+    assert.equal(await c.finish(),99);
+    await ui.advance(1873);
+    if(delay==='reader')ui.timeOnly();else ui.check('55th');
+    assert.equal(waiting,delay==='prior');
+    hold.resolve(reader);
+    await ui.advance(0);ui.check('55th');
+    const settled=ui.writes.length;
+    await ui.advance(4050-ui.now());
+    c.board.complete=true;c.trackCacheGeneration++;
+    await ui.advance(2500);ui.check('55th');
+    assert.equal(ui.writes.length,settled,'no further position writes, even within the same slide');
+    assert.equal(ui.pending(true),0);
+    assert.deepEqual(c.saved,['recorded-run']);
+  });
+}
+
+test('a settled countdown ignores a revised start but still accepts a new place or a faster self',async()=>{
+  for(const reduced of [false,true]){
+    const {rows}=certifiedFixture(),c=finishContext(rows),ui=mountFinish(c);
+    c.matchMedia=()=>({matches:reduced});
+    assert.equal(await c.finish(),99);
+    await ui.advance(1500);ui.check(reduced?'55th':'260th');
+    await ui.advance(1700);ui.check('55th');
+    const settled=ui.writes.length;
+    rows[139].accountId='me';c.trackCacheGeneration++;
+    await ui.advance(2000);ui.check('55th');
+    assert.equal(ui.writes.length,settled);
+    rows[54].accountId='aaa';c.trackCacheGeneration++;
+    await ui.advance(2000);ui.check('56th');
+    rows[139].accountId='r139';rows[0].accountId='me';c.trackCacheGeneration++;
+    await ui.advance(500);ui.check('');
+    assert.deepEqual(c.saved,['recorded-run']);
+  }
+});
+
+test('a late save cannot adopt a replacement position on the same screen',async()=>{
+  const c=improvementContext(),ui=mountFinish(c);
+  const saving=c.finish();
+  ui.replaceSlot();
+  assert.equal(await saving,99);
+  await ui.advance(3500);ui.timeOnly();
+  assert.deepEqual(c.saved,['recorded-run']);
+});
+
+test('late proof cannot follow the original position into a replacement current line',async()=>{
+  const c=finishContext([],[],{missing:true}),ui=mountFinish(c);
+  const {reader}=certifiedFixture(),hold=Promise.withResolvers();
+  c.publicSnapshotReaderPromise=hold.promise;
+  assert.equal(await c.finish(),99);
+  await ui.advance(250);
+  const query=ui.host.querySelector,line={...ui.line};
+  ui.line.isConnected=false;
+  ui.slot.parentNode=query('.current > .time').parentNode=line;
+  ui.host.querySelector=s=>s==='.current'?line:query(s);
+  hold.resolve(reader);
+  await ui.advance(3500);ui.timeOnly();
+  assert.deepEqual(c.saved,['recorded-run']);
 });

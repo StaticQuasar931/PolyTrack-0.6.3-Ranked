@@ -73,7 +73,7 @@
     moderators: '0.6.2_moderators'
   });
 
-  const eventsModuleUrl=new URL('./events/client.mjs?v=468',document.currentScript?.src||location.href).href;
+  const eventsModuleUrl=new URL('./events/client.mjs?v=469',document.currentScript?.src||location.href).href;
   let nativePartialReplaySelection=null,nativePartialReplayRevision=0;
   const exactSelfBoards=new WeakMap(),exactSelfIds=new Map();
   let nativeGhostRaceClick=null,ghostLaunch=null;
@@ -93,14 +93,14 @@
   },true);
   document.addEventListener('click',selectExactSelf,true);
   document.addEventListener('click',nativePartialReplayStartupClick,true);
-  const nativePartialReplayReady=import(new URL('../tools/partial-replay-selection.mjs?v=468',eventsModuleUrl).href)
+  const nativePartialReplayReady=import(new URL('../tools/partial-replay-selection.mjs?v=469',eventsModuleUrl).href)
     .then(installNativePartialReplayFallback).catch(error=>{console.warn('Native partial replay controls unavailable',error);return null;});
   let helpControlsModule=null,releaseInfoModule=null,installedRevisionNotice=null,siteUpdateHandle=null,siteUpdateMenuState=null;
-  const helpControlsPromise=Promise.all([import(new URL('../tools/help-controls.mjs?v=468',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=468',eventsModuleUrl).href),import(new URL('../tools/site-update-menu-state.mjs?v=418',eventsModuleUrl).href)]).then(([module,release,menuState])=>{
+  const helpControlsPromise=Promise.all([import(new URL('../tools/help-controls.mjs?v=469',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=469',eventsModuleUrl).href),import(new URL('../tools/site-update-menu-state.mjs?v=469',eventsModuleUrl).href)]).then(([module,release,menuState])=>{
       siteUpdateMenuState=menuState;releaseInfoModule=release;return helpControlsModule=module;}).catch(()=>null);
   const rankedFiltersModuleUrl=new URL('../tools/ranked-filters.mjs',eventsModuleUrl).href;
   const extraTracksBaseUrl=new URL('../extra-tracks/',eventsModuleUrl);
-  const extraCatalogRevision='418';
+  const extraCatalogRevision='469';
   const extraTrackIdsKey='polytrack-0.6.3-extra-track-ids-v1';
   const unrankedExtraBestKey='polytrack-0.6.3-unranked-extra-bests-v1';
   // Persist the oversized challenge policy even when it is launched from saved Custom Tracks.
@@ -141,14 +141,22 @@
     return kodubHistoryLoad;
   }
   async function nativeWeeklyFeed(){
-    kodubAdapter=await import(new URL('./kodub-weekly.mjs?v=418',eventsModuleUrl).href);
+    kodubAdapter=await import(new URL('./kodub-weekly.mjs?v=469',eventsModuleUrl).href);
     await ensureEventUi();
     const response=await kodubAdapter.loadKodubWeekly({baseUrl:eventsModuleUrl,brokerUrl:rankedBrokerUrl(),fetcher:rankedWeeklyFetch});
     nativeWeeklySelection=response.current;
     return response;
   }
   window.__pt062PrepareEventRace=function(trackId,multiplayer){
-    const pending=pendingEventLaunch;if(!pending)return false;
+    ++finishVisit;
+    finishWarm=null;
+    const pending=pendingEventLaunch;
+    if(!pending){
+      if(multiplayer==null){
+        try{primeFinishWindow(trackId);}catch{/* Optional snapshot preparation never owns Play. */}
+      }
+      return false;
+    }
     pendingEventLaunch=null;
     if(multiplayer!=null||pending.context.trackId!==trackId||pending.context.accountId!==activeRankedAccountId()||Date.now()>=pending.context.endsAt||!pending.isCurrent())throw Error('Event launch context changed');
     return {ownGhost:pending.context.ownGhost||null,opponents:pending.context.opponents||[]};
@@ -181,7 +189,7 @@
     const epoch=warmLocalWeeklyCatalog.snapshotEpoch||0,isCurrent=()=>epoch===(warmLocalWeeklyCatalog.snapshotEpoch||0);
     localWeeklyCatalogUntil=Date.now()+60000;
     const request=(async()=>{
-      kodubAdapter ||= await import(new URL('./kodub-weekly.mjs?v=418',eventsModuleUrl).href);
+      kodubAdapter ||= await import(new URL('./kodub-weekly.mjs?v=469',eventsModuleUrl).href);
       if(!isCurrent())return;
       const feed=await kodubAdapter.loadKodubWeekly({baseUrl:eventsModuleUrl,brokerUrl:rankedBrokerUrl(),fetcher:rankedWeeklyFetch});
       if(!isCurrent())return;
@@ -328,7 +336,7 @@
         let payload=await response.json();
         if(!current())throw Error('Event snapshot generation changed');
         if(daily&&!readEventSnapshot(payload,daily))throw Error('Event service returned standings for a different period.');
-        if(payload?.pagination){const {completeRankedSnapshot}=await import('./tools/ranked-live-snapshot.mjs?v=418');const saved=await readPublicSnapshotBackup(id==='totals'?'event-totals':'event',id);payload=await completeRankedSnapshot(payload,{saved,kind:id==='totals'?'event-totals':'event',trackId:id,endpoint:rankedBrokerUrl(),fetchImpl:rankedFetch});}
+        if(payload?.pagination){const {completeRankedSnapshot}=await import('./tools/ranked-live-snapshot.mjs?v=469');const saved=await readPublicSnapshotBackup(id==='totals'?'event-totals':'event',id);payload=await completeRankedSnapshot(payload,{saved,kind:id==='totals'?'event-totals':'event',trackId:id,endpoint:rankedBrokerUrl(),fetchImpl:rankedFetch});}
         if(!current())throw Error('Event snapshot generation changed');
         if(daily&&!readEventSnapshot(payload,daily))throw Error('Event service returned standings for a different period.');
         return {...payload,_eventLiveCheckedAt:Date.now()};
@@ -672,7 +680,7 @@
     if(saved){if(!saveOnly){saved.click();extraTracksUi?.close();}return;}
     const importButton=[...document.querySelectorAll('.track-selection-ui > .bar > button')].find(button=>button.querySelector('img[src*="import.svg"]'));
     if(!importButton)throw Error('Open Custom Tracks, then try again.');
-    const {reserveTrackSpace}=await import(new URL('../tools/track-import-storage.mjs?v=418',eventsModuleUrl).href);
+    const {reserveTrackSpace}=await import(new URL('../tools/track-import-storage.mjs?v=469',eventsModuleUrl).href);
     await window.__ptRankedDataStorageReady;
     await window.__ptRankedDataStorage?.flush();
     reserveTrackSpace(localStorage,code.length,{preserveCaches:true,onEvict:(key,raw)=>{
@@ -1190,7 +1198,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
   }
   const jsonStorageCache=new Map();
   // Only downloaded caches move. Native saves, replays and pending uploads stay compatible.
-  if(typeof window==='object')window.__ptRankedDataStorageReady=import('./tools/ranked-data-storage.mjs?v=418').then(async module=>{
+  if(typeof window==='object')window.__ptRankedDataStorageReady=import('./tools/ranked-data-storage.mjs?v=469').then(async module=>{
     const storage=module.createRankedDataStorage({storage:localStorage,indexedDB:window.indexedDB,eventTarget:window});
     window.__ptRankedDataStorage=storage;
     await storage.ready;
@@ -1545,7 +1553,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     }catch(error){noteFirebaseQuota(error);log('error','[STREAK401] Daily activity was not queued',String(error?.message||error));return null;}
   }
   async function getDailyActivityController(){
-    if(!dailyActivityModulePromise)dailyActivityModulePromise=import('./tools/daily-activity-sync.mjs?v=418').catch(error=>{dailyActivityModulePromise=null;throw error;});
+    if(!dailyActivityModulePromise)dailyActivityModulePromise=import('./tools/daily-activity-sync.mjs?v=469').catch(error=>{dailyActivityModulePromise=null;throw error;});
     const {createDailyActivitySync}=await dailyActivityModulePromise;
     if(!dailyActivityController)dailyActivityController=createDailyActivitySync({
       now:()=>Date.now(),
@@ -2392,8 +2400,8 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
   async function openDeveloperInformation(practiceOnly=false,returnFocus=document.activeElement){
     await initializePracticeHistory();
     practiceObserver?.sample();
-    const module=await import('./tools/developer-diagnostics.mjs?v=418');
-    const {collectLocalDiagnostics}=await import('./tools/local-diagnostics.mjs?v=418');
+    const module=await import('./tools/developer-diagnostics.mjs?v=469');
+    const {collectLocalDiagnostics}=await import('./tools/local-diagnostics.mjs?v=469');
     const localData=await collectLocalDiagnostics({storage:localStorage,hashToken:sha256Hex,localRows:readLocalRaceRows(),trackInfo,practiceRows:id=>practiceHistory?.list(id)||[],profileInfo:id=>overallEntriesCache.find(row=>cleanUserId(row.userId||row.accountId)===id)||{name:getLastKnownName(id)},activeId:activeRankedAccountId()});
     module.openDiagnostics({practiceOnly,returnFocus,report:includePublicId=>{
       const account=activeRankedAccountId(),entry=overallEntriesCache.find(row=>cleanUserId(row.userId||row.accountId)===account);
@@ -2477,16 +2485,16 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     practiceSetupPromise=(async()=>{
       let storage;try{storage=window.localStorage;}catch{}
       if(!practiceHistory){
-        const module=await importPracticeStartupModule('./tools/practice-history.mjs?v=418');
+        const module=await importPracticeStartupModule('./tools/practice-history.mjs?v=469');
         practiceHistory=module.createPracticeHistory({storage,onChange:schedulePracticeProfileRefresh});practiceAdviceFor=module.practiceAdvice;
       }
       if(!localInsights){
-        const module=await importPracticeStartupModule('./tools/local-insights.mjs?v=418');
-        localInsights=module.createLocalInsights({storage,revision:418});
-        if(window.__polytrackAnalyticsAllowed===true)void import('./tools/usage-analytics.mjs?v=468').then(module=>{workerUsageCounters=module.createWorkerUsageCounters({window});module.installUsageAnalytics({document,window,revision:468,readUsage:()=>localInsights?.usageSnapshot(),readWorkerUsage:()=>workerUsageCounters?.snapshot()});}).catch(()=>{});
-        void import('./tools/control-usage.mjs?v=418').then(module=>module.installControlUsage({document,record:(menu,control)=>localInsights?.control(menu,control)})).catch(()=>{});
+        const module=await importPracticeStartupModule('./tools/local-insights.mjs?v=469');
+        localInsights=module.createLocalInsights({storage,revision:469});
+        if(window.__polytrackAnalyticsAllowed===true)void import('./tools/usage-analytics.mjs?v=469').then(module=>{workerUsageCounters=module.createWorkerUsageCounters({window});module.installUsageAnalytics({document,window,revision:469,readUsage:()=>localInsights?.usageSnapshot(),readWorkerUsage:()=>workerUsageCounters?.snapshot()});}).catch(()=>{});
+        void import('./tools/control-usage.mjs?v=469').then(module=>module.installControlUsage({document,record:(menu,control)=>localInsights?.control(menu,control)})).catch(()=>{});
       }
-      const profileModule=await importPracticeStartupModule('./tools/practice-profile.mjs?v=418');renderPracticeProfile=profileModule.renderPracticeProfile;installPracticeProfileControls=profileModule.installPracticeProfileControls;capturePracticeProfileView=profileModule.capturePracticeProfileView;restorePracticeProfileView=profileModule.restorePracticeProfileView;
+      const profileModule=await importPracticeStartupModule('./tools/practice-profile.mjs?v=469');renderPracticeProfile=profileModule.renderPracticeProfile;installPracticeProfileControls=profileModule.installPracticeProfileControls;capturePracticeProfileView=profileModule.capturePracticeProfileView;restorePracticeProfileView=profileModule.restorePracticeProfileView;
       const account=activeRankedAccountId(),own=overallEntriesCache.find(row=>cleanUserId(row.userId||row.accountId)===account);
       practiceHistory.observeCoverage(account,Math.max(currentPlaytimeMs(),Number(own?.totalPlaytimeMs||0)));
       document.addEventListener('toggle',event=>{if(event.target.matches?.('.profile-guide')&&event.target.open)localInsights.action('planner-open');},true);
@@ -2510,7 +2518,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     if(Date.now()<practiceRetryAfter)return Promise.resolve();
     practiceInitPromise=(async()=>{
       await initializePracticeResources();
-      const native=await importPracticeStartupModule('./tools/practice-native.mjs?v=418');
+      const native=await importPracticeStartupModule('./tools/practice-native.mjs?v=469');
       for(let attempt=0;attempt<10;attempt++){
         const require=__pt062WebpackRequire();
         if(require){
@@ -3288,7 +3296,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
       normalizeReplayPayloadString(row.replay||row.recording||'')===payload.recording);
     let prepared;
     if(own&&payload.verifiedState===0){
-      const module=await import(new URL('../tools/local-pb-lifecycle.mjs?v=418',eventsModuleUrl).href);
+      const module=await import(new URL('../tools/local-pb-lifecycle.mjs?v=469',eventsModuleUrl).href);
       const options={accountId:context.accountId,trackId:context.trackId,recordingId:selectedRow.recordingId,isSelf:true,explicitSelection:true};
       try{prepared=await module.prepareOwnLocalPbPlayback(own,payload,options);}
       catch(error){
@@ -3844,7 +3852,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
         if(file.size>16384)throw Error('Recovery file is too large.');
         const value=JSON.parse(await file.text()),user=window.firebase?.auth?.();
         if(!user)throw Error('Open Ranked once, then try again.');
-        const module=await import('./tools/cloud-signin-recovery.mjs?v=418');
+        const module=await import('./tools/cloud-signin-recovery.mjs?v=469');
         const result=await module.restoreCloudSignIn(value,{auth:user,accountId,origin:location.origin,pathname:location.pathname,isCurrent:()=>activeRankedAccountId()===accountId});
         cloudOwnerConflicts.delete(accountId);
         if(result.alreadyCorrect){
@@ -3914,7 +3922,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
   }
   let firebaseAuthAppLoader=null;
   function ensureFirebaseAuthApp(notifyViews=true){
-    if(!firebaseAuthAppLoader)firebaseAuthAppLoader=import('./tools/firebase-auth-app.mjs?v=418').then(({createFirebaseAuthApp})=>createFirebaseAuthApp({window,loadScript,resolveFirebaseConfig,waitForInitialAuth,assertOnlineCompatibility,expectedOwnerUid:()=>{const id=activeRankedAccountId();return (readJsonStorage(LOCAL_PB_RECONCILE_STATE_KEY,{})||{})[id]?.acknowledgedOwnerUid||'';},allowAnonymousCreation:()=>{const row=(readJsonStorage(LOCAL_PB_RECONCILE_STATE_KEY,{})||{})[activeRankedAccountId()];return !Object.keys(row?.confirmed||{}).length&&!Object.keys(row?.permissionDenied||{}).length;}})).catch(error=>{firebaseAuthAppLoader=null;throw error;});
+    if(!firebaseAuthAppLoader)firebaseAuthAppLoader=import('./tools/firebase-auth-app.mjs?v=469').then(({createFirebaseAuthApp})=>createFirebaseAuthApp({window,loadScript,resolveFirebaseConfig,waitForInitialAuth,assertOnlineCompatibility,expectedOwnerUid:()=>{const id=activeRankedAccountId();return (readJsonStorage(LOCAL_PB_RECONCILE_STATE_KEY,{})||{})[id]?.acknowledgedOwnerUid||'';},allowAnonymousCreation:()=>{const row=(readJsonStorage(LOCAL_PB_RECONCILE_STATE_KEY,{})||{})[activeRankedAccountId()];return !Object.keys(row?.confirmed||{}).length&&!Object.keys(row?.permissionDenied||{}).length;}})).catch(error=>{firebaseAuthAppLoader=null;throw error;});
     return firebaseAuthAppLoader.then(ensure=>ensure()).then(app=>{
       const auth=app.auth();
       if(workshopAuth!==auth){
@@ -3928,7 +3936,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
   }
   let firebaseUsageModule=null,firebaseUsageModulePromise=null,firebaseUsageRetryAt=0;
   async function observeFirestore(database){
-    if(!firebaseUsageModulePromise&&Date.now()>=firebaseUsageRetryAt)firebaseUsageModulePromise=import(new URL('../tools/firebase-usage.mjs?v=418',eventsModuleUrl).href).then(module=>{firebaseUsageModule=module;return module;}).catch(()=>{firebaseUsageModulePromise=null;firebaseUsageRetryAt=Date.now()+60000;return null;});
+    if(!firebaseUsageModulePromise&&Date.now()>=firebaseUsageRetryAt)firebaseUsageModulePromise=import(new URL('../tools/firebase-usage.mjs?v=469',eventsModuleUrl).href).then(module=>{firebaseUsageModule=module;return module;}).catch(()=>{firebaseUsageModulePromise=null;firebaseUsageRetryAt=Date.now()+60000;return null;});
     if(!database||!firebaseUsageModule&&Date.now()<firebaseUsageRetryAt)return database;
     // Await the early-started observer, but never block saving on diagnostics failure.
     const module=firebaseUsageModule||await withTimeout(firebaseUsageModulePromise,1500,'Usage observer unavailable').catch(()=>{firebaseUsageRetryAt=Date.now()+60000;return null;});
@@ -4058,7 +4066,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     assertCloudOwner(accountId,ownerUid,previous);
     if(!accountId||!ownerUid||previous&&(previous.accountId!==accountId||previous.ownerUid!==ownerUid))throw Object.assign(new Error('Cloud account identity mismatch.'),{code:'account-session-conflict'});
     if(previous?.name===requestedName&&previous?.nickname===requestedName)return requestedName;
-    if(!profileNameModulePromise)profileNameModulePromise=import(new URL('../tools/unique-profile-name.mjs?v=418',eventsModuleUrl).href).catch(error=>{profileNameModulePromise=null;throw error;});
+    if(!profileNameModulePromise)profileNameModulePromise=import(new URL('../tools/unique-profile-name.mjs?v=469',eventsModuleUrl).href).catch(error=>{profileNameModulePromise=null;throw error;});
     const {claimProfileNameWithLegacyBridge}=await profileNameModulePromise;
     const result=await claimProfileNameWithLegacyBridge({registryMode:publicNameRegistryMode,tx,db:d,accountId,ownerUid,previous,requestedName,isNameAllowed:name=>!moderationDecision(name).blocked});
     if(result.legacy)legacyNameTransactions.add(tx);
@@ -4561,7 +4569,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     // Events have separate cards; never decorate the ordinary version of a track.
     document.querySelectorAll('.sq-weekly-title').forEach(title=>title.classList.remove('sq-weekly-title'));
   }
-  const recordPlacementModuleUrl=new URL('../tools/record-placement.mjs?v=468',eventsModuleUrl).href;
+  const recordPlacementModuleUrl=new URL('../tools/record-placement.mjs?v=469',eventsModuleUrl).href;
   let recordPlacementUi=null,recordPlacementUiPromise=null,recordPlacementWarningShown=false;
   let recordPlacementOverallKey='',recordPlacementOverallPlacements=null,recordPlacementOverallSnapshot=null;
   let placementSnapshotGeneration=-1;
@@ -5135,7 +5143,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
         await runFirebaseTransaction(d,async tx=>{
           const snap=await tx.get(profileRef),previous=snap.exists?snap.data():null;
           if(previous){
-            if(!profileNameModulePromise)profileNameModulePromise=import(new URL('../tools/unique-profile-name.mjs?v=418',eventsModuleUrl).href).catch(error=>{profileNameModulePromise=null;throw error;});
+            if(!profileNameModulePromise)profileNameModulePromise=import(new URL('../tools/unique-profile-name.mjs?v=469',eventsModuleUrl).href).catch(error=>{profileNameModulePromise=null;throw error;});
             const chosen=await (await profileNameModulePromise).claimProfileNameWithLegacyBridge({registryMode:publicNameRegistryMode,tx,db:d,accountId,ownerUid:previous.ownerUid,previous,requestedName:replacement,isNameAllowed:name=>(isReservedOwnerName&&name===requestedClean)||!moderationDecision(name).blocked});replacement=chosen.name;
             tx.set(profileRef,{name:replacement,nickname:replacement,updatedAt:createdAt},{merge:true});
           }
@@ -5420,7 +5428,9 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     const board=[...document.querySelectorAll('.track-info-ui .leaderboard-ui')].find(isElementVisible);
     if(!board)return false;
     const racer=target?.closest?.('.leaderboard-ui > .container > button.main');
-    if(!board.contains(racer)&&target?.closest?.('button,a[href],summary,[role="button"],[role="link"],[role="checkbox"],[role="switch"],[role="menuitem"],[tabindex]'))return false;
+    // The picker can retain keyboard focus during its exit animation.
+    const retiredCard=target?.closest?.('.track-selection-ui.hidden .track button')?.querySelector('.track-title');
+    if(!retiredCard&&!board.contains(racer)&&target?.closest?.('button,a[href],summary,[role="button"],[role="link"],[role="checkbox"],[role="switch"],[role="menuitem"],[tabindex]'))return false;
     // Capture before native row activation, and consume keyup even if Play
     // changes screens or opens the partial-replay confirmation dialog.
     trackLeaderboardSpaceHeld=true;
@@ -7412,7 +7422,7 @@ function rankingScopeMarkup(category,scope='total'){
   function loadRankingDisplayPolicy(){
     if(rankingDisplayPolicy)return Promise.resolve(rankingDisplayPolicy);
     if(rankingDisplayPolicyRequest)return rankingDisplayPolicyRequest;
-    rankingDisplayPolicyRequest=import('./tools/ranking-display-policy.mjs?v=418').then(module=>{
+    rankingDisplayPolicyRequest=import('./tools/ranking-display-policy.mjs?v=469').then(module=>{
       rankingDisplayPolicy=module;
       if(isElementVisible(document.getElementById('overallLeaderboardPanel')))
         renderEntries(overallEntriesCache,overallLoadState,{preservePage:true,quietRows:true});
@@ -7451,7 +7461,7 @@ function rankingScopeMarkup(category,scope='total'){
   function loadFieldRpModule(){
     if(fieldRpModule)return Promise.resolve(fieldRpModule);
     if(fieldRpModuleRequest)return fieldRpModuleRequest;
-    const request=import('./tools/field-rp.mjs?v=418').then(module=>{
+    const request=import('./tools/field-rp.mjs?v=469').then(module=>{
       fieldRpModule=module;
       if(overallCategory==='field'&&isElementVisible(document.getElementById('overallLeaderboardPanel')))
         renderEntries(overallEntriesCache,overallLoadState,{preservePage:true,quietRows:true});
@@ -7463,7 +7473,7 @@ function rankingScopeMarkup(category,scope='total'){
   function loadAverageScopeSource(){
     if(averageScopeExtraIds)return Promise.resolve(averageScopeExtraIds);
     if(averageScopeSourceRequest)return averageScopeSourceRequest;
-    const request=import('./tools/ranking-scope-model.mjs?v=418').then(module=>{
+    const request=import('./tools/ranking-scope-model.mjs?v=469').then(module=>{
       averageScopeExtraIds=module.SCOPED_AVERAGE_EXTRA_TRACK_IDS;
       if(overallCategory==='average'&&isElementVisible(document.getElementById('overallLeaderboardPanel')))
         renderEntries(overallEntriesCache,overallLoadState,{preservePage:true,quietRows:true});
@@ -7656,7 +7666,7 @@ function rankingScopeMarkup(category,scope='total'){
   let opponentPresetModule=null,opponentPresetPromise=null,opponentPreset=null;
   function ensureOpponentShortcut(){
     if(opponentPresetPromise)return opponentPresetPromise;
-    opponentPresetPromise=import('./tools/opponent-presets.mjs?v=418').then(module=>{
+    opponentPresetPromise=import('./tools/opponent-presets.mjs?v=469').then(module=>{
       opponentPresetModule=module;opponentPreset=module.loadOpponentPreset(localStorage);return module;
     }).catch(error=>{opponentPresetPromise=null;log('warn','[GHOST-SHORTCUT]',String(error?.message||error));return null;});
     return opponentPresetPromise;
@@ -7698,7 +7708,7 @@ function rankingScopeMarkup(category,scope='total'){
     let filteredIds=[];
     if(value?.mode==='filters'){
       await ensurePersonalFilters();
-      const core=await import(new URL('../tools/filter-groups.mjs?v=418',eventsModuleUrl).href),source=personalFilterDataSource();
+      const core=await import(new URL('../tools/filter-groups.mjs?v=469',eventsModuleUrl).href),source=personalFilterDataSource();
       const data=requested?{...source,boards:[...source.boards.filter(board=>board.trackId!==trackId),{trackId,entries:rows,complete:true}]}:source;
       const result=core.filterGroupRows(rows,{...personalFilterRuntime.getFilter(),enabled:true,scope:'all',mode:'normal'},
         {...core.prepareGroupFilterData(data),trackId,complete:(id,kind)=>kind==='track'?data.boards.some(board=>board.trackId===id&&board.complete===true):snapshot.complete===true});
@@ -7744,7 +7754,7 @@ function rankingScopeMarkup(category,scope='total'){
   }
   function ensurePersonalFilters(){
     if(personalFilterPromise)return personalFilterPromise;
-    personalFilterPromise=import(new URL('../tools/filter-runtime.mjs?v=418',eventsModuleUrl).href).then(module=>{
+    personalFilterPromise=import(new URL('../tools/filter-runtime.mjs?v=469',eventsModuleUrl).href).then(module=>{
       personalFilterRuntime=module.createFilterRuntime({storage:localStorage,getData:personalFilterDataSource,onChange:personalFilterChanged});
       window.__pt062PersonalFilters={apply:applyPersonalFilters,open:openPersonalFilterMenu,revision:()=>personalFilterRuntime.getRevision(),active:()=>personalFilterRuntime.active(),state:()=>personalFilterRuntime.getFilter(),button:personalFilterButton};
       refreshPersonalFilterButtons();return personalFilterRuntime;
@@ -7764,8 +7774,8 @@ function rankingScopeMarkup(category,scope='total'){
   async function openPersonalFilterMenu(show=true){
     await ensurePersonalFilters();if(!personalFilterRuntime)return;
     if(!personalFilterMenu){
-      if(!document.getElementById('personalFilterCss')){const link=document.createElement('link');link.id='personalFilterCss';link.rel='stylesheet';link.href=new URL('../tools/filter-menu.css?v=418',eventsModuleUrl).href;document.head.appendChild(link);}
-      const [ui,core]=await Promise.all([import(new URL('../tools/filter-menu.mjs?v=418',eventsModuleUrl).href),import(new URL('../tools/filter-groups.mjs?v=418',eventsModuleUrl).href)]);
+      if(!document.getElementById('personalFilterCss')){const link=document.createElement('link');link.id='personalFilterCss';link.rel='stylesheet';link.href=new URL('../tools/filter-menu.css?v=469',eventsModuleUrl).href;document.head.appendChild(link);}
+      const [ui,core]=await Promise.all([import(new URL('../tools/filter-menu.mjs?v=469',eventsModuleUrl).href),import(new URL('../tools/filter-groups.mjs?v=469',eventsModuleUrl).href)]);
       personalFilterMenu=ui.mountFilterMenu({document,root:document.body,storage:localStorage,
         getRows:()=>personalFilterDataSource().profiles,getTracks:personalFilterTracks,
         onOpponentShortcut:button=>void openOpponentShortcutMenu(button),
@@ -8647,7 +8657,7 @@ function rankingScopeMarkup(category,scope='total'){
     const base=new URL(eventsModuleUrl),url=new URL(selection.trackUrl);
     let code;
     if(url.origin===base.origin){
-      const {readKodubPracticeTrack}=await import(new URL('../tools/kodub-practice-track.mjs?v=418',eventsModuleUrl).href);
+      const {readKodubPracticeTrack}=await import(new URL('../tools/kodub-practice-track.mjs?v=469',eventsModuleUrl).href);
       const match=/\/assets\/([a-f0-9]{64})\.track$/.exec(url.pathname);
       code=await readKodubPracticeTrack({id:selection.trackId,codeHash:match?.[1],trackUrl:url.href},{decode,baseUrl:base.href,isCurrent:current});
     }else code=await kodubAdapter.readLiveKodubTrack(selection,{brokerUrl:rankedBrokerUrl(),fetcher:rankedWeeklyFetch,decode,isCurrent:current});
@@ -8746,7 +8756,7 @@ function rankingScopeMarkup(category,scope='total'){
     if(kodubTrackHistory.has(id)||id===nativeWeeklySelection?.trackId){
       const record=kodubTrackHistory.get(id);
       if(!record?.trackUrl)throw Error('This weekly track is not included in the saved track files yet.');
-      const {readKodubPracticeTrack}=await import(new URL('../tools/kodub-practice-track.mjs?v=418',eventsModuleUrl).href);
+      const {readKodubPracticeTrack}=await import(new URL('../tools/kodub-practice-track.mjs?v=469',eventsModuleUrl).href);
       const code=await readKodubPracticeTrack(record,{decode:value=>__pt062WebpackRequire()?.(9117)?.A?.fromExportString(value),baseUrl:eventsModuleUrl,isCurrent});
       if(!isCurrent()||!code)return false;
       return await importRankedTrackCode(code,isCurrent);
@@ -8889,7 +8899,7 @@ function rankingScopeMarkup(category,scope='total'){
     if(Date.now()<plannerScoringRetryAt)return Promise.resolve(null);
     const epoch=profileSnapshotEpoch;
     const request=Promise.all([readPublicSnapshotBackup('overall-manifest'),readPublicSnapshotBackup('overall-results'),
-      import('./tools/planner-scoring-source.mjs?v=418')]).then(async([overall,packed,module])=>{
+      import('./tools/planner-scoring-source.mjs?v=469')]).then(async([overall,packed,module])=>{
       const index=await module.buildPlannerScoringSourceFromManifest(overall,packed);
       if(epoch!==profileSnapshotEpoch)return null;
       plannerScoringIndex={...index,epoch,updatedAt:overall.updatedAt};return plannerScoringIndex;
@@ -9962,7 +9972,7 @@ function compactPlannerEvidenceLabel(action) {
   }
   function openRankedProfile(userId){
     if(deferProfileHubRefresh(document.getElementById('overallProfileContent'),userId))return;
-    if(!compactProfilePresentationLoad)compactProfilePresentationLoad=import('./tools/profile-compact-presentation.mjs?v=418').then(module=>{
+    if(!compactProfilePresentationLoad)compactProfilePresentationLoad=import('./tools/profile-compact-presentation.mjs?v=469').then(module=>{
       compactProfilePresentation=module;
       const current=document.getElementById('overallProfilePopup');
       if(current?.dataset.profileUser&&isElementVisible(current))openRankedProfile(current.dataset.profileUser);
@@ -10290,7 +10300,7 @@ function compactPlannerEvidenceLabel(action) {
     const isCurrent=()=>snapshotUpdateRequest===job&&!job.controller.signal.aborted&&origin?.isConnected&&origin===document.getElementById('overallFreshness')&&isElementVisible(document.getElementById('overallLeaderboardPanel'))&&!['overallHelpPopup','overallProfilePopup'].some(id=>isElementVisible(document.getElementById(id)));
     let module;
     try{
-      module=await import('./tools/snapshot-update-check.mjs?v=418');
+      module=await import('./tools/snapshot-update-check.mjs?v=469');
       if(!isCurrent())return;
       snapshotUpdateChecker||=module.createSnapshotUpdateCheck();
       const generation=Number(/public-snapshots([0-9]+)\//.exec(document.querySelector('meta[name="polytrack-snapshot"]')?.content||'')?.[1]);
@@ -10643,7 +10653,7 @@ function prepareOverallFirstPreview(value,normalize,{model,schema,averageFinish,
 
   function rankedFetch(url, options = {}) {
     const headers = new Headers(options.headers || {});
-    headers.set('X-PolyTrack-Revision', String(417));
+    headers.set('X-PolyTrack-Revision', String(469));
     return observedWorkerFetch(url, {...options, headers});
   }
 
@@ -10801,7 +10811,7 @@ function prepareOverallFirstPreview(value,normalize,{model,schema,averageFinish,
     if(Date.now()<localOverallInitRetryAt)return null;
     if(!localOverallControllerPromise)localOverallControllerPromise=(async()=>{
       const readerPromise=publicSnapshotReaderPromise||readPublicSnapshotBackup('snapshot-meta').then(()=>publicSnapshotReaderPromise);
-      const [module,reader]=await Promise.all([import('./tools/overall-local-controller.mjs?v=468'),readerPromise]);
+      const [module,reader]=await Promise.all([import('./tools/overall-local-controller.mjs?v=469'),readerPromise]);
       if(!reader?.packageInfo)throw Error('Static package information is unavailable');
       localOverallReader=reader;localOverallObservedAccount=activeRankedAccountId();
       localOverallController=module.createLocalOverallController({storage:localStorage,read:(...args)=>reader(...args),
@@ -10897,8 +10907,8 @@ function prepareOverallFirstPreview(value,normalize,{model,schema,averageFinish,
     return false;
   }
   function ensurePublicSnapshotReader(){
-    if(!publicSnapshotReaderPromise)publicSnapshotReaderPromise=import('./tools/public-snapshot-client.mjs?v=468').then(async module=>{
-      const recoveryModule=await import('./tools/snapshot-metadata-recovery.mjs?v=418');
+    if(!publicSnapshotReaderPromise)publicSnapshotReaderPromise=import('./tools/public-snapshot-client.mjs?v=469').then(async module=>{
+      const recoveryModule=await import('./tools/snapshot-metadata-recovery.mjs?v=469');
       const reader=module.createPublicSnapshotReader({baseUrl:new URL(document.querySelector('meta[name="polytrack-snapshot"]')?.content||'./public-snapshots/',document.baseURI),packed:Boolean(document.querySelector('meta[name="polytrack-snapshot"]')),bootstrap:true,optimizedIndex:true,eventPackage,publication:module.readSnapshotPublicationMeta(document),prepareRecording:ptPrepareGatedRecording,beforeGenerationChange:allowSnapshotGenerationChange,onPlaybackFailure:detail=>{noteDeveloperEvent('replay',detail.code);console.warn('[PolyTrack replay] '+detail.code+': Saved replay unavailable. Check for a newer snapshot or try again.');},onRead:metric=>noteDeveloperEvent(metric.source==='memory'?'cache':'snapshot',String(metric.kind).toUpperCase(),metric.durationMs,metric.source==='failed'?0:200),onGenerationChange:()=>{
         nativeRecordingEpoch++;nativeRecordingMemory.clear();nativeRecordingRequests.clear();nativeRecordingRetryAt.clear();
         invalidateNativePartialReplay(true);
@@ -10993,7 +11003,7 @@ function prepareOverallFirstPreview(value,normalize,{model,schema,averageFinish,
       if(!contentType.includes('application/json'))throw new Error('Ranked edge was replaced by a network filter');
       let payload=await response.json();
       if(payload?.pagination){
-        const {completeRankedSnapshot}=await import('./tools/ranked-live-snapshot.mjs?v=418');
+        const {completeRankedSnapshot}=await import('./tools/ranked-live-snapshot.mjs?v=469');
         payload=await completeRankedSnapshot(payload,{saved,kind,trackId,endpoint,fetchImpl:rankedFetch});
       }
       clearRankedEdgeFailure();
@@ -11495,17 +11505,21 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
     // Only an unavailable certified reader allows a self-contained page fallback.
     if(!reader?.certifiedNativeTrackWindow)return;
     const {accountId,timeMs}=result;
-    let total,own;
+    let total,own,fieldManifest;
     const rows=new Map();
     async function get(offset,limit){
       if(!current())return false;
-      const part=await reader.certifiedNativeTrackWindow({trackId,accountId,offset,limit,onlyVerified:false});
+      const warm=finishWarm;
+      const reusable=offset===0&&limit===20&&warm?.reader===reader&&warm.accountId===accountId&&warm.trackId===trackId&&
+        warm.visit===ghostAccountVisit&&warm.auth===ghostAuthVisit&&warm.pin.epoch===pin.epoch&&
+        warm.pin.baseUrl===pin.baseUrl&&warm.pin.generation===pin.generation;
+      const part=reusable?await warm.part:await reader.certifiedNativeTrackWindow({trackId,accountId,offset,limit,onlyVerified:false,finishOnly:true});
       if(!part)return;
       if(!current()||part.package?.epoch!==pin.epoch||part.package.baseUrl!==pin.baseUrl||
         !Number.isSafeInteger(part.total)||part.total<1||part.total>10000||!Object.hasOwn(part,'own')||
         part.own!==null&&(!Number.isSafeInteger(part.own?.position)||part.own.position<1||part.own.position>part.total)||
         part.rows?.length!==Math.min(limit,part.total-offset)||!part.rows.length)return false;
-      if(total===undefined){total=part.total;own=part.own;}
+      if(total===undefined){total=part.total;own=part.own;fieldManifest=part.manifest;}
       if(part.total!==total||part.own?.position!==own?.position||part.own?.id!==own?.id||
         part.own?.frames!==own?.frames)return false;
       for(const [i,row] of part.rows.entries()){
@@ -11521,12 +11535,12 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
       return true;
     }
     const initial=await get(0,20);
-    if(initial===undefined)return;
+    if(initial===undefined)return pin.generation===103?null:undefined;
     if(!initial)return null;
     if(own){
       if(!rows.has(own.position)&&!await get(own.position-1,1))return null;
       const mine=rows.get(own.position);
-      if(!mine)return null;
+      if(!mine||fieldManifest&&(mine.frames!==own.frames||mine.uploadId!==own.id))return null;
       if(mine.timeMs<timeMs)return {faster:true};
       if(mine.timeMs===timeMs)return {entry:mine,total};
     }
@@ -11536,7 +11550,7 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
     while(rows.has(rank)&&ahead(rows.get(rank)))rank++;
     if(!rows.has(rank)&&rank<=total){
       if(typeof reader!=='function'||!current())return null;
-      const manifest=await reader('track-manifest',trackId);
+      const manifest=fieldManifest||await reader('track-manifest',trackId);
       if(!current()||manifest?.trackId!==trackId||manifest.sourceComplete!==true||!manifest.ranksExact||
         !manifest.totalEntriesExact||manifest.totalEntries!==total||manifest.pageSize!==100||
         !Array.isArray(manifest.pageBounds)||manifest.pageBounds.length!==Math.ceil(total/100))return null;
@@ -11554,129 +11568,274 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
     }
     if(rank>1&&!ahead(rows.get(rank-1))||rank<=total&&(!rows.has(rank)||ahead(rows.get(rank)))||
       own&&rank>own.position)return null;
-    return {place:rank};
+    return {place:rank,previous:own?.position||total,total};
+  }
+
+  let finishWarm=null,finishWarmTimer=0;
+  function primeFinishWindow(trackId){
+    clearTimeout(finishWarmTimer);
+    if(TRACK_CATALOG.get(trackId)?.type!=='official')return;
+    const accountId=activeRankedAccountId(),visit=ghostAccountVisit,auth=ghostAuthVisit;
+    if(!accountId)return;
+    const warm={trackId,accountId,visit,auth};
+    finishWarm=warm;
+    const current=()=>finishWarm===warm&&visit===ghostAccountVisit&&auth===ghostAuthVisit&&accountId===activeRankedAccountId()&&
+      !isEventFinish(trackId,accountId)&&document.querySelector('.speedometer-ui')&&
+      !document.querySelector('.time-announcer-ui')&&!navigator.connection?.saveData;
+    async function prepare(){
+      if(!current())return;
+      const cached=readTrackSnapshotCache(trackId);
+      if(cached?.source==='public-backup'&&cached.complete&&!cached.filtered&&cached.snapshotGeneration===publicSnapshotGeneration)return;
+      const source=publicSnapshotReaderPromise,reader=await source;
+      if(!current()||source!==publicSnapshotReaderPromise||!reader?.certifiedNativeTrackWindow)return;
+      const pin=reader.packageInfo();
+      if(!pin.generation||pin.generation!==publicSnapshotGeneration)return;
+      const part=reader.certifiedNativeTrackWindow({trackId,accountId,offset:0,limit:20,onlyVerified:false,finishOnly:true});
+      Object.assign(warm,{reader,pin,part});
+      let ready=false;
+      try{ready=!!(await part);}finally{if(!ready&&finishWarm===warm)finishWarm=null;}
+    }
+    finishWarmTimer=setTimeout(()=>{void prepare().catch(()=>{});},2000);
+  }
+
+  function priorBoardPlace(board,result,prior){
+    const own=board.entries.find(row=>(row.accountId||row.userId)===result.accountId);
+    const best=Math.min(own?canonicalRaceTimeMs(own):Infinity,
+      Number.isSafeInteger(prior)&&prior>result.timeMs?prior:Infinity);
+    if(!Number.isFinite(best))return board.totalEntries;
+    return board.entries.filter(row=>{
+      const id=row.accountId||row.userId,time=canonicalRaceTimeMs(row);
+      return id!==result.accountId&&(time<best||time===best&&String(id).localeCompare(result.accountId)<0);
+    }).length+1;
   }
 
   const finishPositionOwner=new WeakMap();
-  function resetFinishPosition(host,label){
-    const line=host.querySelector('.current'),slot=line?.querySelector?.('.position');
-    if(slot&&finishPositionOwner.get(slot)===label){
+  function resetFinishPosition(host,animation){
+    animation.sequence++;
+    animation.place=0;
+    animation.settled=false;
+    const previous=animation.slot;
+    animation.slot=null;
+    const line=animation.line||host.querySelector('.current'),slot=line?.querySelector?.('.position');
+    if(previous&&previous!==slot&&finishPositionOwner.get(previous)===animation){
+      previous.textContent='';
+      previous.removeAttribute?.('aria-label');
+      finishPositionOwner.delete(previous);
+      if(!slot||!finishPositionOwner.has(slot))line?.classList.remove('show-position');
+    }
+    if(slot&&finishPositionOwner.get(slot)===animation){
       line.classList.remove('show-position');
       slot.textContent='';
+      slot.removeAttribute?.('aria-label');
       finishPositionOwner.delete(slot);
-      label.removeAttribute?.('aria-label');
-      label.title='';
     }
   }
-  function paintFinishPosition(host,label,place,published){
+
+  // Match the stock announcer's grouped ordinal, reveal and countdown. Keep
+  // a local comparison out of the native upload response and event standings.
+  function paintFinishPosition(host,animation,place,previous){
     const line=host.querySelector('.current'),slot=line?.querySelector?.('.position');
-    const description=published?'Published #'+place:'Would place #'+place+' on the published board';
-    if(!slot){label.textContent=description;return;}
-    // Preserve the game's slide-in and number size without returning an
-    // unconfirmed position to the native score or upload APIs.
-    finishPositionOwner.set(slot,label);
-    slot.textContent='#'+place;
-    line.classList.add('show-position');
-    label.textContent=published?'Published':'Provisional';
-    label.setAttribute('aria-label',description);
-    label.title=description;
+    if(!slot||!Number.isSafeInteger(place)||place<1)return;
+    // A late board can prove a different start after the destination is already visible.
+    if(animation.place===place&&(animation.settled||animation.previous===previous))return;
+    animation.settled=false;
+    animation.previous=previous;
+    const prior=finishPositionOwner.get(slot);
+    if(prior&&prior!==animation)resetFinishPosition(host,prior);
+    const sequence=++animation.sequence;
+    animation.slot=slot;
+    animation.place=place;
+    finishPositionOwner.set(slot,animation);
+    const active=()=>{
+      if(sequence!==animation.sequence||finishPositionOwner.get(slot)!==animation)return false;
+      if(line.querySelector('.position')===slot&&animation.current()&&animation.sameField())return true;
+      resetFinishPosition(host,animation);
+      return false;
+    };
+    const draw=value=>{
+      const last=value%100;
+      const suffix=last>=11&&last<=13?'th':({1:'st',2:'nd',3:'rd'}[value%10]||'th');
+      slot.textContent=String(value).replace(/\B(?=(\d{3})+(?!\d))/g,'\u202f')+suffix;
+      animation.settled=value===place;
+    };
+    const reveal=()=>{
+      if(!active())return;
+      const reduced=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+      let value=!reduced&&Number.isSafeInteger(previous)?Math.max(previous,place):place;
+      draw(value);
+      line.classList.add('show-position');
+      if(value===place)return;
+      setTimeout(()=>{
+        if(!active())return;
+        let last=performance.now();
+        const step=()=>{
+          if(!active())return;
+          const now=performance.now(),f=Math.min(1,Math.max(0,(now-last)/100));
+          last=now;
+          value=value*(1-f)+place*f;
+          const rounded=Math.round(value);
+          draw(rounded);
+          if(rounded!==place)requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      },1000);
+    };
+    setTimeout(reveal,Math.max(0,1500-(Date.now()-animation.started)));
   }
 
   let finishVisit=0;
   function showFinishComparison(trackId,result,scope,body){
-    if(!result||result.cancelled||!scope.viewer||scope.viewer!==result.accountId||trackId!==result.trackId||
+    if(scope.unranked||!result||result.cancelled||!scope.viewer||scope.viewer!==result.accountId||trackId!==result.trackId||
       !Number.isSafeInteger(result.timeMs)||result.timeMs<1)return;
     const started=Date.now();
-    let host,label,revision=-1,attempts=0,retryAt=0,evidence;
-    const valid=()=>finishVisitCurrent(scope)&&(!scope.generation||scope.generation===publicSnapshotGeneration);
+    let host,revision=-1,attempts=0,retryAt=0,evidence;
+    const animation={sequence:0,place:0,started:scope.started||started,current:()=>mounted()&&(!evidence||evidence.current())};
+    let scheduled=false,checking=false,retired=false;
+    function again(ms){
+      if(scheduled||retired)return;
+      scheduled=true;
+      setTimeout(()=>{scheduled=false;tick();},ms);
+    }
+    const valid=()=>!retired&&finishVisitCurrent(scope)&&(!scope.generation||scope.generation===publicSnapshotGeneration);
     function matchesFinish(node){
       const time=node?.querySelector('.current > .time')?.textContent.trim().match(/^(\d+):(\d\d)[.,](\d{3})$/);
       return time&&node.querySelector('.record.personal-best:not(.hidden)')&&
         Number(time[1])*60000+Number(time[2])*1000+Number(time[3])===result.timeMs&&
         (scope.unranked||!isEventFinish(trackId,scope.viewer));
     }
-    const mounted=()=>valid()&&host?.isConnected&&host===document.querySelector('.time-announcer-ui')&&matchesFinish(host);
+    const ownsLine=()=>animation.line?.isConnected&&animation.target?.isConnected&&
+      host.querySelector('.current')===animation.line&&animation.line.querySelector('.position')===animation.target;
+    const mounted=()=>valid()&&host?.isConnected&&ownsLine()&&host===document.querySelector('.time-announcer-ui')&&
+      matchesFinish(host);
     function clear(){
-      if(!label)return;
-      resetFinishPosition(host,label);
-      label.remove();
+      retired=true;
+      if(host)resetFinishPosition(host,animation);
     }
     async function refresh(){
-      if(!valid()||host&&!host.isConnected){clear();return;}
+      if(!valid()||host&&!mounted()){clear();return;}
       const node=document.querySelector('.time-announcer-ui');
       if(scope.screen&&scope.screen!==node){clear();return;}
       if(!matchesFinish(node)){
-        if(!host&&Date.now()-started<5000)setTimeout(tick,120);
+        if(!host&&Date.now()-started<5000)again(120);
         else clear();
         return;
       }
-      if(host&&host!==node){clear();return;}
       if(!host){
         host=node;
-        label=document.createElement('div');
-        label.className='ranked-finish-comparison';
-        label.setAttribute('role','status');
-        label.style.cssText='padding:0.2em 0.6em;font-size:clamp(13px,2.3vh,20px);text-align:center;color:var(--text-color,#fff);background:var(--surface-secondary-color,#1d2a55);text-shadow:1px 1px 2px #11294a;pointer-events:none';
-        host.querySelector('.current').after(label);
+        animation.line=scope.line||host.querySelector('.current');
+        animation.target=scope.slot||animation.line?.querySelector('.position');
+        if(!ownsLine()){clear();return;}
+        const prior=finishPositionOwner.get(animation.target);
+        if(prior)resetFinishPosition(host,prior);
       }
       if(!scope.generation&&publicSnapshotGeneration){scope.generation=publicSnapshotGeneration;revision=-1;}
       if(evidence&&!evidence.current()){clear();return;}
-      if(revision!==trackCacheGeneration||retryAt&&Date.now()>=retryAt){
-        revision=trackCacheGeneration;
-        if(scope.unranked){label.textContent='Unranked track: no published placement';setTimeout(tick,500);return;}
-        if(result.cacheVerified){label.textContent='Faster personal best already saved';setTimeout(tick,500);return;}
+      if(revision!==trackCacheGeneration||!checking&&retryAt&&Date.now()>=retryAt){
+        const observed=trackCacheGeneration;
+        revision=observed;
+        if(result.cacheVerified){clear();return;}
         let board=readTrackSnapshotCache(trackId);
         const needsBoard=board?.source!=='public-backup'||board.snapshotGeneration!==scope.generation||
           board.complete!==true||board.filtered||board.totalEntriesExact===false||board.ranksExact===false||
           board.sourceComplete===false||!board.totalEntries||board.totalEntries!==board.entries?.length;
+        if(needsBoard&&!evidence&&checking){
+          // A newer complete board can be evicted again before an old read drains.
+          resetFinishPosition(host,animation);
+          retryAt=Date.now();
+          again(500);
+          return;
+        }
+        if(attempts>=4)retryAt=0;
         if(needsBoard&&!evidence&&attempts<4&&Date.now()>=retryAt&&typeof publicSnapshotReaderPromise!=='undefined'){
           attempts++;
           retryAt=attempts<4?Date.now()+[1500,5000,32000][attempts-1]:0;
-          label.textContent='Checking placement...';
-          if(!publicSnapshotReaderPromise&&typeof readPublicSnapshotBackup==='function')void readPublicSnapshotBackup('snapshot-meta');
-          const source=publicSnapshotReaderPromise,reader=await source?.catch(()=>null);
-          if(!scope.generation&&publicSnapshotGeneration)scope.generation=publicSnapshotGeneration;
-          if(reader&&mounted()&&scope.generation){
-            const pin=reader.packageInfo();
-            const current=()=>{
-              const now=reader.packageInfo();
-              return source===publicSnapshotReaderPromise&&pin.epoch===now.epoch&&pin.baseUrl===now.baseUrl&&
-                pin.generation===scope.generation&&now.generation===scope.generation;
-            };
-            const active=()=>mounted()&&current();
-            const found=active()?await certifiedFinishPlace(reader,trackId,result,pin,active).catch(()=>null):null;
-            if(found&&active())evidence={current,found};
-            else if(found===undefined&&reader.trackWindow&&active()){
-              const page=await reader.trackWindow(trackId,{limit:100}).catch(()=>null);
-              if(active()&&page?.trackId===trackId&&page.complete===true&&page.sourceComplete===true&&
-                page.totalEntriesExact===true&&page.ranksExact===true&&!page.hasMore&&page.offset===0&&page.totalEntries===page.entries?.length)
-                evidence={current,board:{...page,source:'public-backup',snapshotGeneration:scope.generation}};
+          resetFinishPosition(host,animation);
+          // Keep observing local board changes while one static lookup is outstanding.
+          checking=true;
+          again(500);
+          try{
+            if(!publicSnapshotReaderPromise&&typeof readPublicSnapshotBackup==='function')void readPublicSnapshotBackup('snapshot-meta');
+            const source=publicSnapshotReaderPromise,reader=await source?.catch(()=>null);
+            if(!scope.generation&&publicSnapshotGeneration)scope.generation=publicSnapshotGeneration;
+            if(observed===trackCacheGeneration&&reader&&mounted()&&scope.generation){
+              const pin=reader.packageInfo();
+              const current=()=>{
+                const now=reader.packageInfo();
+                return source===publicSnapshotReaderPromise&&pin.epoch===now.epoch&&pin.baseUrl===now.baseUrl&&
+                  pin.generation===scope.generation&&now.generation===scope.generation;
+              };
+              const active=()=>observed===trackCacheGeneration&&mounted()&&current();
+              const found=active()?await certifiedFinishPlace(reader,trackId,result,pin,active).catch(()=>null):null;
+              if(found&&active())evidence={current,found,previous:old=>certifiedFinishPlace(reader,trackId,old,pin,()=>mounted()&&current())};
+              else if(found===undefined&&reader.trackWindow&&active()){
+                const page=await reader.trackWindow(trackId,{limit:100}).catch(()=>null);
+                if(active()&&page?.trackId===trackId&&page.complete===true&&page.sourceComplete===true&&
+                  page.totalEntriesExact===true&&page.ranksExact===true&&!page.hasMore&&page.offset===0&&page.totalEntries===page.entries?.length)
+                  evidence={current,board:{...page,source:'public-backup',snapshotGeneration:scope.generation}};
+              }
             }
-          }
+          }finally{checking=false;}
+          if(observed!==trackCacheGeneration)return;
         }
         if(!mounted()){clear();return;}
         if(evidence?.found?.faster){
-          resetFinishPosition(host,label);
-          label.textContent='Faster personal best already published';
+          resetFinishPosition(host,animation);
           retryAt=0;
-          setTimeout(tick,500);
+          again(500);
           return;
         }
+        // Retrying a missing board cannot change the hash of this finish's recording.
+        if(evidence||!needsBoard)retryAt=0;
         if(needsBoard&&evidence?.board)board=evidence.board;
         const found=needsBoard?evidence?.found:null;
         const place=found?.place??finishComparison(trackId,result,scope,board);
-        const exact=place?null:await confirmedNativeFinishPosition(trackId,result,body,scope,board,found);
+        if(!place){
+          resetFinishPosition(host,animation);
+          again(500);
+        }
+        const exact=place?null:await confirmedNativeFinishPosition(trackId,result,body,scope,board,found).catch(()=>null);
         if(!mounted()||evidence&&!evidence.current()){clear();return;}
-        if(revision!==trackCacheGeneration){setTimeout(tick,0);return;}
+        if(observed!==trackCacheGeneration){again(0);return;}
         if(exact||place){
           retryAt=0;
-          paintFinishPosition(host,label,exact?.newPosition||place,!!exact);
+          const target=exact?.newPosition||place;
+          let previous=target;
+          if(place&&!found)previous=priorBoardPlace(board,result,scope.priorMs);
+          if(found?.place){
+            previous=found.previous;
+            const prior=scope.priorMs;
+            if(Number.isSafeInteger(prior)&&prior>result.timeMs){
+              // Never delay a known place for an optional starting point.
+              const left=1400-(Date.now()-animation.started);
+              if(!evidence.start&&left>0){
+                evidence.start=Promise.race([
+                  evidence.previous({...result,timeMs:prior}).catch(()=>null),
+                  new Promise(resolve=>setTimeout(()=>resolve(null),left))
+                ]);
+              }
+              const before=await evidence.start;
+              if(!mounted()||!evidence.current()){clear();return;}
+              if(observed!==trackCacheGeneration){again(0);return;}
+              previous=before?.place||before?.entry?.rank||(before?.faster?previous:target);
+            }
+          }
+          let checked=observed;
+          animation.sameField=()=>{
+            if(checked===trackCacheGeneration)return true;
+            const latest=readTrackSnapshotCache(trackId);
+            if(latest?.complete&&latest.source==='public-backup'&&latest.snapshotGeneration===scope.generation){
+              if(!place||latest.totalEntries!==(found?.total??board.totalEntries)||
+                finishComparison(trackId,result,scope,latest)!==place||priorBoardPlace(latest,result,scope.priorMs)!==previous)return false;
+            }else if(!found&&board!==evidence?.board)return false;
+            checked=trackCacheGeneration;
+            return true;
+          };
+          paintFinishPosition(host,animation,target,previous);
         }else{
-          resetFinishPosition(host,label);
-          label.textContent='Place pending: published comparison unavailable';
+          resetFinishPosition(host,animation);
         }
       }
-      setTimeout(tick,500);
+      again(500);
     }
     function tick(){refresh().catch(clear);}
     tick();
@@ -11952,6 +12111,10 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
         const scope={viewer:activeRankedAccountId(),ticket:++finishVisit,visit:ghostAccountVisit,authVisit:ghostAuthVisit,authUid:window.firebase?.auth?.().currentUser?.uid,
           generation:publicSnapshotGeneration,epoch:nativeRecordingEpoch,nav:rankedTrackNavigationEpoch};
         scope.screen=document.querySelector('.time-announcer-ui');
+        scope.line=scope.screen?.querySelector('.current');
+        scope.slot=scope.line?.querySelector('.position');
+        scope.started=Date.now();
+        try{scope.priorMs=localPersonalBestMs(trackId,scope.viewer);}catch{/* A comparison must never prevent the save. */}
         scope.event=isEventFinish(trackId,scope.viewer);
         log('info','[NET202] /leaderboard POST intercepted',{trackId});
         const mirrorMeta=await mirrorRaceResult(urlObj.toString(),body);
@@ -14228,7 +14391,7 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
   });
 
   function boot(){
-    void import('./tools/finish-presentation.mjs?v=418').then(module=>{finishPresentationModule=module;module.enhanceFinishAnnouncers(document);}).catch(()=>{});
+    void import('./tools/finish-presentation.mjs?v=469').then(module=>{finishPresentationModule=module;module.enhanceFinishAnnouncers(document);}).catch(()=>{});
     void initializePracticeHistory();
     setInterval(()=>{const popup=document.getElementById('overallProfilePopup');if(popup&&isElementVisible(popup))schedulePracticeProfileRefresh();},30000);
     // Warm only same-origin schedule assets, never the database, before menus open.
@@ -14249,10 +14412,10 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
       personalFilterChanged();
     });
     install();
-    void Promise.all([import('./tools/native-track-search.mjs?v=468'),fetch(new URL('../tracks/search-metadata.json?v=176',eventsModuleUrl)).then(response=>{if(!response.ok)throw Error('Search metadata unavailable');return response.json();})])
+    void Promise.all([import('./tools/native-track-search.mjs?v=469'),fetch(new URL('../tracks/search-metadata.json?v=176',eventsModuleUrl)).then(response=>{if(!response.ok)throw Error('Search metadata unavailable');return response.json();})])
       .then(([module,metadata])=>module.enhanceNativeTrackSearch({document,metadata})).catch(()=>{});
-    setTimeout(()=>void Promise.all([import(new URL('../tools/site-updates.mjs?v=468',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=468',eventsModuleUrl).href)]).then(([module,release])=>{
-      siteUpdateHandle=module.installSiteUpdates({revision:468,document,
+    setTimeout(()=>void Promise.all([import(new URL('../tools/site-updates.mjs?v=469',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=469',eventsModuleUrl).href)]).then(([module,release])=>{
+      siteUpdateHandle=module.installSiteUpdates({revision:469,document,
         onCompatibilityChange:state=>{compatibilityOnlineAllowed=state.onlineAllowed!==false&&onlineServicePageAllowed();},
         isIdle:canOfferSiteUpdate,
         canReload:canOfferSiteUpdate,endpoint:module.CANONICAL_SITE_VERSION_URL});
@@ -14319,7 +14482,7 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
       if(event.target.closest?.('[data-open-practice]')){const section=document.querySelector('#overallProfileContent .polytrack-practice-profile');if(section){section.open=true;section.querySelector('summary')?.focus({preventScroll:true});section.scrollIntoView({block:'nearest'});}return;}
       const clear=event.target.closest?.('[data-clear-practice-history]');if(!clear)return;
       const account=activeRankedAccountId();
-      void import('./tools/developer-diagnostics.mjs?v=418').then(module=>module.openClearPracticeConfirmation({returnFocus:clear,onConfirm:()=>{if(activeRankedAccountId()!==account)throw Error('Racer changed; nothing cleared');practiceHistory?.clear(account);const section=document.querySelector('#overallProfileContent .polytrack-practice-profile');if(section)section.outerHTML=renderPracticeProfile({rows:[],coverage:practiceHistory?.coverage(account)});void refreshOpenProfilePlanner();}})).catch(()=>{if(clear.isConnected)clear.textContent='History controls unavailable - try again';});
+      void import('./tools/developer-diagnostics.mjs?v=469').then(module=>module.openClearPracticeConfirmation({returnFocus:clear,onConfirm:()=>{if(activeRankedAccountId()!==account)throw Error('Racer changed; nothing cleared');practiceHistory?.clear(account);const section=document.querySelector('#overallProfileContent .polytrack-practice-profile');if(section)section.outerHTML=renderPracticeProfile({rows:[],coverage:practiceHistory?.coverage(account)});void refreshOpenProfilePlanner();}})).catch(()=>{if(clear.isConnected)clear.textContent='History controls unavailable - try again';});
     });
     for(const type of ['pointerover','focusin'])document.addEventListener(type,event=>{const info=event.target.closest?.('.planner-explanation');if(info)info.open=true;});
     for(const type of ['pointerout','focusout'])document.addEventListener(type,event=>{const info=event.target.closest?.('.planner-explanation');if(info&&!info.contains(event.relatedTarget))info.open=false;});
@@ -14346,7 +14509,7 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
     });
   }
 
-  const nativeLeaderboardLatencyUrl = new URL('./tools/leaderboard-latency-hook.mjs?v=418', document.currentScript?.src || location.href).href;
+  const nativeLeaderboardLatencyUrl = new URL('./tools/leaderboard-latency-hook.mjs?v=469', document.currentScript?.src || location.href).href;
   void import(nativeLeaderboardLatencyUrl).then(({installNativeInitialOpenLatencyHook})=>installNativeInitialOpenLatencyHook({onInitialOpen:()=>{
       const host=document.querySelector('.track-info-ui > .leaderboard-ui:not(.sq-event-board)');
       ensureNativeAllRunsDefault(host,undefined,callback=>callback(),()=>{});
