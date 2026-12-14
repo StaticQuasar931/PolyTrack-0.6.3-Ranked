@@ -50,7 +50,7 @@ function savedField(text,index,period){
   if(!exactKeys(value,['schema','generation','boards'])||value.schema!=='ranked-events-interim-v1'||
      value.generation!==index.generation||!Array.isArray(value.boards)||!value.boards.length||value.boards.length>3)return null;
   const kinds=new Set();
-  let field=null,previousKodub=false;
+  let field=null,previousKodub=false,earlierRotation=false;
   for(const board of value.boards){
     if(!exactKeys(board,boardKeys)||board.archived!==false||board.final!==false||
        !exactKeys(board.period,periodKeys)||!timedWindow(board.period))return null;
@@ -76,10 +76,13 @@ function savedField(text,index,period){
       Object.freeze(row);
     }
     if(p.kind==='kodub'&&period.kind==='kodub'&&p.endsAt===period.startsAt)previousKodub=true;
+    if((p.kind==='daily'||p.kind==='weekly')&&period.kind===p.kind&&p.endsAt<=period.startsAt)earlierRotation=true;
     if(sameWindow(period,p))field=Object.freeze({rows:Object.freeze(entries),entrants:entrantCount,cutoff});
   }
   // A verified predecessor can establish a calendar boundary, never a new field.
   if(!field&&previousKodub&&index.publishedAt<period.startsAt)return {nextKodub:true};
+  // A newer regular rotation may be opened without claiming its standings.
+  if(!field&&earlierRotation&&index.publishedAt<period.startsAt)return {scheduledOnly:true};
   return field;
 }
 
@@ -1038,6 +1041,9 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
       const text=await packedTextAtCurrent(interimKey,epoch,{trustedRecord:record,expected:record.sha256});
       if(!current()||!text)return null;
       const capture=savedField(text,index,identity);
+      if(capture?.scheduledOnly&&identity.entrantLimit===200&&current())return Object.freeze({kind:'scheduled-only',
+        assignment:Object.freeze(identity),publishedAt:index.publishedAt,
+        current:()=>valid()&&now()>=index.publishedAt});
       if(capture?.nextKodub&&current())return Object.freeze({kind:'next-kodub',
         assignment:Object.freeze(identity),publishedAt:index.publishedAt,
         current:()=>valid()&&now()>=index.publishedAt});

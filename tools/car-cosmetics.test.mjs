@@ -11,8 +11,22 @@ test('accessories have bounded finite visual geometry at every density',()=>{for
 test('local saved paint wins only over an older source for the same account',()=>{const source=fs.readFileSync(new URL('../polytrack_062_patch.js',import.meta.url),'utf8'),fn=source.match(/function nativeSavedPaint\(accountId,profile\)\{[\s\S]*?\n  \}/)[0],saved={version:1,accessory:'fin',paintColors:[1,2,3,4],paintSavedAt:100};const pick=vm.runInNewContext('('+fn+')',{readJsonStorage:key=>key==='polytrack-car-cosmetics-v1:'+id?saved:null});assert.deepEqual([...pick(id,{identityUpdatedAt:50,updatedAt:200})],[1,2,3,4]);assert.equal(pick(id,{identityUpdatedAt:100}),null);assert.equal(pick('b'.repeat(64),{}),null);assert.equal(pick(id,{updatedAt:101}),null);saved.paintColors[0]=-1;assert.equal(pick(id,{}),null);});
 test('only the reviewed practice, palette reuse and PB hooks differ from the pinned verification engine',()=>{const expected={'main.bundle.js':'7894cfc15c79d3a829f9e8574ae6f04fa6bf78fce0b4dd32d54b6d6338d13f50','604.bundle.js':'030f3b7e8ee93d5d8339cda5a3341b3b07172b0a057cac6112a27b13dfa3f95a'};for(const [name,hash]of Object.entries(expected)){const bytes=fs.readFileSync(new URL('../'+name,import.meta.url));
     if(name==='main.bundle.js'){
-      assert.equal(createHash('sha256').update(bytes).digest('hex'),'bac4f01d37bfb15d1642fd49c67a026fa8b09e9c9790e3c613b6169eab26880b');
-      const consumer566=restorePracticeChanges(bytes.toString('utf8'),reviewedPractice);
+      assert.equal(createHash('sha256').update(bytes).digest('hex'),'81b0123b71ddd78ae04228b873ff6644e7030dc490b377be1d3767a64d4fcc8c');
+      // Strip only the reviewed timed-entry restart guard. The previous
+      // playback consumer and the verifier baseline must both match exactly.
+      let consumer = bytes.toString('utf8');
+      for (const [hook, original] of [
+        ["?eventRace.opponents:[])];if(eventRace.allowRestart)timedRestarts.set(c,eventRace.allowRestart);M=ownGhost?","?eventRace.opponents:[])];M=ownGhost?"],
+        ["timedRestarts.has(w)&&timedRestarts.set(this,timedRestarts.get(w)),savedVisits567.has(w)&&savedVisits567.set(this,","savedVisits567.has(w)&&savedVisits567.set(this,"],
+        ["const restart567=()=>{const timed=timedRestarts.get(this);if(timed&&!timed())return (0,R.gn)(this,ta,\"m\",ys).call(this);const visit=","const restart567=()=>{const visit="],
+        ["const timedRestarts=new WeakMap;const savedVisits567=new WeakMap;","const savedVisits567=new WeakMap;"],
+        ["window.__pt062NativeTimedRestart=1;window.__pt062NativeEventLaunchVersion=1;","window.__pt062NativeEventLaunchVersion=1;"]
+      ]) {
+        assert.equal(consumer.split(hook).length, 2);
+        consumer = consumer.replace(hook, () => original);
+      }
+      assert.equal(createHash('sha256').update(consumer).digest('hex'),'bac4f01d37bfb15d1642fd49c67a026fa8b09e9c9790e3c613b6169eab26880b');
+      const consumer566=restorePracticeChanges(consumer,reviewedPractice);
       assert.equal(createHash('sha256').update(consumer566).digest('hex'),'1a763be4e759215477ef05653568102ce4f62b3efa54b42ebbfeae047bd6f2a9');
       // Release 548 added two optional storage hooks. Undo only those exact edits before checking the verifier pin.
       function undoGeometry(original){

@@ -1254,3 +1254,21 @@ test('legacy event leasing ranks existing fastest playbacks without reading all 
  assert.equal(f.store.counts.at(-1).reads,6);
  const leased=f.data.get(C.queues+'/day1').slots.find(s=>s.runId===job.resultId);assert.equal(leased.timeMs,10000);assert.equal(leased.receivedAt,2000);
 });
+
+test('entry is a read-only check for the exact active account and course, not a result or a reservation',async()=>{
+  const other=fixture();await other.start();
+  await assert.rejects(other.service.entry('day1','user1',account,track),/event_track_mismatch/);
+  const f=fixture();await f.start({...inputPeriod,kind:'daily',maxRp:100});
+  const before=structuredClone(f.data);
+  const entry=await f.service.entry('day1','user1',account,track);
+  assert.equal(entry.type,'event-entry-v1');
+  assert.equal(entry.accountId,account);assert.equal(entry.trackId,track);
+  assert.equal(entry.periodId,'day1');assert.equal(entry.endsAt,inputPeriod.endsAt);
+  assert.equal(entry.serverTime,1000);assert.equal(entry.engineDigest,p.engineDigest);
+  assert.equal(f.store.counts.at(-1).writes,0);assert.ok(f.store.counts.at(-1).reads<=6);
+  await assert.rejects(f.service.entry('day1','other',account,track),/profile_not_owned/);
+  await assert.rejects(f.service.entry('day1','user1',account,'e'.repeat(64)),/event_track_mismatch/);
+  f.time(inputPeriod.endsAt);
+  await assert.rejects(f.service.entry('day1','user1',account,track),/event_closed/);
+  assert.deepEqual(f.data,before);
+});

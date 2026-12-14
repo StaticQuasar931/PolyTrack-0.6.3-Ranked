@@ -162,7 +162,9 @@ export function fixture(kind='weekly',{own=0,size=28,viewer=hash(own||500),track
       preventDefault,stopImmediatePropagation});
   };
   f.play=()=>{
-    f.clickSide('button.play');
+    let stopped=false;
+    f.clickSide('button.play',()=>{},()=>{stopped=true;});
+    assert.ok(stopped);
     f.root.remove();ui.tick({cachedOnly:true});
     f.captureHooks.onFinish({accountId:viewer,trackId:f.period.trackId,raceId:'fixture',timeMs:41305});
   };
@@ -287,7 +289,7 @@ for(const kind of ['daily','weekly','kodub']){
     assert.deepEqual(f.log,[]);assert.equal(f.read,f.period);
     f.observe([{addedNodes:[f.root]}]);
     assert.equal(f.query('h2').textContent,'Leaderboard');
-    assert.match(f.query('h3').textContent,/Practice only.*Non-final/);
+    assert.match(f.query('h3').textContent,/Play checks entry/);
     assert.match(f.query('.total-players').textContent,/Saved at 2026-12-12 21:58:42 UTC.*28 verified \/ 29 entrants/);
     assert.equal(f.rows().length,20);assert.equal(f.rows()[0].value.rank,1);
     assert.ok(f.rows().every(b=>b.disabled&&b.value.accountId!==f.viewer&&b.value.timeMs.numberOfFrames!==41305));
@@ -340,30 +342,32 @@ test('paging retains keyboard focus, verified ranks and the native Back handoff 
   assert.equal(f.query('.only-verified').disabled,false);f.clean();
 });
 
-test('a saved practice Play belongs to one button and launches only once per mounted view',async()=>{
+test('saved Play guards bind one button, never let legacy previews launch a solo run',async()=>{
   const f=fixture('weekly');
   assert.equal(await f.open(),true);
   const button=f.query('button.play'),guard=f.ui.savedPlayGuard(button);
   assert.equal(guard(),true);
   assert.equal(f.ui.savedPlayGuard(f.query('button.watch'))(),false);
-  f.clickSide('button.play');
-  assert.equal(guard(),false);
+  f.clickSide('button.play',()=>{},()=>{});
+  await nextTask();
+  assert.match(f.query('h3').textContent,/identity unavailable/);
+  assert.equal(guard(),true);
   let prevented=0,stopped=0;
   f.clickSide('button.play',()=>prevented++,()=>stopped++);
   assert.deepEqual([prevented,stopped],[1,1]);
-  f.clean();
+  f.root.remove();assert.equal(guard(),false);f.clean();
 });
 
-test('practice cannot queue a run or promote a waiting PB',async()=>{
+test('refused Play cannot queue a run or promote a waiting PB',async()=>{
   const f=fixture();await f.ui.prepareCapture();assert.equal(await f.open(),true);
   assert.equal(f.query('button.main.self'),null);f.play();assert.deepEqual(f.log,[]);f.clean();
   f.ui.leave();assert.equal(f.ui.isTrackNavigationCurrent(f.period.trackId),false);
 });
 
-test('authenticated empty field still offers practice with a real cutoff and no invented result',async()=>{
+test('authenticated empty field still offers competitive entry with a real cutoff and no invented result',async()=>{
   const f=fixture('weekly',{size:0});await f.ui.prepareCapture();assert.equal(await f.open(),true);
   assert.equal(f.rows().length,0);assert.equal(f.query('.sq-event-find-me').disabled,true);f.clean();
-  assert.equal(f.query('h3').textContent,'Weekly | Practice only | Non-final');
+  assert.equal(f.query('h3').textContent,'Weekly | Play checks entry');
   assert.equal(f.query('.total-players').textContent,'Saved at 2026-12-12 21:58:42 UTC | 0 verified / 1 entrant');
   assert.match(f.query('.container').textContent,/No verified results/);
   assert.ok(f.query('.watch').disabled);assert.equal(f.query('button.play').disabled,false);
@@ -614,7 +618,7 @@ for(const action of ['launcher','player','Escape'])test('repair: '+action+' Back
   assert.deepEqual(f.opens,switching?[f.period.trackId,other.trackId]:[f.period.trackId]);
   assert.deepEqual(f.log,switching?['native']:['native','restore']);
   if(switching){
-    assert.match(f.query('h3').textContent,/Daily.*Practice only/);
+    assert.match(f.query('h3').textContent,/Daily.*Play checks entry/);
     f.query('button.back').click();assert.deepEqual(f.log,['native','native','restore']);
   }
   assert.deepEqual(alerts,[]);f.clean();
@@ -691,11 +695,11 @@ test('next Kodub assignment opens with no standings or receipt, never ranks a wa
   const f=upcomingKodub();
   assert.equal(await f.ui.openFeaturedKodub(featured(f),()=>true),true);
   assert.equal(f.query('.total-players').textContent,'Standings not yet published');
-  assert.match(f.query('.container').textContent,/will not be submitted/);
+  assert.match(f.query('.container').textContent,/Results appear after verification/);
   assert.equal(f.query('button.main'),null);
   assert.equal(f.query('button.watch').disabled,true);
   assert.equal(f.ui.captureReady(),false);assert.deepEqual(f.opens,[f.period.trackId]);
-  assert.equal(f.captureHooks,undefined);f.clickSide('button.play');
+  assert.equal(f.captureHooks,undefined);f.clickSide('button.play',()=>{},()=>{});
   f.root.remove();f.ui.tick({cachedOnly:true});f.clean();
 });
 test('unpublished preview cannot replace identity or revive a retired assignment',async()=>{
@@ -714,17 +718,30 @@ test('unpublished preview cannot replace identity or revive a retired assignment
   assert.equal(f.ui.isTrackNavigationCurrent(f.period.trackId),false);f.clean();
 });
 
-test('new Kodub practice reports refused Play, allows retry and rechecks live eligibility',async()=>{
+test('new Kodub competition reports refused Play, allows retry and rechecks live eligibility',async()=>{
   for(const invalidation of ['disabled','visit',null]){
-    const f=upcomingKodub();let launches=0;
+    const f=upcomingKodub();f.viewer=hash(25);let launches=0,checks=0;
+    f.bridge.eventUser=()=>{checks++;return null;};
     f.bridge.openTrack=id=>{f.mount(id);f.root.__pt062EventWatch.practice=()=>{if(++launches===1)throw Error('refused');};return true;};
     assert.equal(await f.ui.openFeaturedKodub(featured(f),()=>true),true);
     const click=()=>f.clickSide('button.play',()=>{},()=>{});
-    click();await nextTask();assert.equal(launches,1);
-    assert.match(f.query('.container').textContent,/unavailable/i);
+    const before=checks;
+    click();await nextTask();assert.equal(launches,0);assert.equal(checks,before+1);
+    assert.match(f.query('h3').textContent,/identity unavailable/i);
     if(invalidation==='disabled')f.selection.enabled=false;
     if(invalidation==='visit')f.visit='guest-visit-2';
-    click();await nextTask();assert.equal(launches,invalidation?1:2);
+    click();await nextTask();assert.equal(launches,0);assert.equal(checks,before+(invalidation?1:2));
     f.clean();
   }
+});
+
+for(const kind of ['daily','weekly','kodub'])test(kind+': competitive Play never silently starts guest practice',async()=>{
+  const f=fixture(kind,{viewer:'guest-offline-001'});
+  let practices=0;
+  f.bridge.openTrack=id=>{f.mount(id);f.root.__pt062EventWatch.practice=()=>{practices++;};return true;};
+  assert.equal(await f.open(),true);
+  f.clickSide('button.play',()=>{},()=>{});await nextTask();
+  assert.equal(practices,0);assert.match(f.query('h3').textContent,/Choose a Ranked profile/);
+  assert.equal(f.query('.sq-timed-practice'),null);
+  assert.doesNotMatch(f.query('h3').textContent+' '+f.board.title,/practice/i);f.clean();
 });

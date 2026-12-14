@@ -468,6 +468,33 @@ export function createEventService({ store, now = Date.now, hash = sha256, rando
     async totals() {
       return await store.transaction(async tx=>await tx.get(path(C.public,'totals_full')) || await tx.get(path(C.public,'totals'))) || { entries: [], updatedAt: 0,complete:true,totalEntries:0 };
     },
+    async entry(periodId, ownerUid, accountId, trackId) {
+      uid(ownerUid); id(periodId); hex(accountId); hex(trackId);
+      const ownerHash=hex(await hash(ownerUid));
+      return store.transaction(async tx => {
+        const profile=await tx.get(path(C.profiles, accountId));
+        demand(profile?.ownerUid===ownerUid && profile.accountId===accountId, 'profile_not_owned', 403);
+        const p=await readPeriod(tx,periodId);
+        demand(p.id===periodId && ['daily','weekly','kodub'].includes(p.kind) && p.trackId===trackId, 'event_track_mismatch', 409);
+        demand(p.enabled===true && !p.archived, 'event_closed', 409);
+        const at=stamp();
+        demand(p.startsAt<=at && at<p.endsAt,'event_closed',409);
+        const owner=await tx.get(path(C.owners, accountId));
+        demand(!owner || (owner.ownerUid===ownerUid && owner.accountId===accountId),'event_account_not_owned',403);
+        demand(!await tx.get(path(C.archives,periodId)),'event_archived',409);
+        const quota=await tx.get(path(C.quotas,periodId+'_'+ownerHash));
+        demand(!quota || (quota.accountId===accountId && quota.ownerUid===ownerUid),'one_account_per_period',409);
+        const queue=await tx.get(path(C.queues,periodId));
+        demand(queue && int(queue.admitted) && int(queue.entrants) && int(queue.replayBytes) && Array.isArray(queue.slots),'event_queue_unavailable',503);
+        demand(queue.admitted<p.capacity.admissionsPerPeriod && queue.slots.length<L.queued &&
+          queue.replayBytes<p.capacity.replayBytesPerPeriod && (quota || queue.entrants<p.capacity.entrants),'event_capacity',429);
+        const now=stamp();
+        demand(now>=at && now<p.endsAt,'event_closed',409);
+        return {type:'event-entry-v1',accountId,periodId,kind:p.kind,trackId,startsAt:p.startsAt,endsAt:p.endsAt,
+          serverTime:now,engineDigest:p.engineDigest,verifierVersion:p.verifierVersion,
+          ...(p.kind==='kodub'?{trackCodeHash:p.kodub.trackCodeHash}:{})};
+      });
+    },
     async ownReceipt(periodId, ownerUid, accountId) {
       uid(ownerUid); id(periodId); hex(accountId);
       return store.transaction(async tx => {
@@ -906,7 +933,7 @@ export function createEventHandler({ service, authenticate, allowedOrigins, allo
         demand(await allowRequest({ request, ownerUid: null }) === true, 'event_ingress_limit', 429);
         return respond(200, url.pathname.endsWith('/totals') ? await service.totals() : await service.catalog());
       }
-      const match = /^\/v1\/events\/([A-Za-z0-9_-]{1,64})\/(snapshot|runs|receipt|replays|playbacks|track)(?:\/([a-f0-9]{64}|close))?$/.exec(url.pathname);
+      const match = /^\/v1\/events\/([A-Za-z0-9_-]{1,64})\/(snapshot|runs|receipt|entry|replays|playbacks|track)(?:\/([a-f0-9]{64}|close))?$/.exec(url.pathname);
       demand(match, 'not_found', 404);
       if (request.method === 'OPTIONS') {
         headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS';
@@ -914,7 +941,7 @@ export function createEventHandler({ service, authenticate, allowedOrigins, allo
         return new Response(null, { status: 204, headers });
       }
       const [, periodId, resource, runId] = match;
-      demand((request.method === 'GET' && (resource === 'receipt' && !runId || resource === 'snapshot' && !runId || resource === 'runs' && runId || resource === 'replays' && runId || resource === 'playbacks' && runId || resource === 'track' && !runId)) ||
+      demand((request.method === 'GET' && (resource === 'entry' && !runId || resource === 'receipt' && !runId || resource === 'snapshot' && !runId || resource === 'runs' && runId || resource === 'replays' && runId || resource === 'playbacks' && runId || resource === 'track' && !runId)) ||
         request.method === 'POST' && (resource === 'runs' && !runId), 'not_found', 404);
       let ownerUid = null;
       if (!['snapshot', 'replays', 'playbacks', 'track'].includes(resource)) {
@@ -924,6 +951,10 @@ export function createEventHandler({ service, authenticate, allowedOrigins, allo
       if (request.method === 'POST') {
         const body = await boundedBody(request);
         return respond(202, await service.submit(periodId, ownerUid, body));
+      }
+      if (resource === 'entry') {
+        demand(url.searchParams.getAll('accountId').length===1 && url.searchParams.getAll('trackId').length===1,'invalid_entry',400);
+        return respond(200,await service.entry(periodId,ownerUid,url.searchParams.get('accountId'),url.searchParams.get('trackId')));
       }
       return respond(200, resource === 'receipt' ? await service.ownReceipt(periodId, ownerUid, url.searchParams.get('accountId')) :
         resource === 'snapshot' ? await service.snapshot(periodId) : resource === 'replays' ? await service.replay(periodId, runId) :

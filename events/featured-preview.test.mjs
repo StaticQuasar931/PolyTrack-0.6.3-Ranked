@@ -75,7 +75,7 @@ function together({viewer='guest-offline-001',waiting=false,mutate,rollover=fals
     button.isConnected=false;f.mount(trackId);f.observe([{addedNodes:[f.root]}]);
   }
   const ctx=f.context={document,window:{addEventListener(name,fn){eventHandlers[name]=fn;}},kodubAdapter,nativeWeeklySelection:{...selection},eventUi:f.ui,
-    activeRankedAccountId:()=>f.viewer,ghostAuthVisit:0,ghostAccountVisit:0,rankedTrackNavigationEpoch:0,
+    activeRankedAccountId:()=>f.viewer,ghostAuthVisit:0,initialEventAuthVisit:0,ghostAccountVisit:0,rankedTrackNavigationEpoch:0,
     eventCloudRead:{snapshotEpoch:f.epoch},Date:class extends Date{static now(){return f.now;}},
     snapshotOnlyForNewAccount:()=>true,ensurePublicSnapshotReader:async()=>reader,
     isElementVisible:node=>!!node?.isConnected,showRankedTrackNavigationError:text=>f.errors.push(text),
@@ -98,7 +98,7 @@ function together({viewer='guest-offline-001',waiting=false,mutate,rollover=fals
     const pending=real(period,current);f.requests.push(pending);
     pending.then(value=>f.results.push(value));return pending;
   };
-  f.bridge.previewVisit=()=>ctx.ghostAccountVisit+':'+ctx.ghostAuthVisit;
+  f.bridge.previewVisit=()=>ctx.ghostAccountVisit+':'+(ctx.ghostAuthVisit-ctx.initialEventAuthVisit);
   f.bridge.normalEventSnapshotEpoch=()=>ctx.eventCloudRead.snapshotEpoch;
   f.bridge.readInterimEvent=api.readInterimEvent;
   f.bridge.openTrack=id=>{f.opens.push(id);return api.openTrack(id);};
@@ -128,7 +128,7 @@ function together({viewer='guest-offline-001',waiting=false,mutate,rollover=fals
     assert.equal(f.document.activeElement.tabIndex,-1);
     assert.equal(f.query('button.back').disabled,false);
     assert.equal(f.query('h2').textContent,'Leaderboard');
-    assert.match(f.query('h3').textContent,/Practice only.*Non-final/);
+    assert.match(f.query('h3').textContent,/Play checks entry/);
     assert.match(f.query('.total-players').textContent,/2026-12-12 21:58:42 UTC.*28 verified \/ 29 entrants/);
     const first=f.rows().map(b=>b.value);assert.equal(first.length,20);
     assert.ok(f.key('ArrowRight'));
@@ -300,4 +300,14 @@ test('combined: cross-tab identity changed and returned before the field arrived
   f.beforeBytes=async()=>{started.resolve();await gate.promise;};
   const launch=f.launch();await started.promise;f.switchStorage();f.switchStorage();gate.resolve();
   assert.equal(await launch,false);assert.equal(f.native,0);assert.equal(f.ordinary,0);f.clean();
+});
+
+test('combined: initial session restore keeps the featured visit, later account changes retire it',async()=>{
+  const f=together();assert.equal(await f.launch(),true);
+  f.context.initialEventAuthVisit=++f.context.ghostAuthVisit;
+  f.ui.tick({cachedOnly:true});f.field();
+  assert.equal(f.ui.isTrackNavigationCurrent(trackId,f.viewer),true);
+  f.context.ghostAuthVisit+=2;f.ui.tick({cachedOnly:true});
+  assert.equal(f.ui.isTrackNavigationCurrent(trackId,f.viewer),false);
+  assert.equal(f.query('.container'),f.normal);f.clean();
 });

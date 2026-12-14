@@ -3078,7 +3078,7 @@ async function handleRequestInternal(request, env, context = {}) {
         return userRateLimitResponse(origin, env, uid);
       }});
   }
-  const ownEventRead = /^\/v1\/events\/[A-Za-z0-9_-]{1,64}\/(receipt|runs\/[A-Za-z0-9_-]{1,128})$/.test(path);
+  const ownEventRead = /^\/v1\/events\/(?:[dw]_\d{8}|kodub_\d{13})\/entry$/.test(path) || /^\/v1\/events\/[A-Za-z0-9_-]{1,64}\/(receipt|runs\/[A-Za-z0-9_-]{1,128})$/.test(path);
   const privateCaptureRead = request.method === 'GET' && env.PUBLIC_FIRESTORE_READ_MODE === 'capture-only' &&
     !path.startsWith('/v1/admin/') && !path.startsWith('/v1/events/admin/') &&
     !path.startsWith('/v1/kodub-weekly') && path !== '/v1/profile/group-code' && !ownEventRead;

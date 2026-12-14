@@ -24,7 +24,7 @@ export function liveEventWindow(id, now) {
 export function staticEventRead(pathname, now = Date.now()) {
   const month = /^\/v1\/events\/archives\/(\d{6})$/.exec(pathname);
   if (month) return {month: month[1]};
-  const event = /^\/v1\/events\/([A-Za-z0-9_-]{1,64})\/(snapshot(?:\/page)?|replays\/[a-f0-9]{64}|playbacks\/[a-f0-9]{64}|track|receipt|runs\/[a-f0-9]{64})$/.exec(pathname);
+  const event = /^\/v1\/events\/([A-Za-z0-9_-]{1,64})\/(snapshot(?:\/page)?|replays\/[a-f0-9]{64}|playbacks\/[a-f0-9]{64}|track|entry|receipt|runs\/[a-f0-9]{64})$/.exec(pathname);
   if (!event || event[1] === 'permanent-rolling-hills' && event[2] === 'snapshot') return null;
   if (event[2] !== 'track' && liveEventWindow(event[1], now)) return null;
   return {periodId: event[1]};

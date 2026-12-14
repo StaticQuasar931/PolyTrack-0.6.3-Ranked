@@ -318,7 +318,7 @@ for(const [i,sizes] of [[0,[20,20,4]],[1,[20,8]],[2,[0]]]){
       assert.ok(track.container.children.every(button=>button.disabled&&!button.onclick));
       const heading=track.board.slots.h3.textContent;
       assert.equal(track.board.slots.h2.textContent,'Leaderboard');
-      assert.equal(heading,['Weekly','Kodub weekly','Daily'][i]+' | Practice only | Non-final');
+      assert.equal(heading,['Weekly','Kodub weekly','Daily'][i]+' | Play checks entry');
       const stamp=b.cutoff.slice(0,19).replace('T',' ')+' UTC';
       assert.equal(track.total.textContent,'Saved at '+stamp+' | '+b.verifiedCount+' verified / '+b.entrantCount+' entrants');
       assert.equal(track.total.attrs['aria-label'],track.total.textContent+' | Page '+(page+1)+' of '+sizes.length);
@@ -516,4 +516,22 @@ test('a verified immediately preceding Kodub week is a boundary only, never a cu
   }
   const skipped=fixture();assert.equal(await pack(skipped).reader.interimEvent(next(skipped,2)),null);
   const aborted=fixture();assert.equal(await pack(aborted).reader.interimEvent(next(aborted),()=>false),null);
+});
+
+for(const kind of ['daily','weekly'])test(kind+': later regular rotation opens without borrowing a result or granting entry',async()=>{
+  const step=kind==='daily'?day:7*day;
+  const next=f=>{
+    const p=makeBoard(kind,0,0,step).period;
+    f.state.now=p.startsAt+60000;
+    return {...p,trackId:sha('new'),scheduleOnly:true,entrantLimit:200};
+  };
+  const f=fixture(),p=next(f),{reader}=pack(f),result=await reader.interimEvent(p);
+  assert.equal(result?.kind,'scheduled-only');assert.ok(Object.isFrozen(result.assignment));
+  assert.equal(result.current(),true);assert.deepEqual(result.assignment,p);
+  for(const key of ['capture','entries','receipt','admission','practicePin'])assert.ok(!(key in result));
+  p.trackId=sha('changed');assert.equal(result.current(),false);
+  for(const bad of [g=>g.boards.splice(g.boards.findIndex(b=>b.period.kind===kind),1),g=>g.boards[0].final=true]){
+    const g=fixture(),v=next(g);bad(g);assert.equal(await pack(g).reader.interimEvent(v),null);
+  }
+  const g=fixture(),v=next(g);assert.equal(await pack(g).reader.interimEvent(v,()=>false),null);
 });
