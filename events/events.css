@@ -1826,3 +1826,12 @@ body.sq-event-active .sq-event-personal,body.sq-event-active .sq-event-personal>
 .track-info-ui>.side-panel>.sq-practice-opponents>button.sq-nearby-ghost{height:auto;min-height:44px;margin:.2rem auto}
 .track-info-ui>.leaderboard-ui.sq-event-board>.button-wrapper>.back{gap:.4em;align-items:center;justify-content:center}
 .track-info-ui>.leaderboard-ui.sq-event-board>.button-wrapper>.back img{flex:none;margin:0;align-self:center}
+
+.time-announcer-ui>.sq-timed-receipt{
+  color:#e1edff;background:rgba(16,30,71,.92);text-align:center;
+  font-size:clamp(15px,2.5vh,20px);line-height:1.25;padding:5px 14px;
+  width:fit-content;max-width:90%;margin:6px auto 0;pointer-events:none
+}
+.time-announcer-ui>.sq-timed-receipt button{
+  pointer-events:auto;margin:0 0 0 12px;padding:6px 14px;min-height:36px
+}

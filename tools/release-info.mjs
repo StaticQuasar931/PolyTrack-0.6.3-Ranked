@@ -1,12 +1,13 @@
 const releaseInfo = {
-  "number": 573,
+  "number": 574,
   "version": "0.6.3",
-  "revision": 478,
+  "revision": 479,
   "notes": [
-    "Reviewed display names now stay consistent on saved leaderboards, profiles and event replay labels. Times and points are unchanged."
+    "Play now checks entry for Daily, Weekly and Kodub events before driving, even when saved standings are not published yet.",
+    "Timed finishes save a replay and show submission and verification status. Reopening checks missing receipts without sending another run."
   ],
-  "preparedAt": "2026-12-13T23:31:56.691Z",
-  "committedAt": "2026-12-13T23:31:57.000Z"
+  "preparedAt": "2026-12-14T00:19:46.650Z",
+  "committedAt": "2026-12-14T00:19:47.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
