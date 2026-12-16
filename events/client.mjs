@@ -1,5 +1,5 @@
-import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=479';
-import {readSavedArchiveTrack} from './archive-track.mjs?v=479';
+import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=480';
+import {readSavedArchiveTrack} from './archive-track.mjs?v=480';
 import {preparePublishedEventGhost} from './public-replay.mjs';
 import {getPlaybackWorkerBridge} from '../tools/playback-worker-bridge.mjs';
 const {connectSavedPlayback,createSavedPractice,decoratePracticeRow}=(()=>{
@@ -277,9 +277,9 @@ import {createEventSession,keepEventBest,matchingEventRuns} from './session.mjs'
 import {installNativeLocalBinding} from './native-binding.mjs?v=153';
 import {installFinishCapture} from './native-finish.mjs';
 import {prepareOwnEventGhost} from './native-replay.mjs';
-import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=479';
-import {finishOrdinal} from '../tools/finish-presentation.mjs?v=479';
-import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=479';
+import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=480';
+import {finishOrdinal} from '../tools/finish-presentation.mjs?v=480';
+import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=480';
 const eventAwardRowRestricted=row=>publishedEventAwardPresentation(row).status==='held';
 const STORE='polytrack-062-events-v1',QUEUE=STORE+'-queue',BEST=STORE+'-best';
 const SUBMISSION_RETRY=STORE+'-submission-retry-v1';
@@ -1971,9 +1971,69 @@ export function installEvents(bridge){
       const label=view.board.querySelector('h3');
       if(label)label.textContent=eventName(view.period.kind)+' | '+text;
     }
+    function offerIdentity(view,current,error,fallback){
+      if(!current())return;
+      const action=bridge.eventProfileAction?.(view.accountId,error);
+      status(view,action==='setup'?'Set up this racer to enter timed events.':
+        action==='recover'?'Use your original browser or a sign-in recovery file.':
+        bridge.eventEntryBlocker?.(error)||fallback);
+      view.identityAction?.remove();
+      if(!action)return;
+      const label=view.board.querySelector('h3');
+      const button=document.createElement(action==='official'?'a':'button');
+      button.className='button sq-event-identity';
+      view.identityAction=button;
+      label.after(button);
+      if(action==='official'){
+        button.href='https://staticquasar931.github.io/PolyTrack-0.6.3-Ranked/';
+        button.target='_blank';button.rel='noopener noreferrer';
+        button.textContent='Open official Ranked';
+        return;
+      }
+      button.type='button';
+      button.textContent=action==='recover'?'Restore cloud sign-in':'Set up Ranked';
+      const expected=bridge.eventUser?.()||null;
+      button.onclick=async()=>{
+        const active=()=>current()&&button.isConnected&&button===view.identityAction&&
+          !view.interim?.playing&&!dialog&&bridge.eventTabMatches?.(view.accountId)!==false;
+        if(!active()||view.settingUp||view.practice?.busy)return;
+        if(action==='recover'){
+          bridge.restoreEventProfile(label,active,()=>button.isConnected&&button===view.identityAction);
+          return;
+        }
+        button.disabled=true;view.settingUp=true;
+        status(view,'Setting up your racer...');
+        try{
+          await bridge.setupEventProfile(view.accountId,active,expected,async user=>{
+            const token=await user.getIdToken();
+            if(!token||!active()||bridge.eventUser()!==user)throw Error('Entry changed');
+            const params=new URLSearchParams({accountId:view.accountId,trackId:view.period.trackId});
+            const response=await bridge.eventRequest('/v1/events/'+view.period.id+'/entry?'+params,{
+              method:'GET',headers:{Authorization:'Bearer '+token},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
+            const code=(await response.json().catch(()=>null))?.error;
+            if(response.status!==403||code!=='event_profile_setup_required')
+              throw Object.assign(Error('Retry entry'),{code});
+            return true;
+          });
+          if(!active())return;
+          button.remove();
+          status(view,'Profile ready. Press Play to enter.');
+          view.root.querySelector('.side-panel button.play')?.focus({preventScroll:true});
+        }catch(cause){
+          if(active())offerIdentity(view,current,cause,'Setup unavailable. Check connection and retry Play.');
+        }finally{view.settingUp=false;}
+      };
+    }
     async function authorize(view,current){
       const p=view.period;
-      if(!current())return null;
+      if(!current()||view.settingUp)return null;
+      view.identityAction?.remove();
+      if(bridge.eventEntryBlocker?.()){
+        offerIdentity(view,current,null,'Entry unavailable.');return null;
+      }
+      if(bridge.eventTabMatches?.(view.accountId)===false){
+        status(view,'Racer changed in another tab. Reload before entering.');return null;
+      }
       if(!EVENT_RECORD_HASH.test(view.accountId)){
         status(view,'Choose a Ranked profile to enter.');return null;
       }
@@ -1981,7 +2041,7 @@ export function installEvents(bridge){
         status(view,'Checking profile...');
         try{await bridge.prepareEventUser(view.accountId);}
         catch(error){
-          if(current())status(view,bridge.eventEntryBlocker?.(error)||'Ranked identity unavailable. Reconnect and try Play again.');
+          offerIdentity(view,current,error,'Profile unavailable. Reconnect and retry Play.');
           return null;
         }
       }
@@ -2002,13 +2062,14 @@ export function installEvents(bridge){
         trackCodeHash:p.kind==='kodub'?bridge.kodubCodeHash?.(p):undefined
       });
       const guard=()=>current()&&same(viewer,visitor())&&!dialog&&!document.hidden;
-      let reason='Entry not confirmed. Check connection and retry Play.';
+      let denial,reason='Entry not confirmed. Check connection and retry Play.';
       const check=timedEligibility573({read:readView,now,monotonic:()=>performance.now(),
         request:async(url,options)=>{
           if(!guard())throw Error('Event changed');
           const response=await bridge.eventRequest(url,options);
           if(response.status===200){reason='Event details changed or clock out of sync. Reopen Events.';return response;}
           const code=(await response.json().catch(()=>null))?.error;
+          if(response.status===403&&['event_profile_setup_required','profile_not_owned','event_account_not_owned'].includes(code))denial={code};
           reason=({
             profile_not_owned:'This profile is not linked to the current account.',
             event_account_not_owned:'Event profile belongs to a different account.',
@@ -2023,7 +2084,11 @@ export function installEvents(bridge){
         }});
       const permit=await check();
       if(!guard())return null;
-      if(!permit?.current()){status(view,reason);return null;}
+      if(!permit?.current()){
+        if(denial)offerIdentity(view,current,denial,reason);
+        else status(view,reason);
+        return null;
+      }
       try{
         const currentEntry=()=>guard()&&permit.current();
         if(!delivery().hasRoom()&&!await delivery().recoverRoom(permit.data.serverTime,currentEntry)){
@@ -3105,7 +3170,7 @@ export function installEvents(bridge){
       }
       if(!nativeTrack()||!current())throw Error('Event launch context changed');
       if(protectedEntry){
-        const approval=await competition.authorize({period,accountId:session.accountId,board:view.board},current);
+        const approval=await competition.authorize(view,current);
         if(!approval||!current())return;
         competition.attachEntry(session,approval,{ownGhost,opponents});
       }
@@ -3152,6 +3217,7 @@ export function installEvents(bridge){
   }
   function clearNativeView(){
     if(!nativeView)return;
+    nativeView.identityAction?.remove();
     if(nativeView.root?.isConnected&&(nativeView.interim||!nativeView.archive)&&bridge.snapshotOnly?.()){
       const root=nativeView.root;
       retiredPreviews.set(root,root.__pt062EventWatch);
@@ -3284,6 +3350,7 @@ export function installEvents(bridge){
       button===view.root.querySelector('.side-panel button.play')&&view.interim.access.current();
   }
   function bindSavedPractice(view,session){
+    view.identityAction?.remove();
     const {interim,period,accountId}=session;
     const {access,result,capture}=interim,root=view.root,native=root.__pt062EventWatch;
     const visit=()=>archiveIntent===session&&session.interim===interim&&interim.access===access&&
