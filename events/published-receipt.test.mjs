@@ -61,7 +61,7 @@ function cachedReceiptFixture(receipt){
   let reads=0;const ownReceipts=new Map([[period.id+'_'+accountId,receipt]]);
   const context={ownReceipts,ownReceiptAt:new Map(),ownReceiptRequests:new Map(),now:()=>Date.now(),
     bridge:{snapshotOnly:()=>true,readOwnStatus:()=>{reads++;throw Error('Snapshot receipt must not poll');}}};
-  const readReceipt=vm.runInNewContext('('+section('  async function readReceipt(', '  function clearNativeView(')+')',context);
+  const readReceipt=vm.runInNewContext('('+section('  async function readReceipt(', '  const retiredPreviews=')+')',context);
   return {ownReceipts,readReceipt,reads:()=>reads};
 }
 

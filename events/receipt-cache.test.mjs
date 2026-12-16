@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import {eventStandingsLabel} from './client.mjs';
 const source=fs.readFileSync(new URL('./client.mjs',import.meta.url),'utf8');
-const fn=source.slice(source.indexOf('  async function readReceipt('),source.indexOf('  function clearNativeView('));
+const fn=source.slice(source.indexOf('  async function readReceipt('),source.indexOf('  const retiredPreviews='));
 function fixture(readOwnStatus,{snapshotOnly,bestRecords={}}={}){
  let at=1000000;const ownReceipts=new Map(),ownReceiptAt=new Map(),ownReceiptRequests=new Map();
  return {ownReceipts,ownReceiptAt,ownReceiptRequests,advance:ms=>{at+=ms;},read:vm.runInNewContext('('+fn+')',{ownReceipts,ownReceiptAt,ownReceiptRequests,bestRecords,now:()=>at,bridge:{readOwnStatus,snapshotOnly}})};

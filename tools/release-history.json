@@ -1,15 +1,25 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 577,
+    "number": 578,
     "version": "0.6.3",
-    "revision": 482,
+    "revision": 483,
     "notes": [
-      "An unavailable track leaderboard no longer reports a broken player count. Your saved replay stays accessible without a guessed place.",
-      "Switching profiles or refreshing a board no longer mixes an old comparison with new standings."
+      "Daily, Weekly and Kodub Weekly show your event time and replay, not the all-time track position. Select your local PB to Watch it while standings catch up.",
+      "Queued event submissions retry automatically when the connection returns. Race Retry is unchanged."
     ]
   },
   "entries": [
+    {
+      "number": 577,
+      "title": "Keep leaderboard totals, local replays and personal comparisons consistent",
+      "commit": "36ffb545dc0afd3dcc27dad22550b382c1dd1a07",
+      "committedAt": "2026-12-16T06:29:57.000Z",
+      "notes": [
+        "An unavailable track leaderboard no longer reports a broken player count. Your saved replay stays accessible without a guessed place.",
+        "Switching profiles or refreshing a board no longer mixes an old comparison with new standings."
+      ]
+    },
     {
       "number": 576,
       "title": "Start timed races without waiting for standings or uploads",
@@ -195,15 +205,6 @@
       "committedAt": "2026-12-12T14:58:19.000Z",
       "notes": [
         "More profile stats and podium lists stay open as results load. Keyboard focus stays on the same control or track."
-      ]
-    },
-    {
-      "number": 556,
-      "title": "Make event times and rewards readable in short landscape menus",
-      "commit": "2d54d65fb2b934f1e28795acebcda5f326e67db6",
-      "committedAt": "2026-12-12T13:39:47.000Z",
-      "notes": [
-        "On short landscape screens, Daily, Weekly and Rolling Hills Racer cards have larger titles, times and Event RP labels."
       ]
     }
   ],

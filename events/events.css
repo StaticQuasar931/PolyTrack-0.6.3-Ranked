@@ -1838,3 +1838,10 @@ body.sq-event-active .sq-event-personal,body.sq-event-active .sq-event-personal>
 .time-announcer-ui>.sq-timed-receipt button{
   pointer-events:auto;margin:0 0 0 12px;padding:6px 14px;min-height:36px
 }
+
+/* A saved timed preview has its own result, never the ordinary track placement. */
+#ui .track-info-ui.sq-event-timed-panel .side-panel>:is(.personal-best-title,.personal-best):not(.sq-event-personal-title,.sq-event-personal){display:none!important}
+#ui .track-info-ui.sq-event-timed-panel .side-panel>.sq-event-personal-title{text-align:center}
+#ui .track-info-ui.sq-event-timed-panel .side-panel>.sq-event-personal{display:flex!important;justify-content:center!important;align-items:center;flex-wrap:wrap;gap:4px 12px;max-width:100%}
+#ui .track-info-ui.sq-event-timed-panel .sq-event-personal>div{display:flex;align-items:center;justify-content:center!important;white-space:nowrap}
+#ui .sq-event-board [data-sq-event-device] .verified-state{font-size:.8em;white-space:nowrap}

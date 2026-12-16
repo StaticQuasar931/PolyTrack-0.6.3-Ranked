@@ -1,13 +1,13 @@
 const releaseInfo = {
-  "number": 577,
+  "number": 578,
   "version": "0.6.3",
-  "revision": 482,
+  "revision": 483,
   "notes": [
-    "An unavailable track leaderboard no longer reports a broken player count. Your saved replay stays accessible without a guessed place.",
-    "Switching profiles or refreshing a board no longer mixes an old comparison with new standings."
+    "Daily, Weekly and Kodub Weekly show your event time and replay, not the all-time track position. Select your local PB to Watch it while standings catch up.",
+    "Queued event submissions retry automatically when the connection returns. Race Retry is unchanged."
   ],
-  "preparedAt": "2026-12-16T06:29:56.536Z",
-  "committedAt": "2026-12-16T06:29:57.000Z"
+  "preparedAt": "2026-12-16T07:37:15.342Z",
+  "committedAt": "2026-12-16T07:37:16.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

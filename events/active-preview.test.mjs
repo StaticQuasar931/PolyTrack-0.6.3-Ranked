@@ -17,7 +17,7 @@ const nextTask=()=>new Promise(resolve=>setImmediate(resolve));
 
 function dom(){
   const log=[],document={listeners:{},addEventListener(type,fn){this.listeners[type]=fn;},
-    createElement:name=>new Element(name),createTextNode:textContent=>({nodeType:3,textContent}),
+    createElement:name=>new Element(name),createTextNode:textContent=>Object.assign(new Element('#text'),{nodeType:3,textContent}),
     createDocumentFragment:()=>new Element('#fragment'),createComment:()=>new Element('#comment'),
     getElementById:()=>null,querySelector:s=>document.body.querySelector(s),
     querySelectorAll:s=>s.split(',').flatMap(selector=>document.body.querySelectorAll(selector))};
@@ -51,6 +51,7 @@ function dom(){
       if(this.parent)this.parent.children.splice(this.parent.children.indexOf(this),1);
       this.parent=null;
     }
+    after(...nodes){const host=this.parent;let at=host.children.indexOf(this)+1;for(const n of nodes){n.remove();host.children.splice(at++,0,n);n.parent=host;}}
     prepend(node){node.remove();this.children.unshift(node);node.parent=this;}
     append(...nodes){
       for(const n of nodes){
@@ -97,7 +98,7 @@ function dom(){
   return {document,el,log};
 }
 
-export function fixture(kind='weekly',{own=0,size=28,viewer=hash(own||500),trackId=hash(999),waiting=true}={}){
+export function fixture(kind='weekly',{own=0,size=28,viewer=hash(own||500),trackId=hash(999),waiting=true,saved=null}={}){
   const {document,el,log}=dom();
   const period={kind,id:kind+'-fixture',trackId,trackName:'Fixture',startsAt:clock-3600000,
     endsAt:clock+3600000,maxRp:50,entrantLimit:100,scheduleOnly:true};
@@ -119,12 +120,13 @@ export function fixture(kind='weekly',{own=0,size=28,viewer=hash(own||500),track
     readSnapshot:blocked('snapshot'),readArchivedSnapshot:blocked('archive'),readOwnStatus:blocked('receipt'),
     openTrack:id=>{f.opens.push(id);f.mount(id);return true;}};
   const storageKey='polytrack-062-events-v1';
-  const install=client.runInNewContext({...sessions,...archives,document,window:{addEventListener(k,fn){if(k==='keydown')f.windowKey=fn;}},
+  const install=client.runInNewContext({...sessions,...archives,document,window:{addEventListener(k,fn){if(k==='keydown')f.windowKey=fn;if(k==='storage')f.storage=fn;}},
     mountArchiveView:(_main,options)=>{f.archiveMenu=options;},
     preparePublishedEventGhost:async({row})=>row,
     createEventSession:()=>sessions.createEventSession({now:()=>f.now}),
     Date:class extends Date{static now(){return f.now;}},setTimeout(){},clearTimeout(){},
-    localStorage:{getItem:key=>waiting&&key===storageKey+'-best'?JSON.stringify({[period.id+'_'+viewer]:
+    localStorage:{getItem:key=>saved&&key===storageKey+'-replays'?JSON.stringify([saved]):
+      saved&&key===storageKey+'-best'?JSON.stringify({[saved.periodId+'_'+saved.accountId]:saved}):waiting&&key===storageKey+'-best'?JSON.stringify({[period.id+'_'+viewer]:
       {accountId:viewer,timeMs:41305,pending:true,status:'waiting',attemptId:'local'}}):null,
       setItem:key=>f.writes.push(key)},navigator:{onLine:false},fetch:blocked('fetch'),
     MutationObserver:class{constructor(cb){f.observe=cb;}observe(){}disconnect(){}},
@@ -294,6 +296,8 @@ for(const kind of ['daily','weekly','kodub']){
     assert.equal(f.rows().length,20);assert.equal(f.rows()[0].value.rank,1);
     assert.ok(f.rows().every(b=>b.disabled&&b.value.accountId!==f.viewer&&b.value.timeMs.numberOfFrames!==41305));
     assert.equal(f.query('.personal-best').textContent,'WAITING 00:41.305');
+    assert.ok(f.root.classList.contains('sq-event-timed-panel'));
+    assert.equal(f.query('.sq-event-personal').children[0].children[1].textContent,'---');
     assert.ok(f.query('.sq-event-find-me').disabled&&f.query('.only-verified').disabled&&f.query('.watch').disabled);
     assert.equal(f.document.activeElement,f.query('h3'));
     assert.equal(f.document.activeElement.tabIndex,-1);
@@ -762,3 +766,61 @@ test('snapshot outage can open only the independently matching active assignment
     f.clean();
   }
 });
+
+for(const kind of ['daily','weekly','kodub']){
+  test(kind+': event PB uses its own time and selectable replay, not the all-time widget',async()=>{
+    const saved={periodId:kind+'-fixture',accountId:hash(500),trackId:hash(999),attemptId:'saved',
+      finishedAt:clock-600000,endsAt:clock+3600000,timeMs:30302,frames:30302,
+      replay:'Zm9v',carStyle:'',replayHash:'2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae'};
+    for(const mode of ['empty','blocked','earlier','published','differentAttempt','differentPlayer','differentCourse','differentPeriod','otherTab','replacement']){
+      const f=fixture(kind,{size:0,saved,viewer:mode==='differentPlayer'?hash(501):saved.accountId,
+        trackId:mode==='differentCourse'?hash(888):saved.trackId});
+      const mount=f.mount;
+      f.mount=id=>{mount(id);f.root.__pt062EventWatch.practice=()=>assert.fail('Selection must not auto-launch');};
+      if(mode==='differentPeriod')f.period.id+='-next';
+      f.bridge.eventTabMatches=id=>id===f.viewer&&mode!=='otherTab';
+      if(mode==='blocked'){
+        f.bridge.normalKodubPeriod=()=>f.period;
+        f.bridge.eventScheduled=async p=>p.id===saved.periodId&&p.trackId===saved.trackId;
+        f.bridge.readInterimEvent=async()=>null;
+      }
+      if(['earlier','published','differentAttempt'].includes(mode)){
+        f.capture.rows.push({accountId:saved.accountId,verified:true,physicsVerified:true,replayIntegrityVerified:true,
+          submittedAt:saved.finishedAt,rank:1,timeMs:mode==='earlier'?35000:saved.timeMs,
+          attemptId:mode==='published'?saved.attemptId:'other',replayHash:saved.replayHash});
+      }
+      await f.ui.prepareCapture();
+      assert.equal(await f.open(),true,mode);
+      const ordinary=f.query('.personal-best');
+      ordinary.textContent='00:29.836 12th (1.0195%)';
+      const panel=f.query('.sq-event-personal');
+      const other=['differentPlayer','differentCourse','differentPeriod','otherTab'].includes(mode);
+      assert.equal(panel.children[0].children[1].textContent,other?'---':'30302',mode);
+      const device=f.rows().filter(button=>button.dataset.sqEventDevice==='true');
+      assert.equal(device.length,other||mode==='published'?0:1,mode);
+      if(device.length){
+        assert.equal(device[0].value.pending,true);
+        assert.equal(device[0].value.runVerified,false);
+        assert.equal(device[0].disabled,false);
+        device[0].click();assert.equal(f.query('button.watch').disabled,false);
+        device[0].click();assert.equal(f.query('button.watch').disabled,true);
+      }
+      if(mode==='empty')assert.match(f.query('.total-players').textContent,/0 verified/);
+      if(mode==='published')assert.equal(f.rows().filter(b=>b.value).length,1);
+      if(mode==='replacement'){
+        device[0].click();
+        assert.equal(f.query('button.watch').disabled,false);
+        saved.attemptId='faster';saved.timeMs=saved.frames=29900;saved.replay='YmFy';
+        f.storage({key:'polytrack-062-events-v1-best'});
+        assert.equal(f.query('button.watch').disabled,true);
+        assert.equal(f.query('.sq-event-personal').children[0].children[1].textContent,'29900');
+        const replacement=f.rows().find(b=>b.dataset.sqEventDevice);
+        assert.equal(replacement.value.attemptId,'faster');
+        device[0].click();assert.equal(f.query('button.watch').disabled,true);
+        replacement.click();assert.equal(f.query('button.watch').disabled,false);
+      }
+      assert.equal(ordinary.textContent,'00:29.836 12th (1.0195%)');
+      assert.deepEqual(f.forbidden,[]);
+    }
+  });
+}

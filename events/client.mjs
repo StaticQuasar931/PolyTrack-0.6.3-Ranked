@@ -1,5 +1,5 @@
-import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=482';
-import {readSavedArchiveTrack} from './archive-track.mjs?v=482';
+import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=483';
+import {readSavedArchiveTrack} from './archive-track.mjs?v=483';
 import {preparePublishedEventGhost} from './public-replay.mjs';
 import {getPlaybackWorkerBridge} from '../tools/playback-worker-bridge.mjs';
 const {connectSavedPlayback,createSavedPractice,decoratePracticeRow}=(()=>{
@@ -118,8 +118,9 @@ async function connectSavedPlayback(result,period,current) {
 }
 
 // Frozen row references, not account/time joins. Nothing here owns a scored session.
-function createSavedPractice({rows, current, filterRevision, connect, styleValid, prepare, authorize, dispatch, changed}) {
+function createSavedPractice({rows, personal, current, filterRevision, connect, styleValid, prepare, authorize, dispatch, changed}) {
   const selected = new Set(), targets = new Map(), failed = new Set();
+  const targetFor=row=>personal&&row===personal.row?personal:targets.get(row);
   let visible = rows, page, filter, revision = 0, busy = false, loading = true;
   let retired = false, started = false, status = '';
   const valid = () => {
@@ -129,13 +130,19 @@ function createSavedPractice({rows, current, filterRevision, connect, styleValid
   };
   const actionable = () => !started && valid();
   const notify = text => { status = text; changed(); };
-  const hint = row => loading ? 'Checking saved replay' :
+  const hint = row => loading && row!==personal?.row ? 'Checking saved replay' :
     failed.has(row) ? 'Saved replay unavailable. Retry or unselect.' :
-    targets.has(row) ? (selected.has(row) ? 'Ghost selected' : 'Select ghost') : 'Saved event replay unavailable';
+    !!targetFor(row) ? (selected.has(row) ? 'Ghost selected' : 'Select ghost') : 'Saved event replay unavailable';
   function update(group, replace) {
-    if (!actionable() || group.length > 10 || group.some(r => !visible.includes(r) || !targets.has(r))) {
+    if (!actionable() || group.length > 10 || group.some(r => (r!==personal?.row&&!visible.includes(r)) || !targetFor(r))) {
       if (actionable()) notify('Saved event replay unavailable');
       return;
+    }
+    // The native roster accepts one car per owner. Replace an older self
+    // selection without removing anyone else's selected ghost.
+    if (!replace && group.length===1) {
+      const next=group[0];
+      for(const old of selected)if(old!==next&&old.accountId===next.accountId)selected.delete(old);
     }
     if (!replace && !selected.has(group[0]) && selected.size >= 10) return notify('Select up to 10 ghosts');
     revision++;
@@ -147,7 +154,28 @@ function createSavedPractice({rows, current, filterRevision, connect, styleValid
     }
     notify('');
   }
+  async function reconcile(){
+    const previous=personal,row=personal?.published,proof=row&&targets.get(row)?.proof;
+    if(!proof||personal.row===row||busy||!actionable())return;
+    try {
+      if(!await personal.matches(proof)||previous!==personal||busy||!actionable()||personal.row===row)return;
+    } catch { return; }
+    const old=personal.row;
+    if(selected.delete(old))selected.add(row);
+    failed.delete(old);
+    personal.row=row;
+    revision++;
+    personal.redraw();
+  }
   return {
+    reconcile,
+    replacePersonal(next){
+      if(personal){selected.delete(personal.row);failed.delete(personal.row);}
+      personal=next;
+      revision++;
+      status='';
+      void reconcile();
+    },
     async init() {
       try {
         const source = await connect(valid);
@@ -156,6 +184,7 @@ function createSavedPractice({rows, current, filterRevision, connect, styleValid
           const target = source.select(row);
           if (target && styleValid(target.proof.carStyle)) targets.set(row, target);
         }
+        await reconcile();
       } catch { targets.clear(); }
       finally {
         loading = false;
@@ -166,27 +195,29 @@ function createSavedPractice({rows, current, filterRevision, connect, styleValid
       if (page !== nextPage || filter !== nextFilter || list.length !== visible.length ||
           list.some((r, i) => r !== visible[i])) revision++;
       visible = list; page = nextPage; filter = nextFilter;
-      for (const row of selected) if (!visible.includes(row)) selected.delete(row);
+      for (const row of selected) if (row!==personal?.row&&!visible.includes(row)) selected.delete(row);
     },
     get rows() { return visible; },
     get count() { return selected.size; },
     get busy() { return busy; },
     get status() { return status; },
     hint,
-    style: row => targets.get(row)?.proof.carStyle,
+    available: row => !!targetFor(row),
+    style: row => targetFor(row)?.proof.carStyle,
     has: row => selected.has(row),
     toggle: row => update([row], false),
     group: group => update(group, true),
     async quick(picks,command) {
       if (busy || !actionable()) return false;
-      if (!picks.length || picks.some(r => !visible.includes(r) || !targets.has(r))) {
+      if (!picks.length || picks.some(r => !visible.includes(r) || !targetFor(r))) {
         notify(command==='rival'?'No saved faster rival available.':'First-place replay unavailable.');
         return false;
       }
-      const combined = new Set([...selected, ...picks]);
+      const combined = new Set([...selected].filter(old=>!picks.some(row=>row.accountId===old.accountId)).concat(picks));
       if (combined.size>10) { notify('Unselect a ghost first.'); return false; }
       revision++;
-      for(const row of picks) selected.add(row);
+      selected.clear();
+      for(const row of combined) selected.add(row);
       return this.launch('race');
     },
     async launch(mode) {
@@ -199,7 +230,7 @@ function createSavedPractice({rows, current, filterRevision, connect, styleValid
         const ghosts = [];
         for (const row of chosen) {
           if (!active()) return false;
-          const target = targets.get(row);
+          const target = targetFor(row);
           try {
             const payload = await target.read(active);
             if (!active()) return false;
@@ -247,7 +278,7 @@ function decoratePracticeRow(button, row, practice, showHint) {
   button.disabled = false;
   button.onfocus = explain;
   button.onclick = event => {
-    if (!state?.contains(event.target) && practice.style(row)) practice.toggle(row);
+    if (!state?.contains(event.target) && practice.available(row)) practice.toggle(row);
     explain();
   };
   if (state) {
@@ -277,9 +308,9 @@ import {createEventSession,keepEventBest,matchingEventRuns} from './session.mjs'
 import {installNativeLocalBinding} from './native-binding.mjs?v=153';
 import {installFinishCapture} from './native-finish.mjs';
 import {prepareOwnEventGhost} from './native-replay.mjs';
-import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=482';
-import {finishOrdinal} from '../tools/finish-presentation.mjs?v=482';
-import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=482';
+import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=483';
+import {finishOrdinal} from '../tools/finish-presentation.mjs?v=483';
+import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=483';
 const eventAwardRowRestricted=row=>publishedEventAwardPresentation(row).status==='held';
 const STORE='polytrack-062-events-v1',QUEUE=STORE+'-queue',BEST=STORE+'-best';
 const SUBMISSION_RETRY=STORE+'-submission-retry-v1';
@@ -1214,6 +1245,39 @@ export function createNormalKodubErpDecorator(bridge){
   }
   return {decorate,invalidate};
 }
+function renderEventDeviceRow(view,bridge,container,capture){
+  const {board,personal,practice,publishedSelf:published}=view;
+  const row=personal?.row;
+  const exact=published&&published===row;
+  const usePublic=published&&(!row||published.timeMs<row.timeMs||exact);
+  const mine=usePublic?published:row;
+  const rank=usePublic&&Number.isSafeInteger(published.rank)&&published.rank>0?published.rank:null;
+  if(view.pb)renderEventPersonalBest(view.pb,{
+    timeText:mine?bridge.formatTime(mine.timeMs):'---',hasRecord:!!mine,pending:!!mine&&!usePublic,local:!!row&&!usePublic,
+    placement:rank?eventSidebarPlacementPresentation({rank,provisional:true}):null
+  });
+  const renderer=board.__pt062EventRows;
+  if(!row||!practice||renderer?.version!==1||view.page!==0||exact)return;
+  const temp=document.createElement('div');
+  // The native renderer needs a positive index. Never attach an ordinal to the device row.
+  const button=renderer.render(temp,{...nativeEventRow(row,view.accountId,row.submittedAt),rank:1});
+  const position=button.querySelector('.position');
+  if(position){position.textContent='PB';position.setAttribute('aria-label','Personal best');}
+  button.type='button';button.disabled=false;button.dataset.sqEventDevice='true';
+  const indicator=button.querySelector('.verified-state');
+  if(indicator)indicator.textContent='Local PB';
+  button.title='Your saved event replay. No verified place or Event RP from this local result.';
+  button.setAttribute('aria-label','Your event replay, '+bridge.formatTime(row.timeMs)+'. Local personal best.');
+  button.onclick=()=>{if(personal.current()&&!practice.busy)practice.toggle(row);};
+  container.append(button);
+  view.savedCar(button,personal.proof.carStyle);
+  return ()=>{
+    const selected=practice.has(row);
+    button.classList.toggle('selected',selected);
+    button.setAttribute('aria-pressed',String(selected));
+    if(view.watch)view.watch.disabled=practice.busy||!practice.count;
+  };
+}
 export function renderInterimStandings(view,bridge,title,redraw){
   const {board,interim,period}=view,{access,capture}=interim;
   const label=access.label(capture);
@@ -1229,16 +1293,31 @@ export function renderInterimStandings(view,bridge,title,redraw){
   // Keep the native leaderboard heading. The track already has its own title.
   board.querySelector('h3').textContent=eventName(period.kind)+' | '+(view.entryMessage||'Saved standings');
   board.title=title+'. Saved standings, not final. Verification requires a server receipt before closing. Watch never submits.';
+  const personal=renderEventDeviceRow(view,bridge,container,capture);
+  const privateBest=view.personal&&view.personal.row!==view.publishedSelf;
+  const find=board.querySelector('.sq-event-find-me');
+  if(find&&privateBest){
+    find.disabled=false;
+    find.onclick=()=>{
+      if(!view.personal.current())return;
+      if(view.page!==0)view.changePage?.(0);
+      const button=board.querySelector('[data-sq-event-device]');
+      button?.scrollIntoView({block:'nearest'});button?.focus();
+    };
+  }
   if(label&&!capture&&['next-kodub','scheduled-only','unavailable'].includes(interim.result?.kind)){
 
     total.textContent=label;total.setAttribute('aria-label',label);
     board.querySelector('.pages').replaceChildren();view.changePage=null;
     view.practice.show([],0,bridge.filterRevision?.());
     const practice=view.practice;
-    container.setAttribute('role','status');
+    const message=personal?document.createElement('p'):container;
+    if(personal)container.append(message);
+    message.setAttribute('role','status');
     view.refreshPractice=()=>{
       if(view.practice!==practice||!access.current())return;
-      container.textContent=practice.status||(interim.result.kind==='unavailable'?'Couldn’t load leaderboard. Try again.':'Leaderboard updates with the next snapshot.');
+      personal?.();
+      message.textContent=practice.status||(interim.result.kind==='unavailable'?'Couldn’t load leaderboard. Try again.':'Leaderboard updates with the next snapshot.');
     };
     view.refreshPractice();
     return;
@@ -1266,7 +1345,7 @@ export function renderInterimStandings(view,bridge,title,redraw){
   total.textContent=label+(visible?' | '+rows.length+' visible':'');
   total.setAttribute('aria-label',total.textContent+' | Page '+(page.page+1)+' of '+page.pageCount);
   const findMe=board.querySelector('.sq-event-find-me');
-  if(findMe){
+  if(findMe&&!privateBest){
     const mine=rows.findIndex(row=>row.accountId===view.accountId);
     findMe.disabled=mine<0;
     findMe.onclick=()=>{
@@ -1277,7 +1356,9 @@ export function renderInterimStandings(view,bridge,title,redraw){
   }
   const renderer=board.__pt062EventRows;
   if(!rows.length||renderer?.version!==1){
-    container.textContent=rows.length?'Saved standings renderer unavailable.':!capture.entrants?'No entrants at this cutoff.':!capture.rows.length?'No verified results at this cutoff.':'No saved results match your filters.';
+    const message=personal?document.createElement('p'):container;
+    if(personal){container.append(message);view.refreshPractice=personal;personal();}
+    message.textContent=rows.length?'Saved standings renderer unavailable.':!capture.entrants?'No entrants at this cutoff.':!capture.rows.length?'No verified results at this cutoff.':'No saved results match your filters.';
     return;
   }
   const practice=view.practice,updates=[];
@@ -1309,6 +1390,7 @@ export function renderInterimStandings(view,bridge,title,redraw){
     if(!access.current()||view.practice!==practice)return;
     if(view.watch)view.watch.disabled=practice.busy||!practice.count;
     for(const update of updates)update();
+    personal?.();
     if(!view.legacyPractice)showPracticeOpponents(view,practice);
     describe('');
   };
@@ -2055,11 +2137,10 @@ export function installEvents(bridge){
       wake=setTimeout(()=>{nextWake=0;void resume();},delay);
     }
     const retryDelay=60000;
-    function updateFinish(item,text,canRetry=false){
+    function updateFinish(item,text){
       const finish=latestFinish;
       if(finish?.attemptId!==item.row.attemptId||!present())return;
       finish.delivery=text;
-      finish.canRetry=canRetry;
       syncFinishPlace();
     }
     async function dispatch(item,view){
@@ -2083,10 +2164,10 @@ export function installEvents(bridge){
       };
 
       if(!bridge.eventDispatchReady?.()||!navigator.locks?.request){
-        updateFinish(item,'Queued on this device. Must reach the server before the event ends.',true);
+        updateFinish(item,'Queued on this device. Must reach the server before the event ends.');
         retry();return;
       }
-      const reason=text=>updateFinish(item,text,true);
+      const reason=text=>updateFinish(item,text);
       const context={period:{...r,id:r.periodId},accountId:r.accountId,notify:reason,
         get board(){return latestFinish?.attemptId===r.attemptId&&present()?
           document.querySelector('.time-announcer-ui .sq-timed-receipt'):view?.board;},
@@ -2103,7 +2184,7 @@ export function installEvents(bridge){
         const unresolved=['queued','pending_receipt'].includes(received.state);
         const text=received.state==='queued'&&now()>=r.endsAt?'Event closed. Not submitted.':notice(received.state);
         remember(received);
-        updateFinish(item,text,unresolved&&now()<r.endsAt);
+        updateFinish(item,text);
         // An automatic retry may finish after the board opened. Only repaint
         // the view that asked about this exact attempt and is still current.
         if(receiptTarget?.id===r.attemptId)receiptTarget.paint(text);
@@ -2200,6 +2281,7 @@ export function installEvents(bridge){
     }
     function status(view,text){
       view?.notify?.(text);
+      void view?.practice?.reconcile?.();
       if(!view?.board?.isConnected)return;
       if(view.notify)return;
       view.entryMessage=text;
@@ -2483,8 +2565,12 @@ export function installEvents(bridge){
     }
     function restore(view,current){
       receiptTarget=null;
+      if(bridge.eventTabMatches?.(view.accountId)===false)return;
+      const shown=bestRecords[view.period.id+'_'+view.accountId];
       try{
-        const queued=intents.list(view.accountId).find(i=>i.row.periodId===view.period.id&&i.mac);
+        const items=intents.list(view.accountId).filter(i=>i.row.periodId===view.period.id&&i.mac&&i.row.trackId===view.period.trackId);
+        const queued=items.find(i=>i.row.attemptId===shown?.attemptId&&i.row.timeMs===shown.timeMs);
+        if(!queued&&items.length)void resume();
         if(queued&&queued.row.trackId===view.period.trackId){
           const account=view.accountId,visit=bridge.previewVisit(),epoch=bridge.normalEventSnapshotEpoch();
           receiptTarget={id:queued.row.attemptId,paint:text=>{
@@ -2512,7 +2598,7 @@ export function installEvents(bridge){
       try{
         const best=bestRecords[view.period.id+'_'+viewer.accountId];
         const available=delivery().list().filter(r=>r.periodId===view.period.id&&r.trackId===view.period.trackId);
-        row=available.find(r=>r.attemptId===best?.attemptId&&r.timeMs===best.timeMs)||available.at(-1);
+        row=available.find(r=>r.attemptId===best?.attemptId&&r.timeMs===best.timeMs);
       }catch{return;}
       if(!row)return;
       remember(row);
@@ -2531,8 +2617,7 @@ export function installEvents(bridge){
     }
     if(typeof window.addEventListener==='function')profileReady();
     return {authorize,attachEntry,race,bind,finish,restore,status,owns,present,live,claim,cancel,resume,profileReady,
-      bound:id=>attempts.has(id),roster:session=>owns(session)&&live()?launch.roster:null,
-      retry:finish=>{if(finish?.canRetry&&live()&&finish===latestFinish){waiting.delete(finish.attemptId);schedule(0);}}};
+      bound:id=>attempts.has(id),roster:session=>owns(session)&&live()?launch.roster:null};
   })();
 
   function updateEventRefreshControl(){
@@ -3183,12 +3268,13 @@ export function installEvents(bridge){
     }
     return replayRowsCache;
   }
-  function getOwnReplay(periodId){
-    const period=knownPeriods.get(periodId)||(catalog.periods||[]).find(p=>p.id===periodId),accountId=bridge.accountId();if(!period)return null;
+  function getOwnReplay(periodId,preview){
+    const period=preview||knownPeriods.get(periodId)||(catalog.periods||[]).find(p=>p.id===periodId),accountId=bridge.accountId();if(!period)return null;
+    if(preview&&bridge.eventTabMatches?.(accountId)===false)return null;
     const best=localBest(period),row=localReplayRows().slice(0,8).find(row=>row&&typeof row==='object'&&row.periodId===periodId&&row.accountId===accountId&&row.trackId===period.trackId&&row.attemptId===best?.attemptId&&row.timeMs===best?.timeMs);
     if(!best||!row||typeof row.attemptId!=='string'||!row.attemptId.length||row.attemptId.length>128||row.attemptId!==best.attemptId||row.timeMs!==best.timeMs||row.frames!==row.timeMs||!Number.isSafeInteger(row.frames)||row.frames<1||row.frames>300000||typeof row.replay!=='string'||!row.replay.length||row.replay.length>65536||!/^[A-Za-z0-9_-]+$/.test(row.replay)||typeof row.carStyle!=='string'||row.carStyle.length>256)return null;
-    const shown=eventDisplayRows(period,{onlyVerified:nativeView?.onlyVerified===true}).rows.find(entry=>entry.accountId===accountId);if(shown&&shown.timeMs<row.timeMs)return null;
-    const receipt=ownReceipts.get(periodId+'_'+accountId);if(receipt?.attemptId===row.attemptId&&['mismatch','unavailable_final','expired','rejected'].includes(receipt.status))return null;
+    const shown=!preview&&eventDisplayRows(period,{onlyVerified:nativeView?.onlyVerified===true}).rows.find(entry=>entry.accountId===accountId);if(shown&&shown.timeMs<row.timeMs)return null;
+    const receipt=ownReceipts.get(periodId+'_'+accountId);if(!preview&&receipt?.attemptId===row.attemptId&&['mismatch','unavailable_final','expired','rejected'].includes(receipt.status))return null;
     return Object.freeze({...row,source:'local-event-recording'});
   }
   function renderCachedCar(button,style,drain=true){
@@ -3576,6 +3662,7 @@ export function installEvents(bridge){
     if(nativeView.watch)nativeView.watch.disabled=nativeView.watchDisabled;
     nativeView.opponentsNote?.remove();
     nativeView.quickPractice=null;
+    nativeView.root.classList.remove('sq-event-timed-panel');
     nativeView.root.classList.remove('sq-event-layout-ready');
     nativeView=null;
   }
@@ -3706,11 +3793,64 @@ export function installEvents(bridge){
       view.carStyles=new WeakMap();
     };
     view.savedCar=(button,style)=>observeEventCar(view,button,style,renderCachedCar);
+    function deviceReplay(){
+      // Keep the device recording separate from captured rows, totals and scoring.
+      const saved=getOwnReplay(period.id,period);
+      const key=period.id+'_'+accountId;
+      const matchesSave=()=>{
+        const row=getOwnReplay(period.id,period);
+        return current()&&row&&row.attemptId===saved.attemptId&&row.replay===saved.replay&&
+          row.carStyle===saved.carStyle&&row.timeMs===saved.timeMs&&row.frames===saved.frames;
+      };
+      const personal=view.personal=saved&&saved.endsAt===period.endsAt&&
+        saved.finishedAt>=period.startsAt&&saved.finishedAt<period.endsAt&&!view.legacyPractice?{
+        row:Object.freeze({accountId,periodId:period.id,trackId:period.trackId,timeMs:saved.timeMs,
+          name:displayName({accountId,name:'Racer'}),attemptId:saved.attemptId,submittedAt:saved.finishedAt,pending:true,verified:false,
+          source:'local-event-recording'}),
+        proof:{carStyle:saved.carStyle},current:matchesSave,
+        replayHash:bestRecords[key]?.replayHash,
+        async read(wanted){
+          if(!matchesSave()||!wanted())return null;
+          const best=bestRecords[key],binding=await eventLocalReplayBinding(best,period,accountId,[saved]);
+          if(!binding||!matchesSave()||!wanted()||best.replayHash&&binding.replayHash!==best.replayHash)return null;
+          return saved;
+        }
+      }:null;
+      view.publishedSelf=bridge.eventTabMatches?.(accountId)!==false&&capture?.rows.find(row=>row.accountId===accountId&&row.verified===true&&eventRowVerified(row)&&
+        (row.periodId===undefined||row.periodId===period.id)&&(row.trackId===undefined||row.trackId===period.trackId));
+      const published=view.publishedSelf;
+      if(personal&&published?.timeMs===saved.timeMs){
+        if(published.attemptId===saved.attemptId&&EVENT_RECORD_HASH.test(published.replayHash||'')&&
+          personal.replayHash===published.replayHash)personal.row=published;
+        // Interim rows omit attempt IDs. Only join the authenticated replay
+        // index to this attempt's Worker receipt and the actual local recording.
+        else{
+          personal.published=published;
+          personal.matches=async proof=>{
+            const receipt=ownReceipts.get(key);
+            if(!matchesSave()||!receipt||!['waiting','verified'].includes(receipt.status)||
+               published.attemptId!==undefined&&published.attemptId!==saved.attemptId||
+               published.replayHash!==undefined&&published.replayHash!==proof?.replayHash||
+               receipt.attemptId!==saved.attemptId||receipt.timeMs!==saved.timeMs||
+               receipt.periodId!==period.id||receipt.accountId!==accountId||!EVENT_RECORD_HASH.test(receipt.runId||'')||
+               proof?.runId!==receipt.runId||proof.accountId!==accountId||proof.timeMs!==saved.timeMs||
+               proof.submittedAt!==published.submittedAt||proof.carStyle!==saved.carStyle)return false;
+            const binding=await eventLocalReplayBinding(bestRecords[key],period,accountId,[saved]);
+            return !!binding&&binding.replayHash===proof.replayHash&&matchesSave()&&ownReceipts.get(key)===receipt;
+          };
+          personal.redraw=()=>{view.signature='';syncNativeBoard(session);};
+        }
+      }
+      return personal;
+    }
+    let personal=deviceReplay();
     const practice=view.practice=createSavedPractice({
+      personal,
       rows:capture?.rows??[],current,filterRevision:()=>bridge.filterRevision?.(),
       connect:valid=>capture&&typeof native.practice==='function'?connectSavedPlayback(result,period,valid):null,
       styleValid:validCachedCarStyle,
       prepare:(row,proof,payload)=>{
+        if(personal&&row===personal.row)return prepareOwnEventGhostForAction(session,payload,()=>current()&&personal.current());
         if(!eventRowVerified(row)||eventAwardRowRestricted(row)||row.verified!==true)throw Error('Ineligible event result');
         return preparePublishedEventGhost({require:bridge.require(),period,viewer:accountId,row:payload,
           entry:{...row,name:displayName(row),runId:proof.runId,replayHash:proof.replayHash}});
@@ -3719,6 +3859,7 @@ export function installEvents(bridge){
       dispatch:(mode,ghosts,approval)=>{
         if(!current()||dialog||document.hidden||interim.playing||mode==='watch'&&typeof native.practice!=='function'||
            document.querySelector('.sq-extra-overlay:not([hidden]),.sq-partial-replay-dialog[open]'))throw Error('Practice changed');
+        if(personal&&practice.has(personal.row)&&!personal.current())throw Error('Event replay changed');
         if(mode==='race'){
           if(!approval)throw Error('Missing event entry');
           competition.race(view,current,approval,ghosts);
@@ -3738,6 +3879,16 @@ export function installEvents(bridge){
       },
       changed:()=>{if(view.practice===practice&&current())view.refreshPractice?.();}
     });
+    view.refreshDevice=()=>{
+      if(!current()||personal?.current())return;
+      if(!personal&&!getOwnReplay(period.id,period))return;
+      personal=deviceReplay();
+      practice.replacePersonal(personal);
+      view.entryMessage='Event leaderboard';
+      view.signature='';
+      competition.restore(view,current);
+      syncNativeBoard(session);
+    };
     view.entryMessage='Event leaderboard';
     competition.restore(view,current);
     void practice.init();
@@ -3816,6 +3967,14 @@ export function installEvents(bridge){
       const side=root.querySelector('.side-panel'),watch=side?.querySelector('button.watch'),opponents=side?.querySelector('.opponents-container');let pbTitle=null,pb=null,opponentsNote=null;
       const racing=!archiveMode&&!session.interim;
       if(racing){pbTitle=document.createElement('div');pbTitle.className='personal-best-title sq-event-personal-title';pbTitle.textContent='Event personal best';pb=document.createElement('div');pb.className='personal-best sq-event-personal';pb.style.setProperty('display','flex','important');const normalPb=side?.querySelector('.personal-best-title');if(normalPb)normalPb.before(pbTitle,pb);opponentsNote=document.createElement('div');opponentsNote.className='opponents-container sq-event-opponents';opponentsNote.textContent='Event ghosts are not available. Normal PB ghosts are not used.';opponents?.after(opponentsNote);}
+      if(session.interim&&side){
+        root.classList.add('sq-event-timed-panel');
+        pbTitle=document.createElement('div');pbTitle.className='personal-best-title sq-event-personal-title';
+        pbTitle.textContent='Event personal best';
+        pb=document.createElement('div');pb.className='personal-best sq-event-personal';
+        const anchor=side.querySelector('.personal-best')||side.querySelector('.personal-best-title');
+        if(anchor)anchor.after(pbTitle,pb);else{side.prepend(pb);side.prepend(pbTitle);}
+      }
       const contextMenuHandler=racing?event=>event.stopPropagation():null;
       const view=nativeView={root,board,nativeMarkup,nativeButtonWrapper,buttonPlaceholder,nativeButtons,eventBack,nativeBack,nativeDisplay,nativeTitle,pb,pbTitle,watch,watchDisabled:watch?.disabled,opponents,opponentsNote,period,periodId:period.id,accountId,page:0,onlyVerified:false,signature:'',carStyles:new WeakMap(),archive:archiveMode,snapshot:session.snapshot,contextMenuHandler};
       retiredPreviews.delete(root);
@@ -3978,13 +4137,6 @@ export function installEvents(bridge){
       const finish=latestFinish;
       if(status._finish!==finish){status._finish=finish;status.replaceChildren(document.createElement('span'));}
       if(status.firstChild.textContent!==finish.delivery)status.firstChild.textContent=finish.delivery;
-      const retry=status.querySelector('button:not(.sq-event-identity)');
-      if(!finish.canRetry||!competition.live())retry?.remove();
-      else if(!retry){
-        const b=document.createElement('button');b.type='button';b.className='button';b.textContent='Retry submission';
-        b.addEventListener('click',()=>{competition.retry(finish);syncFinishPlace();});
-        status.append(b);
-      }
     }else status?.remove();
     root.querySelector('.sq-event-finish-place')?.remove();
     const current=root.querySelector('.current'),position=current?.querySelector('.position');
@@ -4218,7 +4370,9 @@ export function installEvents(bridge){
   document.addEventListener('visibilitychange',refreshFromCachedState);
   window.addEventListener('pageshow',refreshFromCachedState);
   window.addEventListener('online',()=>void flush());
-  window.addEventListener('storage',event=>{if(event.key===QUEUE){hasPending=read(QUEUE,[]).length>0;void flush();}if(event.key===PROFILE_CACHE)profilesAt=0;if(event.key===BEST){bestRecords=read(BEST,{});lastInline='';}});
+  window.addEventListener('storage',event=>{if(event.key===QUEUE){hasPending=read(QUEUE,[]).length>0;void flush();}if(event.key===PROFILE_CACHE)profilesAt=0;if(event.key===BEST||event.key===REPLAYS){
+    bestRecords=read(BEST,{});lastInline='';nativeView?.refreshDevice?.();
+  }});
   window.addEventListener('pt-personal-filters-changed',()=>{
     if(nativeView){nativeView.page=0;nativeView.signature='';nativeView.quickSignature='';syncNativeBoard(sessions.current()||eventIntent||archiveIntent);}
     const list=dialog?.querySelector('.sq-event-results');
