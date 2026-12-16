@@ -1,14 +1,13 @@
 const releaseInfo = {
-  "number": 576,
+  "number": 577,
   "version": "0.6.3",
-  "revision": 481,
+  "revision": 482,
   "notes": [
-    "Start a timed race with Play or Space even when standings or uploads are unavailable.",
-    "Event finishes keep their replay and retry interrupted delivery. Set up your racer if prompted. The server must receive your run before the event ends.",
-    "Race track opens Rolling Hills directly from Event Standings."
+    "An unavailable track leaderboard no longer reports a broken player count. Your saved replay stays accessible without a guessed place.",
+    "Switching profiles or refreshing a board no longer mixes an old comparison with new standings."
   ],
-  "preparedAt": "2026-12-16T05:35:56.194Z",
-  "committedAt": "2026-12-16T05:35:57.000Z"
+  "preparedAt": "2026-12-16T06:29:56.536Z",
+  "committedAt": "2026-12-16T06:29:57.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
