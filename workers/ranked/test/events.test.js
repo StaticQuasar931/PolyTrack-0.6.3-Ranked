@@ -1255,6 +1255,20 @@ test('legacy event leasing ranks existing fastest playbacks without reading all 
  const leased=f.data.get(C.queues+'/day1').slots.find(s=>s.runId===job.resultId);assert.equal(leased.timeMs,10000);assert.equal(leased.receivedAt,2000);
 });
 
+test('profile setup is distinct from admission and cannot displace a previous event owner',async()=>{
+  const f=fixture();await f.start({...inputPeriod,kind:'daily',maxRp:100});
+  f.data.delete(C.profiles+'/'+account);
+  const before=structuredClone(f.data);
+  await assert.rejects(f.service.entry('day1','other',account,track),/event_account_not_owned/);
+  await assert.rejects(f.service.entry('day1','user1',account,track),/event_profile_setup_required/);
+  assert.deepEqual(f.data,before);
+  const fresh='d'.repeat(64);
+  await assert.rejects(f.service.entry('day1','other',fresh,track),/event_profile_setup_required/);
+  await assert.rejects(f.service.entry('day1','other',fresh,'e'.repeat(64)),/event_track_mismatch/);
+  f.time(inputPeriod.endsAt);
+  await assert.rejects(f.service.entry('day1','other',fresh,track),/event_closed/);
+  assert.deepEqual(f.data,before);
+});
 test('entry is a read-only check for the exact active account and course, not a result or a reservation',async()=>{
   const other=fixture();await other.start();
   await assert.rejects(other.service.entry('day1','user1',account,track),/event_track_mismatch/);

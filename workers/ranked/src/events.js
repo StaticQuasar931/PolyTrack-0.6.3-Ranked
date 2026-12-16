@@ -473,7 +473,7 @@ export function createEventService({ store, now = Date.now, hash = sha256, rando
       const ownerHash=hex(await hash(ownerUid));
       return store.transaction(async tx => {
         const profile=await tx.get(path(C.profiles, accountId));
-        demand(profile?.ownerUid===ownerUid && profile.accountId===accountId, 'profile_not_owned', 403);
+        demand(profile===null || (profile?.ownerUid===ownerUid && profile.accountId===accountId), 'profile_not_owned', 403);
         const p=await readPeriod(tx,periodId);
         demand(p.id===periodId && ['daily','weekly','kodub'].includes(p.kind) && p.trackId===trackId, 'event_track_mismatch', 409);
         demand(p.enabled===true && !p.archived, 'event_closed', 409);
@@ -490,6 +490,9 @@ export function createEventService({ store, now = Date.now, hash = sha256, rando
           queue.replayBytes<p.capacity.replayBytesPerPeriod && (quota || queue.entrants<p.capacity.entrants),'event_capacity',429);
         const now=stamp();
         demand(now>=at && now<p.endsAt,'event_closed',409);
+        // Only explicit absence, with no conflicting event owner, permits
+        // profile setup. It is not an entry permit or a queue reservation.
+        demand(profile!==null,'event_profile_setup_required',403);
         return {type:'event-entry-v1',accountId,periodId,kind:p.kind,trackId,startsAt:p.startsAt,endsAt:p.endsAt,
           serverTime:now,engineDigest:p.engineDigest,verifierVersion:p.verifierVersion,
           ...(p.kind==='kodub'?{trackCodeHash:p.kodub.trackCodeHash}:{})};

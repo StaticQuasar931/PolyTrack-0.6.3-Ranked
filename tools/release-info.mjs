@@ -1,13 +1,13 @@
 const releaseInfo = {
-  "number": 574,
+  "number": 575,
   "version": "0.6.3",
-  "revision": 479,
+  "revision": 480,
   "notes": [
-    "Play now checks entry for Daily, Weekly and Kodub events before driving, even when saved standings are not published yet.",
-    "Timed finishes save a replay and show submission and verification status. Reopening checks missing receipts without sending another run."
+    "New racers can set up Ranked from a timed event. Linked racers can restore their existing sign-in there.",
+    "Play checks the current racer and event before starting. If another tab changes profiles, reopen the game with the right racer."
   ],
-  "preparedAt": "2026-12-14T00:19:46.650Z",
-  "committedAt": "2026-12-14T00:19:47.000Z"
+  "preparedAt": "2026-12-16T03:36:55.541Z",
+  "committedAt": "2026-12-16T03:36:56.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

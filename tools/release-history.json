@@ -1,15 +1,25 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 574,
+    "number": 575,
     "version": "0.6.3",
-    "revision": 479,
+    "revision": 480,
     "notes": [
-      "Play now checks entry for Daily, Weekly and Kodub events before driving, even when saved standings are not published yet.",
-      "Timed finishes save a replay and show submission and verification status. Reopening checks missing receipts without sending another run."
+      "New racers can set up Ranked from a timed event. Linked racers can restore their existing sign-in there.",
+      "Play checks the current racer and event before starting. If another tab changes profiles, reopen the game with the right racer."
     ]
   },
   "entries": [
+    {
+      "number": 574,
+      "title": "Check timed event entry and preserve exact finish receipts",
+      "commit": "f636c3af90427c433175ed5f239fe1612c0b8ea3",
+      "committedAt": "2026-12-14T00:19:47.000Z",
+      "notes": [
+        "Play now checks entry for Daily, Weekly and Kodub events before driving, even when saved standings are not published yet.",
+        "Timed finishes save a replay and show submission and verification status. Reopening checks missing receipts without sending another run."
+      ]
+    },
     {
       "number": 573,
       "title": "Keep reviewed display names consistent across Ranked views and replay labels",
@@ -191,15 +201,6 @@
       "committedAt": "2026-12-12T11:38:39.000Z",
       "notes": [
         "Official leaderboards like Summer 1 can now open on the first 20 results without loading every page. Your position still uses the full standings."
-      ]
-    },
-    {
-      "number": 553,
-      "title": "Make Race Rival, personal placements and Event Standings clearer on compact screens",
-      "commit": "dedcca99af454b754408d4795ef6e8fb4eacea9c",
-      "committedAt": "2026-12-12T09:53:01.000Z",
-      "notes": [
-        "Race Rival now shows the gap beside the label. Hover or focus it for the R shortcut. Event Standings is easier to tap and navigate by keyboard."
       ]
     }
   ],
