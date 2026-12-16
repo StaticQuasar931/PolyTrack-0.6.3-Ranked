@@ -1,13 +1,14 @@
 const releaseInfo = {
-  "number": 575,
+  "number": 576,
   "version": "0.6.3",
-  "revision": 480,
+  "revision": 481,
   "notes": [
-    "New racers can set up Ranked from a timed event. Linked racers can restore their existing sign-in there.",
-    "Play checks the current racer and event before starting. If another tab changes profiles, reopen the game with the right racer."
+    "Start a timed race with Play or Space even when standings or uploads are unavailable.",
+    "Event finishes keep their replay and retry interrupted delivery. Set up your racer if prompted. The server must receive your run before the event ends.",
+    "Race track opens Rolling Hills directly from Event Standings."
   ],
-  "preparedAt": "2026-12-16T03:36:55.541Z",
-  "committedAt": "2026-12-16T03:36:56.000Z"
+  "preparedAt": "2026-12-16T05:35:56.194Z",
+  "committedAt": "2026-12-16T05:35:57.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
