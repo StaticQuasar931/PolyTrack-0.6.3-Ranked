@@ -1,5 +1,5 @@
-import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=480';
-import {readSavedArchiveTrack} from './archive-track.mjs?v=480';
+import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=481';
+import {readSavedArchiveTrack} from './archive-track.mjs?v=481';
 import {preparePublishedEventGhost} from './public-replay.mjs';
 import {getPlaybackWorkerBridge} from '../tools/playback-worker-bridge.mjs';
 const {connectSavedPlayback,createSavedPractice,decoratePracticeRow}=(()=>{
@@ -277,9 +277,9 @@ import {createEventSession,keepEventBest,matchingEventRuns} from './session.mjs'
 import {installNativeLocalBinding} from './native-binding.mjs?v=153';
 import {installFinishCapture} from './native-finish.mjs';
 import {prepareOwnEventGhost} from './native-replay.mjs';
-import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=480';
-import {finishOrdinal} from '../tools/finish-presentation.mjs?v=480';
-import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=480';
+import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=481';
+import {finishOrdinal} from '../tools/finish-presentation.mjs?v=481';
+import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=481';
 const eventAwardRowRestricted=row=>publishedEventAwardPresentation(row).status==='held';
 const STORE='polytrack-062-events-v1',QUEUE=STORE+'-queue',BEST=STORE+'-best';
 const SUBMISSION_RETRY=STORE+'-submission-retry-v1';
@@ -582,6 +582,7 @@ export function createEventSubmissionRetry({load,save,now=Date.now,random=Math.r
   }
   function due(value,run){return Math.max(value.quotaUntil,value.attempts[key(run)]?.nextAt||0,value.accounts[run.accountId]?.nextAt||0);}
   return {
+    dueAt:run=>due(state(),run),
     reserve(run,queue){
       const value=bound(state(),queue),at=now();if(at<due(value,run))return false;
       // Persist a short in-flight lease before I/O. Reload/online/storage events
@@ -1227,8 +1228,8 @@ export function renderInterimStandings(view,bridge,title,redraw){
   container.setAttribute('aria-busy','false');
   // Keep the native leaderboard heading. The track already has its own title.
   board.querySelector('h3').textContent=eventName(period.kind)+' | '+(view.entryMessage||'Saved standings');
-  board.title=title+'. Saved standings, not final. Play checks eligibility. Watch never submits.';
-  if(label&&!capture&&['next-kodub','scheduled-only'].includes(interim.result?.kind)){
+  board.title=title+'. Saved standings, not final. Verification requires a server receipt before closing. Watch never submits.';
+  if(label&&!capture&&['next-kodub','scheduled-only','unavailable'].includes(interim.result?.kind)){
 
     total.textContent=label;total.setAttribute('aria-label',label);
     board.querySelector('.pages').replaceChildren();view.changePage=null;
@@ -1237,7 +1238,7 @@ export function renderInterimStandings(view,bridge,title,redraw){
     container.setAttribute('role','status');
     view.refreshPractice=()=>{
       if(view.practice!==practice||!access.current())return;
-      container.textContent=practice.status||'Results appear after verification.';
+      container.textContent=practice.status||(interim.result.kind==='unavailable'?'Couldn’t load leaderboard. Try again.':'Leaderboard updates with the next snapshot.');
     };
     view.refreshPractice();
     return;
@@ -1516,6 +1517,46 @@ function createEventOutbox({read,call,load,save,retry,clock=Date.now,isPinned,ca
     };
   }
 
+  // A confirmed entry is still mandatory. Recover only the identical sealed
+  // attempt, never another local PB, a prior version's queue, or an archive.
+  const rechecking=new Map();
+  // The receipt path has its own lookup window. Checking it never needs a
+  // second entry, even when admissions are full or the period has closed.
+  async function reconcile(item,validIntent,current){
+    const v=view(),r=item.row;
+    if(!v||!current()||!await validIntent(item)||!current())return null;
+    const row=rows().find(a=>a.attemptId===r.attemptId);
+    if(!row||row.state!=='pending_receipt'||!matches(v,row,owner)||
+       !matches(row,r,identity.filter(k=>k!=='visit'&&k!=='uid'))||
+       !current()||v.user!==view()?.user)return null;
+    const proof={user:v.user,visit:v.visit,current};
+    rechecking.set(r.attemptId,proof);
+    try{return await start(r.attemptId,false);}
+    finally{if(rechecking.get(r.attemptId)===proof)rechecking.delete(r.attemptId);}
+  }
+  async function accept(item,validIntent,claimCurrent) {
+    const row=item.row, v=view();
+    const a=v?.admission;
+    if(!v||!admitted(v,a)||!claimCurrent()||!await validIntent(item)||!claimCurrent()||
+       !matches(row,a,['accountId','periodId','trackId','startsAt','endsAt','kind','engineDigest','verifierVersion','trackCodeHash'])||
+       row.uid&&v.uid!==row.uid||!integer(row.startedAt)||row.startedAt<row.startsAt||
+       row.startedAt>row.finishedAt||clock()<row.finishedAt||clock()>=row.endsAt)return null;
+    const saved=rows(), prior=saved.find(old=>old.attemptId===row.attemptId);
+    let record={...pick(a,session),...pick(row,['raceId','finishedAt',...wire]),state:'queued',
+      runId:null,seal:null,nextCheck:0,reason:''};
+    if(!valid(record)||!admitted(view(),record)||view().user!==v.user)return null;
+    if(prior){
+      if(!matches(prior,record,identity.filter(k=>k!=='visit')))return null;
+      if(prior.state!=='queued')return summary(prior);
+      record={...prior,visit:v.visit};
+      if(record.visit!==prior.visit)store(saved.map(r=>r===prior?record:r),record,prior);
+    }else{
+      if(saved.some(r=>r.raceId===row.raceId&&r.uid===v.uid&&r.visit===v.visit))return null;
+      append(saved,record);
+    }
+    fresh.set(record.attemptId,{user:v.user,row:Object.freeze({...record})});
+    return summary(record);
+  }
   async function send(row,v,post) {
     const cap = fresh.get(row.attemptId);
     const same = other => matches(row,other,[...identity,'state','runId','seal','nextCheck','reason']);
@@ -1582,7 +1623,7 @@ function createEventOutbox({read,call,load,save,retry,clock=Date.now,isPinned,ca
     const changed = preflight();
     if (changed) return changed;
     // Persist uncertainty BEFORE dispatch. Even a crash or a late response cannot unlock another POST.
-    const saved = update(post ? {state:'pending_receipt',runId:id,seal} : {nextCheck:clock()+60000});
+    const saved = update(post ? {state:'pending_receipt',runId:id,seal,reason:row.reason==='absent_retry'?'absent_retry':''} : {nextCheck:clock()+60000,reason:row.reason});
     if (saved.state === 'stale' || !current()) return stale();
     if (post) fresh.delete(row.attemptId);
     let res;
@@ -1599,12 +1640,23 @@ function createEventOutbox({read,call,load,save,retry,clock=Date.now,isPinned,ca
     let body;
     try { body = await res.json(); } catch { return current() ? invalid() : stale(); }
     if (!current()) return stale();
+    // Only the exact authenticated missing-run answer permits a single
+    // retransmission, still gated by the signed intent and fresh admission.
+    const retryProof=rechecking.get(row.attemptId);
+    if(!post&&retryProof?.user===v.user&&retryProof.visit===v.visit&&row.state==='pending_receipt'&&row.reason!=='absent_retry'&&
+       res.status===404&&exact(body,['error'])&&body.error==='event_run_not_found'&&
+       retryProof.current()&&clock()<row.endsAt){
+      rechecking.delete(row.attemptId);
+      return update({state:'queued',reason:'absent_retry',runId:null,seal:null});
+    }
+    rechecking.delete(row.attemptId);
     const answer = classify(post,res.status,body,id);
     if (answer.state === 'invalid_response' || answer.state === 'check_failed') return answer;
-    const result = update(answer.state === 'queued' ? {...answer,runId:null,seal:null} : answer);
+    const result = update(answer.state === 'queued' ? {...answer,runId:null,seal:null} :
+      row.reason==='absent_retry'&&answer.state==='pending_receipt'?{...answer,reason:row.reason}:answer);
     if (result.state === 'stale') return result;
     if (post && answer.state === 'queued') {
-      backoff(answer.reason === 'authentication_failed'?'unauthenticated':'429');
+      backoff(answer.reason === 'authentication_failed'?'unauthenticated':answer.reason==='event_submit_rate'?'event_submit_rate':'429');
       fresh.set(row.attemptId,cap);
     } else {
       try { retry.acknowledged(row,rows()); } catch { /* Durable state already prevents resubmission. */ }
@@ -1664,7 +1716,7 @@ function createEventOutbox({read,call,load,save,retry,clock=Date.now,isPinned,ca
     await start(candidate.attemptId,false);
     return live()&&hasRoom();
   }
-  return Object.freeze({bind,hasRoom,recoverRoom,deliver,retry:deliver,check:id=>start(id,false),
+  return Object.freeze({bind,accept,reconcile,hasRoom,recoverRoom,deliver,retry:deliver,check:id=>start(id,false),
     list:()=>{const v=view();return rows().filter(r=>matches(r,v,owner)).map(summary);}});
 }
 
@@ -1725,6 +1777,67 @@ createEventOutbox.localStorage = function({storage,prefix}) {
 
 return createEventOutbox;
 })();
+// A queue item comes only from the bound local finish callback. The device MAC
+// detects storage changes across reloads. It is NOT entry, a verdict or a clock.
+function timedJournal(storage,db,namespace) {
+  const prefix=namespace+':run:';
+  let keyPromise;
+  function deviceKey(){
+    return keyPromise??=new Promise((resolve,reject)=>{
+      const open=db.open(namespace,1);
+      open.onupgradeneeded=()=>open.result.createObjectStore('key');
+      open.onerror=open.onblocked=()=>reject(Error('Event journal unavailable'));
+      open.onsuccess=async()=>{
+        const database=open.result;
+        try{
+          const key=await crypto.subtle.generateKey({name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
+          const tx=database.transaction('key','readwrite');
+          const table=tx.objectStore('key'),prior=table.get('device');
+          prior.onsuccess=()=>{if(!prior.result)table.add(key,'device');};
+          tx.oncomplete=()=>resolve(prior.result||key);
+          tx.onabort=()=>reject(Error('Event key unavailable'));
+        }catch(error){reject(error);}
+        finally{database.close();}
+      };
+    }).catch(error=>{keyPromise=null;throw error;});
+  }
+  const bytes=text=>new TextEncoder().encode(text);
+  function list(accountId){
+    const items=[];
+    for(let i=0;i<storage.length;i++){
+      const key=storage.key(i);
+      if(!key?.startsWith(prefix+accountId+':'))continue;
+      try{
+        const {body,mac}=JSON.parse(storage.getItem(key)),row=JSON.parse(body);
+        if(row.accountId===accountId&&key===prefix+accountId+':'+row.attemptId)
+          items.push({key,body,mac,row});
+      }catch{} // Never upload an incomplete write.
+    }
+    return items.sort((a,b)=>a.row.finishedAt-b.row.finishedAt);
+  }
+  async function save(row){
+    const body=JSON.stringify(row);
+    const key=prefix+row.accountId+':'+row.attemptId;
+    if(storage.getItem(key)!==null||list(row.accountId).filter(i=>i.mac?.length===32&&i.row.endsAt>Date.now()).length>=64)throw Error('Event queue full');
+    const pending=JSON.stringify({body});
+    storage.setItem(key,pending);
+    const mac=Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',await deviceKey(),bytes(body))));
+    if(storage.getItem(key)!==pending)throw Error('Queue changed');
+    const record=JSON.stringify({body,mac});
+    storage.setItem(key,record);
+    if(storage.getItem(key)!==record)throw Error('Could not save event');
+    return {key,body,mac,row};
+  }
+  function current(item){
+    return storage.getItem(item.key)===JSON.stringify({body:item.body,mac:item.mac})&&JSON.stringify(item.row)===item.body;
+  }
+  async function valid(item){
+    return item.mac?.length===32&&current(item)&&
+      await crypto.subtle.verify('HMAC',await deviceKey(),new Uint8Array(item.mac),bytes(item.body))&&current(item);
+  }
+  return {list,save,valid,current,remove(item){if(current(item))storage.removeItem(item.key);}};
+}
+
 const timedEligibility573=(()=>{
 const sameKeys=['periodId','kind','trackId','startsAt','endsAt','engineDigest','verifierVersion','accountId','trackCodeHash'];
 const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
@@ -1900,19 +2013,20 @@ export function installEvents(bridge){
     };
     const same=(a,b)=>!!a&&!!b&&a.uid===b.uid&&a.visit===b.visit&&a.user===b.user&&a.accountId===b.accountId&&a.epoch===b.epoch;
     const owns=session=>!!session&&session===launch?.session;
-    const present=()=>!!launch&&eventIntent===launch.session&&same(visitor(),launch.viewer);
+    const present=()=>!!launch&&eventIntent===launch.session&&sameDriver(launch.driver);
     const live=()=>present()&&sessions.current()===launch.session;
     const prefix=journal+'-v2';
     const storage={get length(){return localStorage.length;},key:i=>localStorage.key(i),getItem:k=>localStorage.getItem(k),
       setItem:(k,v)=>localStorage.setItem(k,v),removeItem:k=>localStorage.removeItem(k)};
-    let outbox;
+    let outbox,retryPolicy;
+    function policy(){return retryPolicy??=createEventSubmissionRetry({load:()=>read(prefix+'-retry',null),save:value=>{write(prefix+'-retry',value);return true;}});}
     function delivery(){return outbox??=timedDelivery573({
       ...timedDelivery573.localStorage({storage,prefix}),
       locks:navigator.locks,
       canDispatch:()=>bridge.eventDispatchReady?.()===true,
-      read:()=>({...visitor(),admission:live()?launch.admission:null}),
+      read:()=>({...visitor(),admission:ticket?.()}),
       call:(path,init)=>bridge.eventRequest(path,init),
-      retry:createEventSubmissionRetry({load:()=>read(prefix+'-retry',null),save:value=>{write(prefix+'-retry',value);return true;}}),
+      retry:policy(),
       isPinned:row=>{
         const key=row.periodId+'_'+row.accountId,stored=read(BEST,null);
         if(!stored||typeof stored!=='object'||Array.isArray(stored))return true;
@@ -1931,30 +2045,149 @@ export function installEvents(bridge){
       const key=row.periodId+'_'+row.accountId;
       if(row.receipt&&bestRecords[key]?.attemptId===row.attemptId)ownReceipts.set(key,row.receipt);
     }
-    function report(finish,row){
-      if(latestFinish!==finish)return;
-      if(!present()){syncFinishPlace();return;}
-      if(row?.attemptId===finish.attemptId){
-        remember(row);
-        finish.delivery=notice(row.state);
-        finish.canRetry=row.state==='queued'&&live();
-      }else{
-        // Delivery might have completed at the server. Only a proven refusal
-        // leaves a live POST capability. Never infer one from stored bytes.
-        let current;
-        try{current=outbox.list().find(v=>v.attemptId===finish.attemptId);}catch{}
-        finish.delivery=current?notice(current.state):'Submission not confirmed. Check your local replay.';
-        finish.canRetry=current?.state==='queued'&&live();
-      }
+    const intents=timedJournal(storage,globalThis.indexedDB,journal+'-intent-v1');
+    const waiting=new Map();
+    let nextWake=0,wake,ticket=null;
+    function schedule(delay){
+      const at=now()+delay;
+      if(nextWake&&nextWake<=at)return;
+      clearTimeout(wake);nextWake=at;
+      wake=setTimeout(()=>{nextWake=0;void resume();},delay);
+    }
+    const retryDelay=60000;
+    function updateFinish(item,text,canRetry=false){
+      const finish=latestFinish;
+      if(finish?.attemptId!==item.row.attemptId||!present())return;
+      finish.delivery=text;
+      finish.canRetry=canRetry;
       syncFinishPlace();
     }
-    function send(finish){
-      if(!live()||finish!==latestFinish||!finish.attemptId||finish.sending)return;
-      finish.canRetry=false;finish.sending=true;
-      void outbox.deliver(finish.attemptId).then(row=>{
-        finish.sending=false;report(finish,row);
-      });
+    async function dispatch(item,view){
+      const r=item.row;
+      const visit=bridge.previewVisit(),epoch=bridge.normalEventSnapshotEpoch();
+      const current=()=>intents.current(item)&&r.accountId===bridge.accountId()&&
+        bridge.previewVisit()===visit&&bridge.normalEventSnapshotEpoch()===epoch&&
+        bridge.eventTabMatches?.(r.accountId)!==false&&now()>=r.finishedAt&&now()<r.endsAt+86400000&&
+        (!r.uid||!bridge.eventUser?.()||bridge.eventUser().uid===r.uid);
+      if(!current())return;
+      if(!await intents.valid(item)){
+        waiting.set(r.attemptId,Infinity);
+        updateFinish(item,'Replay storage changed. Not submitted.');
+        return;
+      }
+      if(!current())return;
+      const retry=()=>{
+        const due=Math.max(now()+retryDelay,policy().dueAt(r));
+        waiting.set(r.attemptId,due);
+        schedule(Math.max(1,due-now()));
+      };
+
+      if(!bridge.eventDispatchReady?.()||!navigator.locks?.request){
+        updateFinish(item,'Queued on this device. Must reach the server before the event ends.',true);
+        retry();return;
+      }
+      const reason=text=>updateFinish(item,text,true);
+      const context={period:{...r,id:r.periodId},accountId:r.accountId,notify:reason,
+        get board(){return latestFinish?.attemptId===r.attemptId&&present()?
+          document.querySelector('.time-announcer-ui .sq-timed-receipt'):view?.board;},
+        onReady:()=>{waiting.delete(r.attemptId);schedule(0);}};
+      const box=delivery();
+      function existing(){
+        return box.list().find(a=>a.attemptId===r.attemptId&&a.accountId===r.accountId&&
+          a.periodId===r.periodId&&a.trackId===r.trackId&&a.timeMs===r.timeMs);
+      }
+      function settle(response){
+        if(!current())return;
+        const received=response?.attemptId===r.attemptId?response:existing();
+        if(!received){retry();return;}
+        const unresolved=['queued','pending_receipt'].includes(received.state);
+        const text=received.state==='queued'&&now()>=r.endsAt?'Event closed. Not submitted.':notice(received.state);
+        remember(received);
+        updateFinish(item,text,unresolved&&now()<r.endsAt);
+        // An automatic retry may finish after the board opened. Only repaint
+        // the view that asked about this exact attempt and is still current.
+        if(receiptTarget?.id===r.attemptId)receiptTarget.paint(text);
+        else if(!receiptTarget&&view?.board?.isConnected&&view.period.id===r.periodId)status(view,text);
+        if(!unresolved){
+          intents.remove(item);waiting.delete(r.attemptId);
+        }else if(received.state==='pending_receipt'||now()<r.endsAt)retry();
+        else waiting.set(r.attemptId,Infinity);
+      }
+      if(!visitor()&&bridge.prepareEventUser){
+        try{await bridge.prepareEventUser(r.accountId);}catch{
+          // A new attempt may need explicit setup below. Never create an
+          // account just to check a past receipt.
+        }
+        if(!current())return;
+      }
+      const prior=visitor()&&existing();
+      if(prior&&prior.state!=='queued'){
+        const viewer=visitor();
+        const sameOwner=()=>current()&&same(viewer,visitor());
+        const receipt=prior.state==='pending_receipt'?await box.reconcile(item,intents.valid,sameOwner):prior;
+        if(sameOwner())settle(receipt);
+        return;
+      }
+      if(now()>=r.endsAt){
+        waiting.set(r.attemptId,Infinity);
+        if(view?.board?.isConnected)status(view,'Event closed. No submission confirmed.');
+        return;
+      }
+      if(policy().dueAt(r)>now()){retry();return;}
+      const approval=await confirm(context,()=>current()&&now()<r.endsAt);
+      if(!current())return;
+      if(!approval){
+        if(context.identityAction?.isConnected||context.refused){
+          waiting.set(r.attemptId,Infinity);
+          return;
+        }
+        retry();return;
+      }
+      const {viewer,permit}=approval;
+      const valid=()=>current()&&permit.current()&&same(viewer,visitor());
+      if(!valid())return;
+      // Only authenticated, matching entry data can grant a submission.
+      ticket=()=>valid()?{...permit.data,visit:viewer.visit,uid:viewer.uid,confirmed:true}:null;
+      try{
+        const box=delivery();
+        const match=await box.accept(item,intents.valid,valid);
+        if(!match||!valid()){retry();return;}
+        await settle(match.state==='queued'?await box.deliver(r.attemptId):match);
+      }finally{ticket=null;}
     }
+    let drain,receiptTarget;
+    async function resume(view){
+      if(drain){schedule(1000);return;}
+      if(!bridge.snapshotOnly?.()||document.hidden)return;
+      const id=bridge.accountId();
+      if(!EVENT_RECORD_HASH.test(id)||bridge.eventTabMatches?.(id)===false)return;
+      try{
+        const items=intents.list(id).filter(({mac,row})=>mac&&row.endsAt+86400000>now()&&
+          row.finishedAt<=now()&&(!row.uid||!bridge.eventUser?.()||bridge.eventUser().uid===row.uid));
+        const item=items.find(({row})=>!(waiting.get(row.attemptId)>now()));
+        if(!item){
+          const earliest=Math.min(...items.map(i=>waiting.get(i.row.attemptId)));
+          if(Number.isFinite(earliest))schedule(Math.max(1,earliest-now()));
+          return;
+        }
+        const action=()=>dispatch(item,view?.period?.id===item.row.periodId?view:null);
+        drain=navigator.locks?.request?navigator.locks.request(journal+'-delivery',{ifAvailable:true},lock=>{
+          if(!lock){schedule(retryDelay);return;}
+          return action();
+        }):action();
+        try{await drain;}finally{
+          drain=null;
+          // A visit can retire during either token request. Never strand its saved finish.
+          if(intents.current(item)&&!(waiting.get(item.row.attemptId)>now()))schedule(retryDelay);
+        }
+        if(items.length>1)schedule(2000);
+      }catch{schedule(retryDelay);}
+    }
+    window.addEventListener?.('online',()=>{
+      for(const [id,at] of waiting)if(Number.isFinite(at))waiting.delete(id);
+      schedule(0);
+    });
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule(0);});
     function attach(finish){
       // Native results are mounted after the synchronous recording callback.
       const until=performance.now()+3500;
@@ -1966,7 +2199,9 @@ export function installEvents(bridge){
       requestAnimationFrame(paint);
     }
     function status(view,text){
+      view?.notify?.(text);
       if(!view?.board?.isConnected)return;
+      if(view.notify)return;
       view.entryMessage=text;
       const label=view.board.querySelector('h3');
       if(label)label.textContent=eventName(view.period.kind)+' | '+text;
@@ -1978,8 +2213,10 @@ export function installEvents(bridge){
         action==='recover'?'Use your original browser or a sign-in recovery file.':
         bridge.eventEntryBlocker?.(error)||fallback);
       view.identityAction?.remove();
-      if(!action)return;
-      const label=view.board.querySelector('h3');
+      if(!action||!view.board?.isConnected)return;
+      const label=view.board.querySelector(view.board.classList.contains('sq-timed-receipt')?'span':'h3');
+      if(!label)return;
+      view.board.querySelector('.sq-event-identity')?.remove();
       const button=document.createElement(action==='official'?'a':'button');
       button.className='button sq-event-identity';
       view.identityAction=button;
@@ -2017,6 +2254,7 @@ export function installEvents(bridge){
           });
           if(!active())return;
           button.remove();
+          if(view.onReady){view.onReady();return;}
           status(view,'Profile ready. Press Play to enter.');
           view.root.querySelector('.side-panel button.play')?.focus({preventScroll:true});
         }catch(cause){
@@ -2024,7 +2262,7 @@ export function installEvents(bridge){
         }finally{view.settingUp=false;}
       };
     }
-    async function authorize(view,current){
+    async function confirm(view,current){
       const p=view.period;
       if(!current()||view.settingUp)return null;
       view.identityAction?.remove();
@@ -2054,7 +2292,7 @@ export function installEvents(bridge){
         if(!navigator.locks?.request)throw Error('Cannot coordinate delivery');
         delivery().list();
       }catch{status(view,'Entry needs local storage and browser locks.');return null;}
-      status(view,'Checking entry...');
+      status(view,'Checking submission...');
       const readView=()=>({
         ...visitor(),periodId:p.id,kind:p.kind,trackId:p.trackId,startsAt:p.startsAt,endsAt:p.endsAt,
         explicitPractice:false,engineDigest:'7203ead74e290932abafe7f45ae5d121b5e1488b788f7dbe9ea95c8eb30d1ed1',
@@ -2070,6 +2308,7 @@ export function installEvents(bridge){
           if(response.status===200){reason='Event details changed or clock out of sync. Reopen Events.';return response;}
           const code=(await response.json().catch(()=>null))?.error;
           if(response.status===403&&['event_profile_setup_required','profile_not_owned','event_account_not_owned'].includes(code))denial={code};
+          view.refused=['event_closed','event_archived','profile_not_owned','event_account_not_owned','one_account_per_period','event_track_mismatch'].includes(code);
           reason=({
             profile_not_owned:'This profile is not linked to the current account.',
             event_account_not_owned:'Event profile belongs to a different account.',
@@ -2091,7 +2330,7 @@ export function installEvents(bridge){
       }
       try{
         const currentEntry=()=>guard()&&permit.current();
-        if(!delivery().hasRoom()&&!await delivery().recoverRoom(permit.data.serverTime,currentEntry)){
+        if(!delivery().list().some(row=>row.attemptId===p.attemptId)&&!delivery().hasRoom()&&!await delivery().recoverRoom(permit.data.serverTime,currentEntry)){
           if(guard())status(view,'Event storage full. Waiting for earlier results. Try again later.');
           return null;
         }
@@ -2102,31 +2341,47 @@ export function installEvents(bridge){
       }
       return {viewer,permit};
     }
-    function attachEntry(entry,approval,roster){
-      if(!approval?.permit.current()||!same(approval.viewer,visitor())||sessions.current()!==entry||
-         approval.permit.data.periodId!==entry.periodId||approval.permit.data.trackId!==entry.trackId||
-         approval.permit.data.accountId!==entry.accountId)throw Error('Entry changed');
-      const viewer=approval.viewer;
-      const admission=Object.freeze({...approval.permit.data,visit:viewer.visit,uid:viewer.uid,confirmed:true});
-      launch={session:entry,viewer,admission,roster,permit:approval.permit};eventIntent=entry;latestFinish=null;
+    function authorize(view,current){
+      const p=view.period,id=view.accountId;
+      if(!current()||view.settingUp||dialog||document.hidden)return null;
+      if(bridge.eventLaunchAllowed?.()!==true){
+        offerIdentity(view,current,null,'Open the official Ranked game to enter.');return null;
+      }
+      if(!EVENT_RECORD_HASH.test(id)||bridge.eventTabMatches?.(id)===false){
+        status(view,'Select your racer again. The active profile changed.');return null;
+      }
+      const driver={accountId:id,user:bridge.eventUser?.()||null,visit:bridge.previewVisit(),
+        epoch:bridge.normalEventSnapshotEpoch(),uid:bridge.eventOwner?.(id)||bridge.eventUser?.()?.uid||''};
+      const course=Object.freeze({accountId:id,periodId:p.id,kind:p.kind,trackId:p.trackId,startsAt:p.startsAt,endsAt:p.endsAt,
+        engineDigest:'7203ead74e290932abafe7f45ae5d121b5e1488b788f7dbe9ea95c8eb30d1ed1',verifierVersion:'polytrack-native-bounded-v1',
+        trackCodeHash:p.kind==='kodub'?bridge.kodubCodeHash?.(p):undefined});
+      if(p.enabled===false||p.archived||p.historyOnly||!['daily','weekly','kodub'].includes(p.kind)||
+         p.kind==='kodub'&&!EVENT_RECORD_HASH.test(course.trackCodeHash)){
+        status(view,'Event changed. Reopen Events.');return null;
+      }
+      const active=()=>sameDriver(driver)&&now()>=p.startsAt&&now()<p.endsAt;
+      return active()?{driver,course,current:active}:null;
     }
-    // A click alone cannot authorize a finish. The matching native launch
-    // consumes this capability exactly where it consumes the selected roster.
+    function sameDriver(driver){
+      const user=bridge.eventUser?.()||null;
+      return !!driver&&bridge.accountId()===driver.accountId&&bridge.eventTabMatches?.(driver.accountId)!==false&&
+        bridge.previewVisit()===driver.visit&&bridge.normalEventSnapshotEpoch()===driver.epoch&&
+        (!driver.user||user===driver.user);
+    }
+    function attachEntry(entry,approval,roster){
+      if(!approval?.current()||sessions.current()!==entry||approval.course.periodId!==entry.periodId||
+         approval.course.trackId!==entry.trackId||approval.course.accountId!==entry.accountId)throw Error('Entry changed');
+      launch={session:entry,...approval,roster};eventIntent=entry;latestFinish=null;
+    }
+    // This capability is for native recording, not permission to upload.
     function claim(entry){
       const expected=launch;
       return ()=>{
         if(!expected||expected!==launch||!owns(entry)||!live())throw Error('Entry changed');
-        if(!bridge.eventDispatchReady?.()||!delivery().hasRoom()||!expected.started&&!expected.permit.current()){
-          cancel(entry);throw Error('Event launch no longer eligible');
-        }
         expected.started=true;
         return ()=>{
-          try{
-            if(expected===launch&&live()&&bridge.eventDispatchReady?.()){
-              if(delivery().hasRoom())return true;
-              message('Event storage full. Check pending results before racing.');
-            }else message('Event entry expired or changed. Reopen Event Standings to enter.');
-          }catch{}
+          if(expected===launch&&live())return true;
+          message('Event ended or racer changed. Reopen Events.');
           return false;
         };
       };
@@ -2135,7 +2390,7 @@ export function installEvents(bridge){
       if(owns(session)&&!launch.started)launch=null;
     }
     function race(view,current,approval,ghosts){
-      if(!approval?.permit.current()||!same(approval.viewer,visitor())||!current())throw Error('Event entry changed');
+      if(!approval?.current()||!current())throw Error('Event entry changed');
       const {period,accountId,root}=view,play=root.querySelector('.side-panel button.play');
       if(!play||play.disabled||ghosts.length>10||ghosts.filter(g=>g.isSelf).length>1)throw Error('Invalid race selection');
       const roster={ownGhost:ghosts.find(g=>g.isSelf)||null,opponents:ghosts.filter(g=>!g.isSelf)};
@@ -2147,7 +2402,7 @@ export function installEvents(bridge){
       const valid=()=>launch?.session===entry&&live();
       try{
         bridge.startEventRace({...entry,...roster,claimTimed:claim(entry)},()=>{
-          if(!valid()||!root.isConnected||!approval.permit.current())throw Error('Event changed');
+          if(!valid()||!root.isConnected||!approval.current())throw Error('Event changed');
           let dispatched=false;const seen=()=>{dispatched=true;};
           play.addEventListener('click',seen,{once:true,capture:true});
           nativePlayPermit=true;
@@ -2166,7 +2421,9 @@ export function installEvents(bridge){
     function bind(context){
       if(!launch?.started||launch.session!==eventIntent)return;
       if(attempts.size>32)attempts.delete(attempts.keys().next().value);
-      if(!attempts.has(context.raceId))attempts.set(context.raceId,{session:launch.session,admit:live()?outbox.bind(context):null});
+      if(!attempts.has(context.raceId))attempts.set(context.raceId,{session:launch.session,startedAt:now(),
+        bound:live()&&context.localPlayer!==false&&!context.archived&&!context.practice&&!context.__ptSavedPractice566&&
+          context.trackId===launch.session.trackId&&context.accountId===launch.session.accountId});
     }
     function keepLocal(run,session,text){
       // No attempt ID or delivery capability: this can never enter a live queue.
@@ -2186,16 +2443,31 @@ export function installEvents(bridge){
       const record=attempts.get(run.raceId);
       if(!record)return true;
       attempts.set(run.raceId,null);
-      const {session,admit}=record;
+      const {session,bound,startedAt}=record;
       if(run.trackId!==session.trackId||run.accountId!==session.accountId)return true;
-      if(!admit||!owns(session)||!live()){
+      if(!bound||!owns(session)||!live()){
         keepLocal(run,session,now()>=session.endsAt?'Event closed. Not submitted.':'Entry changed. Not submitted.');
         return true;
       }
-      const row=admit(run);
-      if(!row?.attemptId){keepLocal(run,session,'Not submitted.');return true;}
-      const eventRun={...run,periodId:row.periodId,attemptId:row.attemptId,endsAt:launch.session.endsAt,finishedAt:now()};
-      latestFinish={...eventRun,delivery:'Saved locally. Submitting...'};
+      const at=now();
+      if(!Number.isSafeInteger(run.frames)||run.frames!==run.timeMs||run.frames<=0||run.frames>300000||
+         typeof run.replay!=='string'||!run.replay||run.replay.length>65536||!/^[\w-]+$/.test(run.replay)||
+         typeof run.carStyle!=='string'||run.carStyle.length>256||at<startedAt||at>=session.endsAt){
+        keepLocal(run,session,'Event finish unavailable. Not submitted.');return true;
+      }
+      const row={...launch.course,uid:launch.driver.uid,raceId:run.raceId,attemptId:crypto.randomUUID(),startedAt,
+        finishedAt:at,timeMs:run.timeMs,frames:run.frames,carStyle:run.carStyle,replay:run.replay};
+      const eventRun={...run,periodId:row.periodId,attemptId:row.attemptId,endsAt:session.endsAt,finishedAt:at};
+      const finish=latestFinish={...eventRun,delivery:'Saving replay...'};
+      if(row.uid&&bridge.eventUser?.()&&bridge.eventUser().uid!==row.uid){
+        keepLocal(run,session,'Restore the original profile. Not submitted.');return true;
+      }
+      void intents.save(row).then(item=>{
+        updateFinish(item,notice('queued'));
+        schedule(0);
+      }).catch(()=>{
+        if(finish===latestFinish&&present())keepLocal(run,session,'Could not queue this run.');
+      });
       const key=row.periodId+'_'+row.accountId;
       bestRecords=read(BEST,bestRecords);
       if(!bestRecords[key]||bestRecords[key].timeMs>run.timeMs){
@@ -2206,10 +2478,25 @@ export function installEvents(bridge){
         const old=read(REPLAYS,[]);
         cacheWrite(REPLAYS,[{...eventRun,at},...(Array.isArray(old)?old:[]).filter(r=>r.periodId!==row.periodId||r.accountId!==row.accountId)].slice(0,8));
       }
-      attach(latestFinish);send(latestFinish);
+      attach(latestFinish);
       return true;
     }
     function restore(view,current){
+      receiptTarget=null;
+      try{
+        const queued=intents.list(view.accountId).find(i=>i.row.periodId===view.period.id&&i.mac);
+        if(queued&&queued.row.trackId===view.period.trackId){
+          const account=view.accountId,visit=bridge.previewVisit(),epoch=bridge.normalEventSnapshotEpoch();
+          receiptTarget={id:queued.row.attemptId,paint:text=>{
+            if(visit===bridge.previewVisit()&&epoch===bridge.normalEventSnapshotEpoch()&&
+               account===bridge.accountId()&&current()&&!view.practice?.busy)status(view,text);
+          }};
+          if(now()>=queued.row.endsAt){status(view,'Event closed. Checking any earlier submission.');void resume(view);return;}
+          status(view,'Queued on this device. Not confirmed.');
+          if(waiting.get(queued.row.attemptId)===Infinity)waiting.delete(queued.row.attemptId);
+          void resume(view);return;
+        }
+      }catch{}
       const viewer=visitor();
       if(!viewer){
         const best=bestRecords[view.period.id+'_'+view.accountId];
@@ -2237,9 +2524,15 @@ export function installEvents(bridge){
         }
       });
     }
-    return {authorize,attachEntry,race,bind,finish,restore,status,owns,present,live,claim,cancel,
+    function profileReady(){
+      // The first drain can run before the native profile is restored. Recheck
+      // the current tab and account in resume, including any existing backoff.
+      schedule(0);
+    }
+    if(typeof window.addEventListener==='function')profileReady();
+    return {authorize,attachEntry,race,bind,finish,restore,status,owns,present,live,claim,cancel,resume,profileReady,
       bound:id=>attempts.has(id),roster:session=>owns(session)&&live()?launch.roster:null,
-      retry:finish=>{if(finish?.canRetry&&live()&&finish===latestFinish)send(finish);}};
+      retry:finish=>{if(finish?.canRetry&&live()&&finish===latestFinish){waiting.delete(finish.attemptId);schedule(0);}}};
   })();
 
   function updateEventRefreshControl(){
@@ -2372,7 +2665,7 @@ export function installEvents(bridge){
       }catch{cancelled=true;}
       return !cancelled;
     };
-    if(!previewViewer(viewer)||!Number.isSafeInteger(epoch)||epoch<0||typeof source!=='function'||
+    if(!previewViewer(viewer)||!Number.isSafeInteger(epoch)||epoch<0||
        !Number.isSafeInteger(assignment.startsAt)||!Number.isSafeInteger(assignment.endsAt)||!current())return false;
     const token=++requestId,attempt=++entryRequest;
     pendingPreview=attempt;
@@ -2410,15 +2703,28 @@ export function installEvents(bridge){
       return saved&&(saved._eventSnapshotEpoch===undefined||saved._eventSnapshotEpoch===epoch);
     };
     if(!eligible())return unavailable('Event selection changed. Reopen Events to check again.');
-    if(typeof source!=='function'||hasBoard())return unavailable();
+    if(hasBoard())return unavailable();
     // Keep the originating screen (including a null dialog) until the handoff.
     const owner=dialog,token=++requestId,attempt=++entryRequest;
     const wanted=()=>dialog===owner&&requestId===token&&entryRequest===attempt&&bridge.accountId()===viewer;
     if(owner&&!featuredCurrent)message('Checking saved event standings...');
     let result=null;
     if(!owner)pendingPreview=attempt;
-    try{result=await source(period,()=>wanted()&&eligible()&&!hasBoard());}catch{}
-    finally{if(pendingPreview===attempt)pendingPreview=null;}
+    const unavailableField=Object.freeze({kind:'unavailable',current:()=>true});
+    let deadline;
+    try{
+      // A snapshot proves standings, not driving rights. Only the exact
+      // shipped rotation / current weekly assignment can open without it.
+      const lookup=typeof source==='function'?source(period,()=>wanted()&&eligible()&&!hasBoard()):null;
+      result=await Promise.race([lookup,new Promise(resolve=>{deadline=setTimeout(resolve,1200);})]);
+    }catch{}
+    finally{clearTimeout(deadline);}
+    if(!result&&eligible()&&wanted()&&!hasBoard()&&typeof bridge.eventScheduled==='function'){
+      const known=await bridge.eventScheduled(original).catch(()=>false);
+      if(known===true&&eligible()&&wanted())result=unavailableField;
+    }
+    if(pendingPreview===attempt)pendingPreview=null;
+
     if(!wanted()||bridge.previewVisit?.()!==visit||bridge.normalEventSnapshotEpoch?.()!==epoch||
        bridge.readInterimEvent!==source||bridge.snapshotOnly?.()!==true)return false;
     // A real indexed board belongs to the original 561 path, even if empty.
@@ -2437,7 +2743,7 @@ export function installEvents(bridge){
       original.maxRp===700&&original.id==='kodub_'+original.endsAt&&original.endsAt-original.startsAt===604800000&&
       interimKeys.every(k=>result.assignment?.[k]===original[k]);
     const cutoff=typeof capture?.cutoff==='string'?Date.parse(capture.cutoff):NaN;
-    const noField=nextWeek||rotation;
+    const noField=nextWeek||rotation||result?.kind==='unavailable'&&result===unavailableField;
     let retired=!noField&&(!Array.isArray(capture?.rows)||!Number.isSafeInteger(capture.entrants)||
       capture.entrants<capture.rows.length||!Number.isSafeInteger(cutoff)||
       cutoff<original.startsAt||cutoff>=original.endsAt||cutoff>now());
@@ -2448,7 +2754,7 @@ export function installEvents(bridge){
         retired=!!featuredCurrent&&!committed&&!wanted()||!eligible()||!!hasBoard();
         if(!retired){
           try{
-            if(nextWeek){
+            if(nextWeek||result===unavailableField&&original.kind==='kodub'){
               const live=bridge.normalKodubPeriod?.();
               retired=!interimFor(live)||live.enabled===false||!interimKeys.every(k=>live[k]===original[k]);
             }
@@ -2460,7 +2766,7 @@ export function installEvents(bridge){
     };
     if(!current())return unavailable();
     const stamp=noField?null:new Date(cutoff).toISOString().slice(0,19).replace('T',' ')+' UTC';
-    const label=noField?'Standings not yet published':'Saved at '+stamp+' | '+capture.rows.length+' verified / '+capture.entrants+(capture.entrants===1?' entrant':' entrants');
+    const label=noField?'Event standings':'Saved at '+stamp+' | '+capture.rows.length+' verified / '+capture.entrants+(capture.entrants===1?' entrant':' entrants');
     const access={current,label:()=>current()?label:null};
     const previous=nativeView?.interim?.mounted&&nativeView.interim===archiveIntent?.interim&&
       !nativeView.interim.opening&&nativeView.interim.access.current()?archiveIntent:null;
@@ -2582,7 +2888,7 @@ export function installEvents(bridge){
       policy:settings.policy,visibleField:!preview,originalRank:mine.originalRank}:null;
   }
   function recordMarkup(period){
-    if(period?.scheduleOnly){const own=localBest(period);return own?'<time>'+time(own.timeMs)+'</time><small>Saved on this device</small>':'<span class="sq-event-empty">No event time</span>';}
+    if(period?.scheduleOnly){const own=localBest(period);return own?'<time>'+time(own.timeMs)+'</time><small>Personal best</small>':'<span class="sq-event-empty">No event time</span>';}
     const {rows,board,filterResult,sourceOwn,previewOwn}=eventDisplayRows(period),shown=rows.find(row=>row.accountId===bridge.accountId()),own=shown||sourceOwn||previewOwn;
     if(!own)return '<span class="sq-event-empty">No event time</span>';
     const presentation=own.previewOnly?eventPreviewPlacementPresentation(own):shown?eventOwnPlacementPresentation(displayedRecordPlacement(period,own,board,filterResult,true)):null;
@@ -2605,7 +2911,7 @@ export function installEvents(bridge){
   }
   function cards(periods,{details=false}={}){periods.forEach(p=>knownPeriods.set(p.id,p));return periods.map(p=>{
     const interim=interimFor(p);
-    return `<button type="button" class="sq-event-card" ${interim?'data-sq-interim="true" ':''}data-event-id="${escape(p.id)}" data-event-kind="${escape(p.kind)}"><span class="sq-event-thumb">${bridge.thumbnail(p.trackId)}</span><div class="sq-event-record">${recordMarkup(p)}</div><span><small>${escape(p.kind==='daily'?'DAILY EVENT':p.kind==='weekly'?'WEEKLY EVENT':p.kind==='kodub'?'KODUB WEEKLY':p.label||'EVENT')}</small><strong>${escape(periodName(p))}</strong><span class="sq-event-card-details"><span class="sq-event-reward"${!interim&&p.scheduleOnly?' title="Scheduled reward cap. Scoring and published standings await event service confirmation."':''}>${interim?'Play checks entry | Saved standings':escape(eventRewardLabel(p))}</span>${details&&!interim?cardStandings(p):''}${!interim&&Number.isInteger(p.entrantLimit)?`<small class="sq-event-capacity">Up to ${p.entrantLimit} racers</small>`:''}<small class="sq-event-reset">${now()<p.endsAt?'Resets':'Ended'} ${escape(reset(p))}</small></span></span></button>`;
+    return `<button type="button" class="sq-event-card" ${interim?'data-sq-interim="true" ':''}data-event-id="${escape(p.id)}" data-event-kind="${escape(p.kind)}"><span class="sq-event-thumb">${bridge.thumbnail(p.trackId)}</span><div class="sq-event-record">${recordMarkup(p)}</div><span><small>${escape(p.kind==='daily'?'DAILY EVENT':p.kind==='weekly'?'WEEKLY EVENT':p.kind==='kodub'?'KODUB WEEKLY':p.label||'EVENT')}</small><strong>${escape(periodName(p))}</strong><span class="sq-event-card-details"><span class="sq-event-reward"${!interim&&p.scheduleOnly?' title="Scheduled reward cap. Scoring and published standings await event service confirmation."':''}>${interim?'Event standings':escape(eventRewardLabel(p))}</span>${details&&!interim?cardStandings(p):''}${!interim&&Number.isInteger(p.entrantLimit)?`<small class="sq-event-capacity">Up to ${p.entrantLimit} racers</small>`:''}<small class="sq-event-reset">${now()<p.endsAt?'Resets':'Ended'} ${escape(reset(p))}</small></span></span></button>`;
   }).join('');}
   function permanentCard(loading=false){
     const board=permanentRollingPolicy(permanent)?{...permanent,period:PERMANENT_ROLLING}:null;
@@ -2644,11 +2950,29 @@ export function installEvents(bridge){
   }).join('');}
   async function openPermanent(){
     shell();selectView('home');selected=PERMANENT_ROLLING;const token=++requestId;body('<p>Loading permanent standings...</p>');
-    await loadPermanent();if(!dialog||token!==requestId)return;
-    if(!permanent){body('<p>Permanent event standings are unavailable. Normal Rolling Hills racing still works.</p>');return;}
+    const account=bridge.accountId(),epoch=bridge.normalEventSnapshotEpoch?.(),visit=bridge.previewVisit?.();
+    const current=()=>account===bridge.accountId()&&epoch===bridge.normalEventSnapshotEpoch?.()&&visit===bridge.previewVisit?.();
+    function wire(){
+      // This is the ordinary track, not an expired timed board. Grant the parent
+      // navigation check only for this handoff, never install an archive overlay.
+      dialog.querySelector('[data-event-rolling-race]').onclick=async()=>{
+        if(!dialog||token!==requestId||selected!==PERMANENT_ROLLING||!current())return;
+        sessions.leave();eventIntent=null;archiveIntent=null;close();
+        const request=entryRequest;
+        const owned=rollingNavigation=()=>!dialog&&entryRequest===request&&current();
+        try{
+          if(await bridge.openTrack(ROLLING_TRACK_ID)===false&&owned())message('Rolling Hills could not open. Reopen Event RP to retry.');
+        }catch{if(owned())message('Rolling Hills could not open. Reopen Event RP to retry.');}
+        finally{if(rollingNavigation===owned)rollingNavigation=null;}
+      };
+    }
+    const action='<button class="button" type="button" data-event-rolling-race>Race track</button>';
+    body('<p>Loading Rolling Hills standings...</p>'+action);wire();
+    await loadPermanent();if(!dialog||token!==requestId||!current())return;
+    if(!permanent){body('<p>Couldn’t load leaderboard. Try again.</p>'+action);wire();return;}
     const counts=archivePeriodCounts(PERMANENT_ROLLING,{...permanent,period:PERMANENT_ROLLING}),leader=counts.winner?` · Current leader ${escape(displayName(counts.winner))} ${time(counts.winner.timeMs)}`:'';
-    body(`<div class="sq-event-heading"><span class="sq-event-thumb">${bridge.thumbnail(ROLLING_TRACK_ID)}</span><div><h3>Rolling Hills Racer</h3><p>Permanent event · No reset</p><p>${counts.racers} ${counts.racers===1?'racer':'racers'}${leader}</p></div></div><div class="sq-event-actions"><button class="button" type="button" data-event-practice>Race track</button></div><p>Verified Rolling Hills personal bests earn normal RP and Event RP.</p><ol class="sq-event-results sq-event-verified-results">${rows(counts.verifiedEntries,permanent,PERMANENT_ROLLING)||'<li>No verified event times yet.</li>'}</ol>`);
-    message('Rolling Hills uses the normal track and leaderboard.');
+    body(`<div class="sq-event-heading"><span class="sq-event-thumb">${bridge.thumbnail(ROLLING_TRACK_ID)}</span><div><h3>Rolling Hills Racer</h3><p>Permanent event · No reset</p><p>${counts.racers} ${counts.racers===1?'racer':'racers'}${leader}</p></div></div><div class="sq-event-actions"><button class="button" type="button" data-event-rolling-race>Race track</button></div><p>Verified Rolling Hills personal bests earn normal RP and Event RP.</p><ol class="sq-event-results sq-event-verified-results">${rows(counts.verifiedEntries,permanent,PERMANENT_ROLLING)||'<li>No verified event times yet.</li>'}</ol>`);
+    wire();message('Rolling Hills uses the normal track and leaderboard.');
   }
   async function openPeriod(period,force=false){
     if(period?.scheduleOnly)return race(period,{direct:true});
@@ -2758,7 +3082,9 @@ export function installEvents(bridge){
     }catch{if(token===requestId)body('<p>Past events are unavailable. Please try again.</p>');}
   }
   let nativeView=null,eventIntent=null,archiveIntent=null,featuredSelection=null;
+  let rollingNavigation=null;
   function isTrackNavigationCurrent(trackId,accountId=bridge.accountId()){
+    if(trackId===ROLLING_TRACK_ID&&rollingNavigation?.())return accountId===bridge.accountId();
     const context=sessions.current()||(competition.present()?eventIntent:null)||archiveIntent;
     return context?.trackId===trackId&&context.accountId===accountId&&bridge.accountId()===accountId&&
       (!context.interim||context.interim.access.current());
@@ -3412,7 +3738,7 @@ export function installEvents(bridge){
       },
       changed:()=>{if(view.practice===practice&&current())view.refreshPractice?.();}
     });
-    view.entryMessage='Play checks entry';
+    view.entryMessage='Event leaderboard';
     competition.restore(view,current);
     void practice.init();
   }
@@ -3645,14 +3971,14 @@ export function installEvents(bridge){
        latestFinish.delivery&&!competition.present()){
       root?.querySelector('.sq-timed-receipt')?.remove();return;
     }
-    const place=latestFinish.localOnly?null:finishPlace(latestFinish);
+    const place=latestFinish.localOnly||latestFinish.delivery?null:finishPlace(latestFinish);
     let status=root.querySelector('.sq-timed-receipt');
     if(latestFinish.delivery){
       if(!status){status=document.createElement('div');status.className='sq-timed-receipt';status.setAttribute('role','status');root.append(status);}
       const finish=latestFinish;
       if(status._finish!==finish){status._finish=finish;status.replaceChildren(document.createElement('span'));}
       if(status.firstChild.textContent!==finish.delivery)status.firstChild.textContent=finish.delivery;
-      const retry=status.querySelector('button');
+      const retry=status.querySelector('button:not(.sq-event-identity)');
       if(!finish.canRetry||!competition.live())retry?.remove();
       else if(!retry){
         const b=document.createElement('button');b.type='button';b.className='button';b.textContent='Retry submission';
@@ -3690,8 +4016,8 @@ export function installEvents(bridge){
       button.dataset.eventKind=kind;button.dataset.eventId=period?.id||'';button.removeAttribute('data-track-id');
       const kicker=kind==='weekly'?'WEEKLY EVENT':'DAILY EVENT';card.setAttribute('aria-label',kicker);button.setAttribute('aria-label',period?'Open '+kicker+': '+info(period.trackId).name:'Browse events: '+kicker+' unavailable');
       const put=(selector,text)=>{const node=button.querySelector(selector);if(node)node.textContent=text;};
-      put('.competition-kicker',kicker);put('.competition-track-name',period?eventPeriodDisplayName(period,info,'footer'):'No active event');put('.competition-result',interim?'Play checks entry | Saved standings':period?eventRewardLabel(period):'Browse Events for availability');
-      const result=button.querySelector('.competition-result');if(result){result.title=interim?'Read-only capture. Not live or final.':period?.scheduleOnly?'Play checks the current event with the server before starting.':'';result.setAttribute('aria-label',result.textContent+(result.title?'. '+result.title:''));}
+      put('.competition-kicker',kicker);put('.competition-track-name',period?eventPeriodDisplayName(period,info,'footer'):'No active event');put('.competition-result',interim?'Event standings':period?eventRewardLabel(period):'Browse Events for availability');
+      const result=button.querySelector('.competition-result');if(result){result.title=interim?'Read-only capture. Not live or final.':period?.scheduleOnly?'Only runs received before closing can qualify.':'';result.setAttribute('aria-label',result.textContent+(result.title?'. '+result.title:''));}
       if(!interim&&period?.scheduleOnly)button.setAttribute('aria-label',kicker+': '+info(period.trackId).name+'. '+eventRewardLabel(period)+'. '+(result?.title||'Event RP is not guaranteed.'));
       const image=button.querySelector('.competition-feature-image');if(image)image.innerHTML=period?bridge.thumbnail(period.trackId):'';
       const note=card.querySelector(':scope > small');if(note){
@@ -3709,7 +4035,7 @@ export function installEvents(bridge){
       if(infoNode){
         let reward=infoNode.querySelector('.sq-kodub-reward');if(!reward){reward=document.createElement('small');reward.className='sq-kodub-reward';infoNode.append(reward);}
         const text=p?eventRewardLabel(p):'Check saved standings';if(reward.textContent!==text)reward.textContent=text;
-        const title=p?.scheduleOnly?'Play checks the current event with the server before starting.':p?'Event RP uses scored event results.':'Select this track to check for saved standings. Only verified event results can earn Event RP.';
+        const title=p?.scheduleOnly?'Only runs received before closing can qualify.':p?'Event RP uses scored event results.':'Select this track to check for saved standings. Only verified event results can earn Event RP.';
         if(reward.title!==title)reward.title=title;
         const label=text+'. '+title;if(reward.getAttribute('aria-label')!==label)reward.setAttribute('aria-label',label);
         // Leave the native normal PB intact; an event PB is a different record.
@@ -3933,6 +4259,7 @@ export function installEvents(bridge){
   },invalidateSnapshot(){
     if(archiveIntent?.interim)syncNativeBoard(archiveIntent);
   },prepareCapture,decorateNormalLeaderboardRow:(button,row,trackId)=>{normalKodubErp.decorate(button,row,trackId);normalRollingErp.decorate(button,row,trackId);},invalidateNormalLeaderboardERP:normalKodubErp.invalidate,captureReady:()=>!!capture,accountVisitChanged(){
+    competition.profileReady();
     if(latestFinish?.delivery&&!competition.present()){
       latestFinish=null;
       document.querySelector('.time-announcer-ui .sq-timed-receipt')?.remove();

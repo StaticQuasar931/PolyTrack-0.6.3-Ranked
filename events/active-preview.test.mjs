@@ -289,7 +289,7 @@ for(const kind of ['daily','weekly','kodub']){
     assert.deepEqual(f.log,[]);assert.equal(f.read,f.period);
     f.observe([{addedNodes:[f.root]}]);
     assert.equal(f.query('h2').textContent,'Leaderboard');
-    assert.match(f.query('h3').textContent,/Play checks entry/);
+    assert.match(f.query('h3').textContent,/Event leaderboard/);
     assert.match(f.query('.total-players').textContent,/Saved at 2026-12-12 21:58:42 UTC.*28 verified \/ 29 entrants/);
     assert.equal(f.rows().length,20);assert.equal(f.rows()[0].value.rank,1);
     assert.ok(f.rows().every(b=>b.disabled&&b.value.accountId!==f.viewer&&b.value.timeMs.numberOfFrames!==41305));
@@ -350,7 +350,7 @@ test('saved Play guards bind one button, never let legacy previews launch a solo
   assert.equal(f.ui.savedPlayGuard(f.query('button.watch'))(),false);
   f.clickSide('button.play',()=>{},()=>{});
   await nextTask();
-  assert.match(f.query('h3').textContent,/identity unavailable/);
+  assert.match(f.query('h3').textContent,/Open the official Ranked/);
   assert.equal(guard(),true);
   let prevented=0,stopped=0;
   f.clickSide('button.play',()=>prevented++,()=>stopped++);
@@ -367,7 +367,7 @@ test('refused Play cannot queue a run or promote a waiting PB',async()=>{
 test('authenticated empty field still offers competitive entry with a real cutoff and no invented result',async()=>{
   const f=fixture('weekly',{size:0});await f.ui.prepareCapture();assert.equal(await f.open(),true);
   assert.equal(f.rows().length,0);assert.equal(f.query('.sq-event-find-me').disabled,true);f.clean();
-  assert.equal(f.query('h3').textContent,'Weekly | Play checks entry');
+  assert.equal(f.query('h3').textContent,'Weekly | Event leaderboard');
   assert.equal(f.query('.total-players').textContent,'Saved at 2026-12-12 21:58:42 UTC | 0 verified / 1 entrant');
   assert.match(f.query('.container').textContent,/No verified results/);
   assert.ok(f.query('.watch').disabled);assert.equal(f.query('button.play').disabled,false);
@@ -618,7 +618,7 @@ for(const action of ['launcher','player','Escape'])test('repair: '+action+' Back
   assert.deepEqual(f.opens,switching?[f.period.trackId,other.trackId]:[f.period.trackId]);
   assert.deepEqual(f.log,switching?['native']:['native','restore']);
   if(switching){
-    assert.match(f.query('h3').textContent,/Daily.*Play checks entry/);
+    assert.match(f.query('h3').textContent,/Daily.*Event leaderboard/);
     f.query('button.back').click();assert.deepEqual(f.log,['native','native','restore']);
   }
   assert.deepEqual(alerts,[]);f.clean();
@@ -694,8 +694,8 @@ function upcomingKodub(){
 test('next Kodub assignment opens with no standings or receipt, never ranks a waiting PB',async()=>{
   const f=upcomingKodub();
   assert.equal(await f.ui.openFeaturedKodub(featured(f),()=>true),true);
-  assert.equal(f.query('.total-players').textContent,'Standings not yet published');
-  assert.match(f.query('.container').textContent,/Results appear after verification/);
+  assert.equal(f.query('.total-players').textContent,'Event standings');
+  assert.match(f.query('.container').textContent,/Leaderboard updates with the next snapshot/);
   assert.equal(f.query('button.main'),null);
   assert.equal(f.query('button.watch').disabled,true);
   assert.equal(f.ui.captureReady(),false);assert.deepEqual(f.opens,[f.period.trackId]);
@@ -718,16 +718,16 @@ test('unpublished preview cannot replace identity or revive a retired assignment
   assert.equal(f.ui.isTrackNavigationCurrent(f.period.trackId),false);f.clean();
 });
 
-test('new Kodub competition reports refused Play, allows retry and rechecks live eligibility',async()=>{
+test('new Kodub competition refuses unsupported launch origins and rechecks the schedule on retry',async()=>{
   for(const invalidation of ['disabled','visit',null]){
     const f=upcomingKodub();f.viewer=hash(25);let launches=0,checks=0;
-    f.bridge.eventUser=()=>{checks++;return null;};
+    f.bridge.eventLaunchAllowed=()=>{checks++;return false;};
     f.bridge.openTrack=id=>{f.mount(id);f.root.__pt062EventWatch.practice=()=>{if(++launches===1)throw Error('refused');};return true;};
     assert.equal(await f.ui.openFeaturedKodub(featured(f),()=>true),true);
     const click=()=>f.clickSide('button.play',()=>{},()=>{});
     const before=checks;
     click();await nextTask();assert.equal(launches,0);assert.equal(checks,before+1);
-    assert.match(f.query('h3').textContent,/identity unavailable/i);
+    assert.match(f.query('h3').textContent,/Open the official Ranked/i);
     if(invalidation==='disabled')f.selection.enabled=false;
     if(invalidation==='visit')f.visit='guest-visit-2';
     click();await nextTask();assert.equal(launches,0);assert.equal(checks,before+(invalidation?1:2));
@@ -737,11 +737,28 @@ test('new Kodub competition reports refused Play, allows retry and rechecks live
 
 for(const kind of ['daily','weekly','kodub'])test(kind+': competitive Play never silently starts guest practice',async()=>{
   const f=fixture(kind,{viewer:'guest-offline-001'});
+  f.bridge.eventLaunchAllowed=()=>true;
   let practices=0;
   f.bridge.openTrack=id=>{f.mount(id);f.root.__pt062EventWatch.practice=()=>{practices++;};return true;};
   assert.equal(await f.open(),true);
   f.clickSide('button.play',()=>{},()=>{});await nextTask();
-  assert.equal(practices,0);assert.match(f.query('h3').textContent,/Choose a Ranked profile/);
+  assert.equal(practices,0);assert.match(f.query('h3').textContent,/Select your racer/);
   assert.equal(f.query('.sq-timed-practice'),null);
   assert.doesNotMatch(f.query('h3').textContent+' '+f.board.title,/practice/i);f.clean();
+});
+
+test('snapshot outage can open only the independently matching active assignment, without rows',async()=>{
+  for(const allowed of [false,true]){
+    const f=upcomingKodub();
+    f.bridge.readInterimEvent=async()=>null;
+    f.bridge.eventScheduled=async p=>allowed&&p.id===f.selection.id&&p.trackId===f.selection.trackId;
+    assert.equal(await f.ui.openFeaturedKodub(featured(f),()=>true),allowed);
+    if(allowed){
+      assert.equal(f.query('button.main'),null);
+      assert.equal(f.query('button.watch').disabled,true);
+      assert.match(f.query('.container').textContent,/load leaderboard/);
+      assert.equal(f.query('button.play').disabled,false);
+    }
+    f.clean();
+  }
 });

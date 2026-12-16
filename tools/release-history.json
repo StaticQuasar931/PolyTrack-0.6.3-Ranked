@@ -1,15 +1,26 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 575,
+    "number": 576,
     "version": "0.6.3",
-    "revision": 480,
+    "revision": 481,
     "notes": [
-      "New racers can set up Ranked from a timed event. Linked racers can restore their existing sign-in there.",
-      "Play checks the current racer and event before starting. If another tab changes profiles, reopen the game with the right racer."
+      "Start a timed race with Play or Space even when standings or uploads are unavailable.",
+      "Event finishes keep their replay and retry interrupted delivery. Set up your racer if prompted. The server must receive your run before the event ends.",
+      "Race track opens Rolling Hills directly from Event Standings."
     ]
   },
   "entries": [
+    {
+      "number": 575,
+      "title": "Set up or restore racers from timed events before competitive entry",
+      "commit": "7cb3ffcf2a7a622a0d2f30e8b7e1f19b2614ca81",
+      "committedAt": "2026-12-16T03:36:56.000Z",
+      "notes": [
+        "New racers can set up Ranked from a timed event. Linked racers can restore their existing sign-in there.",
+        "Play checks the current racer and event before starting. If another tab changes profiles, reopen the game with the right racer."
+      ]
+    },
     {
       "number": 574,
       "title": "Check timed event entry and preserve exact finish receipts",
@@ -192,15 +203,6 @@
       "committedAt": "2026-12-12T12:17:06.000Z",
       "notes": [
         "On phones, the Extra Tracks card now keeps the full artwork between the title and track count."
-      ]
-    },
-    {
-      "number": 554,
-      "title": "Open official leaderboards from bounded first pages with exact positions",
-      "commit": "685ab7bf568861c97b4066c06bfa2be3ab17a5df",
-      "committedAt": "2026-12-12T11:38:39.000Z",
-      "notes": [
-        "Official leaderboards like Summer 1 can now open on the first 20 results without loading every page. Your position still uses the full standings."
       ]
     }
   ],

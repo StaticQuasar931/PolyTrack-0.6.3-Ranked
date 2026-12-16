@@ -78,7 +78,7 @@ test('missing standings never become an invented empty board and selection-only 
 });
 
 test('archive loading preserves bound non-final captures and never falls back to live reads', async () => {
-  const code = section('  async function snapshot(', '  function updateEventRefreshControl(');
+  const code = section('  async function snapshot(', '  const competition=');
   for (const changes of [{archived: false}, {archived: true, complete: false}, {archived: true, complete: true}]) {
     const saved = board(changes), cache = new Map(), writes = [];
     const context = {cache, snapshotFetching: new Map(), snapshotAttempts: new Map(), STORE: 'test',
