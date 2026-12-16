@@ -9,7 +9,7 @@ const end = source.indexOf('  async function repairOwnNativeRecording(', start);
 assert.ok(start >= 0 && end > start, 'production native recording cache functions must exist');
 
 function generationCallback() {
-  const owner = source.indexOf('  async function readPublicSnapshotBackup(');
+  const owner = source.indexOf('  function ensurePublicSnapshotReader(');
   const match = /onGenerationChange\s*:\s*\(\)\s*=>\s*\{/.exec(source.slice(owner));
   assert.ok(owner >= 0 && match, 'production snapshot generation callback must exist');
   const open = owner + match.index + match[0].length - 1;
@@ -52,7 +52,7 @@ function harness({read = async () => null, playback = async () => row(false), lo
     readLocalRaceRows:()=>[],readCertifiedReplayEntry:()=>null,plannerPracticePlans:new Map(),
     nativePartialReplayRevision:0, nativePartialReplaySelection:null,
     playbackWorkerBridgePromise:Promise.resolve(null),
-    invalidateEventSnapshotCaches() {}, publicSnapshotPublishedAt:0,
+    plannerPublishedProfiles:new Map(), plannerBoardRequests:new Map(), invalidateEventSnapshotCaches() {}, publicSnapshotPublishedAt:0,
     readRecordingStore:ids => ids.map(id => local.get(id) || null),
     normalizeReplayPayloadString:value => value,
     safePositiveInt:(value, fallback) => Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : fallback,

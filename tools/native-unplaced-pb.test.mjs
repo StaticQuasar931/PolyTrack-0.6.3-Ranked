@@ -24,7 +24,7 @@ async function request(field,loaded=field?.entries||[],verified=false){
   });
   vm.runInContext(section('  function localTrackDisplayEntries(','  function computeTrackTopEntries(')+
     section('  async function mockPayload(', "    if (urlObj.pathname === '/recordings'")+'}',env);
-  const get=route=>env.mockPayload(new URL('https://fixture.invalid/v6/'+route+'?trackId='+trackId+'&onlyVerified='+verified),'GET');
+  const get=route=>env.mockPayload(new URL('https://fixture.invalid/v6/'+route+'?trackId='+trackId+'&userTokenHash='+accountId+'&onlyVerified='+verified),'GET');
   const list=await get('leaderboard'),own=await get('leaderboardUserEntry');
   assert.deepEqual(local,pb);
   return {list,own};
