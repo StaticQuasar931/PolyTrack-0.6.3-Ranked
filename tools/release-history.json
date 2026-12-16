@@ -1,15 +1,25 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 578,
+    "number": 579,
     "version": "0.6.3",
-    "revision": 483,
+    "revision": 484,
     "notes": [
-      "Daily, Weekly and Kodub Weekly show your event time and replay, not the all-time track position. Select your local PB to Watch it while standings catch up.",
-      "Queued event submissions retry automatically when the connection returns. Race Retry is unchanged."
+      "Your saved track PB stays selectable for Watch when there are no published results. It no longer shows a first place just for being the only time on this device.",
+      "Racer Profiles now wait for a comparable field before placing a new local PB."
     ]
   },
   "entries": [
+    {
+      "number": 578,
+      "title": "Keep timed event results and local Watch with their owner and period",
+      "commit": "2cbfac65d03133298a887d4d0488549c2e12c987",
+      "committedAt": "2026-12-16T07:37:16.000Z",
+      "notes": [
+        "Daily, Weekly and Kodub Weekly show your event time and replay, not the all-time track position. Select your local PB to Watch it while standings catch up.",
+        "Queued event submissions retry automatically when the connection returns. Race Retry is unchanged."
+      ]
+    },
     {
       "number": 577,
       "title": "Keep leaderboard totals, local replays and personal comparisons consistent",
@@ -196,15 +206,6 @@
       "committedAt": "2026-12-12T15:44:25.000Z",
       "notes": [
         "The Car Workshop keeps your preview, unlock requirements and Save style button in reach on short screens. Keyboard users can scroll through every lock reason."
-      ]
-    },
-    {
-      "number": 557,
-      "title": "Keep Ranked profile stats and podiums open as results load",
-      "commit": "1e7a0282b6853ac6dca79239f6ac358e553ebe28",
-      "committedAt": "2026-12-12T14:58:19.000Z",
-      "notes": [
-        "More profile stats and podium lists stay open as results load. Keyboard focus stays on the same control or track."
       ]
     }
   ],

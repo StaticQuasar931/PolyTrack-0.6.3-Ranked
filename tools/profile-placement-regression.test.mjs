@@ -116,6 +116,7 @@ for(const cloudConfirmed of [false,true])test('complete cached board recomputes 
     'cachedProfileFinishes',
   ].map(functionSource).join('\n');
   const source = `
+    const publicSnapshotGeneration = 103;
     const {cleanUserId,canonicalRaceTimeMs,trackSnapshotStore,readLocalRaceRows,
       localRaceRowsForTrack,safeRecordingId,buildRecordingId,localPbCloudConfirmed,
       entryTimeMs,pbTimestamp,knownFinishWeight,overallLoadState,readOverallSnapshotCache,
@@ -131,6 +132,18 @@ for(const cloudConfirmed of [false,true])test('complete cached board recomputes 
   assert.equal(finish.fieldSize, 3);
   assert.equal(finish.local, !cloudConfirmed);
   assert.equal(finish.runVerified,false,'upload confirmation is not physics verification');
+
+  const complete = {...snapshot};
+  for (const condition of [
+    {entries: [], totalEntries: 0}, {filtered: true}, {ranksExact: false}, {totalEntriesExact: false},
+    {sourceComplete: false}, {source: 'public-backup', snapshotGeneration: 102}
+  ]) {
+    deps.trackSnapshotStore = () => ({[trackId]: {...complete, ...condition}});
+    const [personal] = new Function('deps', source)(deps)(accountId, {});
+    assert.equal(personal.timeMs, 14000);
+    assert.equal(personal.rank, null);
+    assert.equal(personal.fieldSize, null);
+  }
 });
 test('Top % shares the six-column sort row, not the track heading',()=>{
   const markup=patch.match(/<section class="profile-track-history"><header>[\s\S]*?<div class="profile-track-list">/)?.[0];

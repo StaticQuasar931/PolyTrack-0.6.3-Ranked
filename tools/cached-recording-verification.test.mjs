@@ -88,7 +88,7 @@ function fixture({publicEntry = verified, publicPayload = verified, ownRow = own
       return {entries: publicEntry ? [publicEntry] : []};
     },
     publicSnapshotReaderPromise: Promise.resolve(reader),
-    replayWindows, opponentShortcutBoard: () => board, rankedTrackNavigationEpoch: 0, eventUi: null,
+    personalSelections: new WeakMap(), replayWindows, opponentShortcutBoard: () => board, rankedTrackNavigationEpoch: 0, eventUi: null,
     document: {body: {classList: {contains: () => false}}}, location: {hostname: 'fixture.invalid'}
   });
   vm.runInContext(reservedIds + storeAndReader + certifiedReader + proofEngines + validator + proposedSync + '\nthis.memory=nativeRecordingMemory;', context,

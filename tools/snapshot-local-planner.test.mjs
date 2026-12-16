@@ -32,7 +32,7 @@ test('summary with no placement never erases saved placement or time',()=>{
 
 test('local PB placement is calculated from complete static board without opening it',async()=>{
   const trackId='b'.repeat(64),savedResults=new Map();
-  const h=makeHarness({snapshots:{},savedResults,localRows:[{accountId:'self',trackId,timeMs:15000}],backupBoards:{[trackId]:{complete:true,updatedAt:90,entries:[{accountId:'rival',timeMs:14000},{accountId:'slow',timeMs:16000}]}}});
+  const h=makeHarness({snapshots:{},savedResults,localRows:[{accountId:'self',trackId,timeMs:15000}],backupBoards:{[trackId]:{complete:true,totalEntries:2,updatedAt:90,entries:[{accountId:'rival',timeMs:14000},{accountId:'slow',timeMs:16000}]}}});
   assert.equal(await h.warmProfileLocalPlacements('self'),true);
   const [finish]=h.cachedProfileFinishes('self',{});assert.equal(finish.rank,2);assert.equal(finish.fieldSize,3);assert.equal(finish.local,true);
   assert.equal(await h.warmProfileLocalPlacements('self'),false);
@@ -56,19 +56,19 @@ test('older loaded board cannot downgrade indexed PB or placement',()=>{
   const [finish]=h.cachedProfileFinishes('self',{});assert.equal(finish.timeMs,19000);assert.equal(finish.fieldSize,20);
 });
 test('projects the active local PB into a loaded field and computes its current rank and weight',()=>{
-  const h=makeHarness({snapshots:{track:{complete:true,serverUpdatedAt:10,entries:[{accountId:'rival',timeMs:21000,rank:1},{accountId:'self',timeMs:22000,rank:2}]}},localRows:[{accountId:'self',trackId:'track',timeMs:19000,createdAt:20}]});
+  const h=makeHarness({snapshots:{track:{complete:true,totalEntries:2,serverUpdatedAt:10,entries:[{accountId:'rival',timeMs:21000,rank:1},{accountId:'self',timeMs:22000,rank:2}]}},localRows:[{accountId:'self',trackId:'track',timeMs:19000,createdAt:20}]});
   const result=h.cachedProfileFinishes('self',{});
   assert.equal(result.length,1);
   assert.deepEqual({rank:result[0].rank,fieldSize:result[0].fieldSize,timeMs:result[0].timeMs,weight:result[0].weight,local:result[0].local},{rank:1,fieldSize:2,timeMs:19000,weight:2,local:true});
 });
 test('new account local finish receives loaded placement without a cloud profile',()=>{
-  const h=makeHarness({snapshots:{track:{complete:true,entries:[{accountId:'rival',timeMs:18000,rank:1}]}},localRows:[{accountId:'self',trackId:'track',timeMs:19000,createdAt:20}]});
+  const h=makeHarness({snapshots:{track:{complete:true,totalEntries:1,entries:[{accountId:'rival',timeMs:18000,rank:1}]}},localRows:[{accountId:'self',trackId:'track',timeMs:19000,createdAt:20}]});
   const profile=h.localPlannerProfileEntry('self');
   assert.equal(profile.localOnly,true);assert.equal(profile.resultSamples[0].rank,2);
   assert.equal(profile.resultSamples[0].fieldSize,2);assert.equal(profile.score,undefined);
 });
 test('saved overall summary cannot overwrite faster local placement',()=>{
-  const h=makeHarness({snapshots:{track:{complete:true,entries:[{accountId:'rival',timeMs:21000,rank:1},{accountId:'self',timeMs:22000,rank:2}]}},localRows:[{accountId:'self',trackId:'track',timeMs:19000,createdAt:20}]});
+  const h=makeHarness({snapshots:{track:{complete:true,totalEntries:2,entries:[{accountId:'rival',timeMs:21000,rank:1},{accountId:'self',timeMs:22000,rank:2}]}},localRows:[{accountId:'self',trackId:'track',timeMs:19000,createdAt:20}]});
   const [finish]=h.cachedProfileFinishes('self',{resultSamples:[{trackId:'track',timeMs:22000,rank:2,fieldSize:2}]});
   assert.equal(finish.rank,1);assert.equal(finish.timeMs,19000);
 });
@@ -80,13 +80,13 @@ test('creates a synthetic profile only for the active account and labels it loca
 
 
 test('a newer overall rebuild cannot overwrite an exact loaded track placement with older summary data',()=>{
- const h=makeHarness({snapshots:{track:{complete:true,serverUpdatedAt:100,entries:[{accountId:'rival',timeMs:18000,rank:1},{accountId:'self',timeMs:19000,rank:2},{accountId:'slow',timeMs:20000,rank:3}]}},localRows:[],overallAt:500});
+ const h=makeHarness({snapshots:{track:{complete:true,totalEntries:3,serverUpdatedAt:100,entries:[{accountId:'rival',timeMs:18000,rank:1},{accountId:'self',timeMs:19000,rank:2},{accountId:'slow',timeMs:20000,rank:3}]}},localRows:[],overallAt:500});
  const [finish]=h.cachedProfileFinishes('self',{resultSamples:[{trackId:'track',timeMs:19000,rank:1,fieldSize:2}]});
  assert.equal(finish.rank,2);assert.equal(finish.fieldSize,3);assert.equal(finish.cachedAt,100);
 });
 
 test('an explicitly newer per-track summary can update the same PB placement',()=>{
- const h=makeHarness({snapshots:{track:{complete:true,serverUpdatedAt:100,entries:[{accountId:'self',timeMs:19000,rank:1},{accountId:'slow',timeMs:20000,rank:2}]}},localRows:[],overallAt:500});
+ const h=makeHarness({snapshots:{track:{complete:true,totalEntries:2,serverUpdatedAt:100,entries:[{accountId:'self',timeMs:19000,rank:1},{accountId:'slow',timeMs:20000,rank:2}]}},localRows:[],overallAt:500});
  const [finish]=h.cachedProfileFinishes('self',{resultSamples:[{trackId:'track',timeMs:19000,rank:2,fieldSize:4,cachedAt:200}]});
  assert.equal(finish.rank,2);assert.equal(finish.fieldSize,4);assert.equal(finish.cachedAt,200);
 });
@@ -126,4 +126,10 @@ test('partial cache falls through to the complete packaged board for local place
 test('row field sizes synthesized from a partial prefix are not authoritative',()=>{
  const h=makeHarness({snapshots:{track:{complete:false,serverUpdatedAt:200,entries:[{accountId:'rival',timeMs:18000,rank:1,fieldSize:2},{accountId:'self',timeMs:19000,rank:2,fieldSize:2}]}},localRows:[],savedResults:new Map([['self',{updatedAt:100,results:[{trackId:'track',rank:2,fieldSize:1000,timeMs:19000}]}]])});
  const [finish]=h.cachedProfileFinishes('self',{});assert.equal(finish.rank,2);assert.equal(finish.fieldSize,1000);
+});
+
+test('a complete flag without an exact total cannot place a private PB',()=>{
+ const h=makeHarness({snapshots:{track:{complete:true,entries:[{accountId:'rival',timeMs:18000,rank:1}]}},localRows:[{accountId:'self',trackId:'track',timeMs:17000}]});
+ const [finish]=h.cachedProfileFinishes('self',{});
+ assert.equal(finish.timeMs,17000);assert.equal(finish.rank,null);assert.equal(finish.fieldSize,null);
 });

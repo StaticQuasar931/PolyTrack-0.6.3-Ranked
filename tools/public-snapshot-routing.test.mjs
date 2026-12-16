@@ -11,6 +11,8 @@ function runClientSource(code,context,...options){
   if(code.includes('async function readNativeRecordings(')){
     // No reserved self IDs, local PB overlay or certified window in the ordinary replay fixtures.
     context.exactSelfIds??=new Map();
+    context.personalSelections??=new WeakMap();
+    context.opponentShortcutBoard??=()=>null;
     context.readLocalRaceRows??=()=>[];
     context.readCertifiedReplayEntry??=()=>null;
   }

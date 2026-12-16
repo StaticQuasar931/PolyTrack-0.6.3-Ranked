@@ -99,6 +99,20 @@ test('partial-cache hydration coalesces requests and discards old-generation rep
   assert.equal(h.saved.size, 0);
 });
 
+test('warming cannot promote a private PB to first in an empty or stale field', async () => {
+  for (const input of [
+    {complete: true, entries: [], totalEntries: 0}, {...board, sourceComplete: false},
+    {...board, source: 'public-backup', snapshotGeneration: 102}
+  ]) {
+    const h = harness();
+    h.c.publicSnapshotGeneration = 103;
+    h.c.readPublicSnapshotBackup = async () => input;
+    h.c.localTrackDisplayEntries = () => assert.fail('Cannot rank this PB against an unsupported field');
+    assert.equal(await h.c.warmProfileLocalPlacements(SELF), false);
+    assert.equal(h.saved.size, 0);
+  }
+});
+
 test('warming another racer never imports the active account local results', async () => {
   const h = harness();
   assert.equal(await h.c.warmProfileLocalPlacements(RIVAL), false);

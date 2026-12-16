@@ -302,6 +302,10 @@ test('a newer visit supersedes an older read for the same board and profile', as
 for (const [reason, arrange] of [
   ['missing cache', f => { f.field = null; }],
   ['incomplete cache', f => { f.field.complete = false; }],
+  ['filtered rows', f => { f.field.filtered = true; }],
+  ['incomplete source', f => { f.field.sourceComplete = false; }],
+  ['inexact ranks', f => { f.field.ranksExact = false; }],
+  ['inexact total', f => { f.field.totalEntriesExact = false; }],
   ['wrong declared count', f => { f.field.totalEntries++; }],
   ['string count', f => { f.field.totalEntries = '2'; }],
   ['missing rows', f => { delete f.field.entries; }],
@@ -445,7 +449,51 @@ for (const type of ['official', 'community']) {
 test('stale complete cache on outage: keep exact personal replay accessible without a place', async () => {
   const f = fixture();
   f.field.snapshotGeneration--;
-  f.local = [{...row(me, 11500, 7), replay: 'fixture', replayHash: 'd'.repeat(64), runVerified: false}];
+  await checkPersonalRow(f, 'Standings unavailable.');
+});
+
+for (const type of ['official', 'community']) {
+  test(type + ': a solo private PB stays selectable without inventing an entrant', async () => {
+    const f = fixture(type);
+    f.field = {...field([]), totalEntriesExact: true, sourceComplete: true};
+    await checkPersonalRow(f, 'No published results yet.');
+  });
+
+  test(type + ': a legacy zero count alone does not prove an empty published board', async () => {
+    const f = fixture(type);
+    f.field = field([]);
+    await checkPersonalRow(f, 'Standings unavailable.');
+  });
+
+  test(type + ': the pending PB can place first against a slower competitor', async () => {
+    const f = fixture(type);
+    f.field = field([row(other, 15000, 9)]);
+    const original = structuredClone(f.field);
+    f.local = [{...row(me, 11500, 7), runVerified: false}];
+    f.start();
+    await f.flush();
+    assert.deepEqual(f.placements, [[1, 2]]);
+    assert.equal(f.rows.find(x => x.self)?.verified, 0);
+    assert.deepEqual(f.field, original);
+  });
+
+  test(type + ': a sole published winner keeps first place', async () => {
+    const f = fixture(type);
+    f.field = field([row(me, 11000, 9)]);
+    f.start();
+    await f.flush();
+    assert.deepEqual(f.placements, [[1, 1]]);
+    assert.equal(f.rows.find(x => x.self)?.verified, 1);
+  });
+}
+
+async function checkPersonalRow(f, status) {
+  Object.assign(f.ctx, {crypto: globalThis.crypto, TextEncoder, nativeReplayOwner: Symbol(), __pt062NormalizeStyle: String});
+  runInNewContext(bridge('  async function sha256Hex(', '  async function accountIdFromPayload(') +
+    bridge('  function cachedNativeRecording(', '  const nativeRecordingMemory=') +
+    bridge('  async function readNativeRecordings(', '  async function readOrdinaryNativeRecordings('), f.ctx);
+  const replay = 'YWJj';
+  f.local = [{...row(me, 11500, 7), replay, replayHash: await f.ctx.sha256Hex(replay), runVerified: false}];
   f.start();
   await f.flush();
   rejected(f);
@@ -473,6 +521,7 @@ test('stale complete cache on outage: keep exact personal replay accessible with
   f.ctx.syncUnplacedPersonalRow(board, track, f.field);
   assert.ok(pin.disabled);
   assert.deepEqual(attached, ['7']);
+  assert.equal(error.textContent, status);
   assert.equal(place.textContent, 'PB');
   assert.equal(time.textContent, '11500');
   click();
@@ -480,7 +529,28 @@ test('stale complete cache on outage: keep exact personal replay accessible with
   assert.equal(selected[0].recordingId, 7);
   assert.ok(selected[0].isSelf);
   assert.deepEqual(f.sync, []);
-});
+  assert.equal(await (await f.fetch('/v6/leaderboardUserEntry')).json(), null);
+  Object.assign(f.ctx, {reservedDecision: Symbol(), nativePartialReplayRevision: 1});
+  const readMine = () => f.ctx.readNativeRecordings([7], {accountId: me, trackId: track, revision: '1:5'});
+  await assert.rejects(f.ctx.readNativeRecordings([7]), /authorized native launch/);
+  const [payload] = await readMine();
+  assert.equal(payload.recording, replay);
+  assert.equal(payload.verifiedState, 0);
+  f.local[0].replay = 'ZGVm';
+  await assert.rejects(readMine(), /binding changed/);
+  f.local[0].replay = replay;
+  f.ctx.applyPersonalFilters = () => ({rows: []});
+  await assert.rejects(readMine(), /binding changed/);
+  f.ctx.applyPersonalFilters = rows => ({rows});
+  const reading = readMine();
+  f.switchProfile(other);
+  click();
+  assert.equal(selected.length, 1);
+  f.switchProfile(me);
+  click();
+  assert.equal(selected.length, 1, 'A prior visit cannot toggle a selection on return');
+  await assert.rejects(reading, /selection changed/);
+}
 
 test('unsigned native GET before the board attaches does not project the guest PB', async () => {
   const f = fixture();
