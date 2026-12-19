@@ -6,10 +6,11 @@ import vm from 'node:vm';
 const source=fs.readFileSync(new URL('../polytrack_062_patch.js',import.meta.url),'utf8').replace(/\r\n/g,'\n');
 function section(start,end){const i=source.indexOf(start);assert.ok(i>=0);const j=source.indexOf(end,i);assert.ok(j>i);return source.slice(i,j);}
 function finishContext(rows,local=[],options={}){
-  const accountId='me',trackId='summer1',hash='a'.repeat(64),saved=[];
+  const accountId='me',trackId='summer1',hash='a'.repeat(64),saved=[],retained=[];
   const board={entries:rows,complete:true,totalEntries:rows.length,source:'public-backup',snapshotGeneration:101,...options.board};
   const context=vm.createContext({Date,Math,Number,String,Boolean,Array,Map,trackId,
     body:JSON.stringify({recording:'recorded-run'}),urlObj:new URL('https://example.test/leaderboard'),
+    retained,hookLegacyNetworking:{retainPbCourse:id=>retained.push(id)},
     ghostAccountVisit:0,ghostAuthVisit:0,nativeWeeklySelection:null,trackCacheGeneration:1,
     document:{body:{classList:{contains:()=>false}},querySelector:()=>null},setTimeout:()=>{},
     publicSnapshotGeneration:101,nativeRecordingEpoch:3,rankedTrackNavigationEpoch:4,
@@ -967,4 +968,19 @@ test('late proof cannot follow the original position into a replacement current 
   hold.resolve(reader);
   await ui.advance(3500);ui.timeOnly();
   assert.deepEqual(c.saved,['recorded-run']);
+});
+
+test('a retained Watch course belongs to this normal finish and current account visit only',async()=>{
+  for(const [options,expected] of [
+    [{missing:true},['summer1']],
+    [{eventUi:{finishPositions:()=>null,isEntered:()=>true}},[]],
+    [{duringSave:c=>{c.viewer='other';}},[]],
+    [{duringSave:c=>{c.ghostAccountVisit++;}},[]],
+    [{result:{accountId:'other'}},[]]
+  ]){
+    const context=finishContext([],[],options);
+    await context.finish();
+    assert.deepEqual(context.saved,['recorded-run']);
+    assert.deepEqual(context.retained,expected);
+  }
 });

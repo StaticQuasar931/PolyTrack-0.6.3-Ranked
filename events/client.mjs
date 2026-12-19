@@ -1,5 +1,5 @@
-import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=487';
-import {readSavedArchiveTrack} from './archive-track.mjs?v=487';
+import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=488';
+import {readSavedArchiveTrack} from './archive-track.mjs?v=488';
 import {preparePublishedEventGhost} from './public-replay.mjs?v=485';
 import {getPlaybackWorkerBridge} from '../tools/playback-worker-bridge.mjs';
 const {connectSavedPlayback,createSavedPractice,decoratePracticeRow}=(()=>{
@@ -308,9 +308,9 @@ import {createEventSession,keepEventBest,matchingEventRuns} from './session.mjs'
 import {installNativeLocalBinding} from './native-binding.mjs?v=153';
 import {installFinishCapture} from './native-finish.mjs?v=485';
 import {prepareOwnEventGhost} from './native-replay.mjs?v=485';
-import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=487';
-import {finishOrdinal} from '../tools/finish-presentation.mjs?v=487';
-import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=487';
+import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=488';
+import {finishOrdinal} from '../tools/finish-presentation.mjs?v=488';
+import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=488';
 const eventAwardRowRestricted=row=>publishedEventAwardPresentation(row).status==='held';
 const STORE='polytrack-062-events-v1',QUEUE=STORE+'-queue',BEST=STORE+'-best';
 const SUBMISSION_RETRY=STORE+'-submission-retry-v1';

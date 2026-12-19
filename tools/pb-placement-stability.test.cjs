@@ -47,7 +47,7 @@ test('higher-revision complete board wins even when its loaded timestamp is olde
     canonicalRaceTimeMs: row => Number(row?.timeMs) || 0,
     cleanUserId: value => String(value || '')
   });
-  vm.runInContext(`let placementSnapshotGeneration=-1;const MAX_RETAINED_PLACEMENT_SNAPSHOTS=64;const placementCompleteSnapshotCache=new Map();let provisionalPlacementGeneration=-1,provisionalPlacementAccount='',provisionalPlacementRows=new Map();let provisionalPlacementTrackGeneration=-1,provisionalPlacementSnapshots={};const provisionalPlacementCache=new Map();${extract('isNewerPlacementSnapshot')}${extract('recordPlacementSnapshots')}${extract('estimateLocalRecordPlacement')}`, context);
+  vm.runInContext(`let placementSnapshotGeneration=-1;const MAX_RETAINED_PLACEMENT_SNAPSHOTS=64;const placementCompleteSnapshotCache=new Map();let provisionalPlacementGeneration=-1,provisionalPlacementAccount='',provisionalPlacementRows=new Map();let provisionalPlacementTrackGeneration=-1,provisionalPlacementSnapshots={};const provisionalPlacementCache=new Map();${extract('isNewerPlacementSnapshot')}${extract('recordPlacementSnapshots')}${extract('usableComparisonField')}${extract('estimateLocalRecordPlacement')}`, context);
   assert.equal(context.estimateLocalRecordPlacement('track', 900, 'me').label, '~2/3');
   current = { track: {
     complete: true, revision: 5, sourceRevision: 5, fetchedAt: 200, totalEntries: 4,
@@ -88,7 +88,7 @@ test('local PB estimate refuses incomplete boards even when they declare a large
       ]
     } })
   });
-  vm.runInContext(`let placementSnapshotGeneration=-1;const MAX_RETAINED_PLACEMENT_SNAPSHOTS=64;const placementCompleteSnapshotCache=new Map();let provisionalPlacementGeneration=-1,provisionalPlacementAccount='',provisionalPlacementRows=new Map();let provisionalPlacementTrackGeneration=-1,provisionalPlacementSnapshots={};const provisionalPlacementCache=new Map();${extract('isNewerPlacementSnapshot')}${extract('recordPlacementSnapshots')}${extract('estimateLocalRecordPlacement')}`, context);
+  vm.runInContext(`let placementSnapshotGeneration=-1;const MAX_RETAINED_PLACEMENT_SNAPSHOTS=64;const placementCompleteSnapshotCache=new Map();let provisionalPlacementGeneration=-1,provisionalPlacementAccount='',provisionalPlacementRows=new Map();let provisionalPlacementTrackGeneration=-1,provisionalPlacementSnapshots={};const provisionalPlacementCache=new Map();${extract('isNewerPlacementSnapshot')}${extract('recordPlacementSnapshots')}${extract('usableComparisonField')}${extract('estimateLocalRecordPlacement')}`, context);
   assert.equal(context.estimateLocalRecordPlacement(trackId, 900, 'me'), null, 'partial rows cannot safely establish numeric rank');
   assert.equal(context.estimateLocalRecordPlacement(trackId, 901, 'me'), null, 'only the currently saved local PB may be estimated');
 });
@@ -120,7 +120,7 @@ test('new local PB uses the retained complete board after the current cache beco
     trackCacheGeneration: 1,
     trackSnapshotStore: () => ({ [trackId]: completeBoard })
   });
-  vm.runInContext(`let placementSnapshotGeneration=-1;const MAX_RETAINED_PLACEMENT_SNAPSHOTS=64;const placementCompleteSnapshotCache=new Map();let provisionalPlacementGeneration=-1,provisionalPlacementAccount='',provisionalPlacementRows=new Map();let provisionalPlacementTrackGeneration=-1,provisionalPlacementSnapshots={};const provisionalPlacementCache=new Map();${extract('isNewerPlacementSnapshot')}${extract('recordPlacementSnapshots')}${extract('estimateLocalRecordPlacement')}`, context);
+  vm.runInContext(`let placementSnapshotGeneration=-1;const MAX_RETAINED_PLACEMENT_SNAPSHOTS=64;const placementCompleteSnapshotCache=new Map();let provisionalPlacementGeneration=-1,provisionalPlacementAccount='',provisionalPlacementRows=new Map();let provisionalPlacementTrackGeneration=-1,provisionalPlacementSnapshots={};const provisionalPlacementCache=new Map();${extract('isNewerPlacementSnapshot')}${extract('recordPlacementSnapshots')}${extract('usableComparisonField')}${extract('estimateLocalRecordPlacement')}`, context);
   assert.equal(context.estimateLocalRecordPlacement(trackId, 900, 'me').label, '~2/3');
   context.trackSnapshotStore = () => ({ [trackId]: { complete: false, source: 'local', revision: 5, entries: [{ accountId: 'me', timeMs: 900 }] } });
   context.trackCacheGeneration = 2;

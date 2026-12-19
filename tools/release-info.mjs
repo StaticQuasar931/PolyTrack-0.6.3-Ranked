@@ -1,13 +1,13 @@
 const releaseInfo = {
-  "number": 582,
+  "number": 583,
   "version": "0.6.3",
-  "revision": 487,
+  "revision": 488,
   "notes": [
-    "Watch your saved personal best even if you lose connection after opening a leaderboard. This tab keeps your last stock PB course for playback after a reload.",
-    "Replay controls keep their icons when their image files are offline."
+    "On ordinary tracks, the estimated place next to your personal best now matches the leaderboard order for tied times.",
+    "The preview leaves the place blank if a partial or outdated field cannot support it."
   ],
-  "preparedAt": "2026-12-19T10:33:01.957Z",
-  "committedAt": "2026-12-19T10:33:02.000Z"
+  "preparedAt": "2026-12-19T10:49:37.856Z",
+  "committedAt": "2026-12-19T10:49:38.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

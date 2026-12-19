@@ -1,15 +1,25 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 582,
+    "number": 583,
     "version": "0.6.3",
-    "revision": 487,
+    "revision": 488,
     "notes": [
-      "Watch your saved personal best even if you lose connection after opening a leaderboard. This tab keeps your last stock PB course for playback after a reload.",
-      "Replay controls keep their icons when their image files are offline."
+      "On ordinary tracks, the estimated place next to your personal best now matches the leaderboard order for tied times.",
+      "The preview leaves the place blank if a partial or outdated field cannot support it."
     ]
   },
   "entries": [
+    {
+      "number": 582,
+      "title": "Keep personal replay Watch available after losing connection",
+      "commit": "ca1e8d4e3f1a01c8b42d810ef06c62d3a46a065c",
+      "committedAt": "2026-12-19T10:33:02.000Z",
+      "notes": [
+        "Watch your saved personal best even if you lose connection after opening a leaderboard. This tab keeps your last stock PB course for playback after a reload.",
+        "Replay controls keep their icons when their image files are offline."
+      ]
+    },
     {
       "number": 581,
       "title": "Restore direct track tab shortcuts from Community search",
@@ -200,17 +210,6 @@
         "Ranked adds 2,284 verified results and 269 faster personal bests across 159 tracks from the December 12 capture. Overall and profiles reflect those changes.",
         "Winter 3 and lu muvimento now include final standings, replays and Event RP for 51 placements. Earlier awards are preserved.",
         "For selected active events you can see saved standings and the time of the check. They are not live scores. Practice runs do not award Event RP."
-      ]
-    },
-    {
-      "number": 561,
-      "title": "Publish scoped Ranked results, Workshop styles and archived event credit",
-      "commit": "b3dc1b8a7ce6e34d15016df2ffcaf94d98928661",
-      "committedAt": "2026-12-12T23:56:14.000Z",
-      "notes": [
-        "Ranked snapshot 102 adds 2,380 verified results and 567 faster personal bests across 78 tracks. Overall scores and profiles have been recalculated.",
-        "Eleven archived events gain 126 results and four improved times. Event RP includes these corrections once.",
-        "This is a scoped update through Dec 12, 21:58 UTC. It includes 26 equipped Workshop changes. Other boards and unsupported results retain their previous published data."
       ]
     }
   ],

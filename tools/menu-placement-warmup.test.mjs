@@ -25,6 +25,14 @@ function fixture(){
     isElementVisible:()=>visible,setTimeout:fn=>{timers.push(fn);return timers.length;},log(){},
     placementModule:{...placement,installRecordPlacement(value){options=value;return {update(){}};}}
   });
+  ctx.publicSnapshotGeneration=0;
+  for(const name of ['usableComparisonField','visibleTrackEntries','finishComparison']){
+    const start=source.indexOf('  function '+name+'(');
+    assert.ok(start>=0,name);
+    const end=source.indexOf('\n  }',start);
+    assert.ok(end>start,name);
+    vm.runInContext(source.slice(start,end+4),ctx);
+  }
   vm.runInContext(code,ctx);
   const title={closest:()=>({getBoundingClientRect:()=>({left:0,top:10,right:200,bottom:300})})};
   return {ctx,reads,metadataReads,store,timers,title,get options(){return options;},resolve:value=>readerResolve(value),hide:()=>{visible=false;}};
@@ -145,4 +153,60 @@ test('count toggle and newly loaded statistics repaint immediately without addit
   assert.match(source,/settingsToggle\('Unplayed track counts','polytrack-0\.6\.3-unplayed-player-counts',true\)/);
   const keys=source.slice(source.indexOf('  const settingsPreferenceKeys='),source.indexOf('  function beginSettingsPreferenceTransaction('));
   assert.ok(keys.includes(placement.RECORD_PLACEMENT_SETTINGS.showPlayerCounts),'Apply/Cancel transaction owns the toggle');
+});
+
+test('local picker uses the same row as the native board and finish on both sides of a tie',async()=>{
+  const f=fixture();await f.ctx.ensureRecordPlacementUi();
+  f.ctx.publicSnapshotGeneration=103;
+  const rows=[['b',950],['m',950],['s',970],['a',930]].map(([accountId,timeMs])=>({accountId,timeMs,trackId:id,runVerified:true}));
+  const field={...board(),source:'public-backup',snapshotGeneration:103,totalEntries:rows.length,entries:rows};
+  f.store[id]=field;
+  f.ctx.localBestRowsForAccount=accountId=>[{accountId,timeMs:950,trackId:id}];
+  for(const [accountId,position] of [['z',4],['aa',2],['s',4],['z',4]]){
+    const result={accountId,timeMs:950,trackId:id};
+    const displayed=f.ctx.visibleTrackEntries([...rows.filter(r=>r.accountId!==accountId),result],false,accountId);
+    const actual=f.options.estimatePlacement(id,950,accountId);
+    assert.equal(f.ctx.finishComparison(id,result,{generation:103},field),position);
+    assert.equal(displayed.find(r=>r.accountId===accountId).rank,position);
+    assert.equal(actual.label,'~'+position+'/'+displayed.length);
+    assert.equal(actual.estimated,true);assert.equal(actual.verified,false);
+  }
+  assert.equal(f.reads.length,0);
+});
+
+test('an incomplete, stale or wrong comparison cannot produce a local picker estimate',async()=>{
+  const f=fixture();await f.ctx.ensureRecordPlacementUi();
+  const estimate=()=>f.options.estimatePlacement(id,950,'me');
+  const full={...board(),source:'public-backup',snapshotGeneration:103};
+  f.ctx.publicSnapshotGeneration=103;
+  for(const mismatch of [
+    {totalEntries:21},{sourceComplete:false},{filtered:true},{totalEntriesExact:false},{ranksExact:false},
+    {trackId:otherId},{entries:full.entries.map(row=>({...row,trackId:otherId}))},
+    {entries:full.entries.map(row=>({...row,localPending:true}))},
+    {entries:[full.entries[0],full.entries[0],full.entries[2]]},
+    {entries:[{...full.entries[0],timeMs:0},...full.entries.slice(1)]}
+  ]){
+    f.store[id]={...full,...mismatch,revision:++f.ctx.trackCacheGeneration};
+    assert.equal(estimate(),null,JSON.stringify(mismatch));
+  }
+  f.store[id]={...full,revision:++f.ctx.trackCacheGeneration};
+  assert.equal(estimate().label,'~2/3');
+  f.store[id]={complete:false,source:'local',entries:[]};f.ctx.trackCacheGeneration++;
+  assert.equal(estimate().label,'~2/3','keep intact evidence from this generation');
+  f.ctx.publicSnapshotGeneration=104;
+  assert.equal(estimate(),null,'even a memoized place must not cross generations');
+  assert.equal(f.reads.length,0);
+});
+
+test('the static warm path retains its own generation and never upgrades a partial field',async()=>{
+  for(const change of [{},{sourceComplete:false},{ranksExact:false},{filtered:true},{totalEntriesExact:false},{_snapshotGeneration:102}]){
+    const f=fixture();await f.ctx.ensureRecordPlacementUi();
+    f.ctx.publicSnapshotGeneration=103;
+    f.options.requestSnapshot(id,f.title);await flush();
+    f.resolve({...board(),_snapshotGeneration:103,...change});await flush();await flush();
+    const estimate=()=>f.options.estimatePlacement(id,950,'me')?.label;
+    assert.equal(estimate(),Object.keys(change).length?undefined:'~2/3',JSON.stringify(change));
+    f.ctx.publicSnapshotGeneration=104;assert.equal(estimate(),undefined);
+    assert.deepEqual(f.reads,[['track',id]]);
+  }
 });
