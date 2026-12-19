@@ -94,6 +94,8 @@ test('Kodub card binds its normal PB placement to exact native identity, not a d
   const title={textContent:'Summer 1',closest:selector=>selector==='.sq-kodub-weekly'?card:container};
   assert.equal(f.options.resolveTrackId(title,[...tracks.values()]),otherId);
   assert.equal(f.options.findRecordElement(title),timerLine,'keep the native trophy row intact');
+  card.dataset.eventTrack=otherId;
+  assert.equal(f.options.findRecordElement(title),null,'the event tile must not warm or display an ordinary placement');
   card.dataset.kodubIdentity='bad@date';
   assert.equal(f.options.resolveTrackId(title,[...tracks.values()]),'');
   assert.equal(f.options.tracks(),f.ctx.TRACK_CATALOG);

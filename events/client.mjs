@@ -1,5 +1,5 @@
-import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=490';
-import {readSavedArchiveTrack} from './archive-track.mjs?v=490';
+import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=491';
+import {readSavedArchiveTrack} from './archive-track.mjs?v=491';
 import {preparePublishedEventGhost} from './public-replay.mjs?v=485';
 import {getPlaybackWorkerBridge} from '../tools/playback-worker-bridge.mjs';
 const {connectSavedPlayback,createSavedPractice,decoratePracticeRow}=(()=>{
@@ -308,9 +308,9 @@ import {createEventSession,keepEventBest,matchingEventRuns} from './session.mjs'
 import {installNativeLocalBinding} from './native-binding.mjs?v=153';
 import {installFinishCapture} from './native-finish.mjs?v=485';
 import {prepareOwnEventGhost} from './native-replay.mjs?v=485';
-import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=490';
-import {finishOrdinal} from '../tools/finish-presentation.mjs?v=490';
-import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=490';
+import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=491';
+import {finishOrdinal} from '../tools/finish-presentation.mjs?v=491';
+import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=491';
 const eventAwardRowRestricted=row=>publishedEventAwardPresentation(row).status==='held';
 const STORE='polytrack-062-events-v1',QUEUE=STORE+'-queue',BEST=STORE+'-best';
 const SUBMISSION_RETRY=STORE+'-submission-retry-v1';
@@ -3436,6 +3436,26 @@ export function installEvents(bridge){
     const receipt=ownReceipts.get(periodId+'_'+accountId);if(!preview&&receipt?.attemptId===row.attemptId&&['mismatch','unavailable_final','expired','rejected'].includes(receipt.status))return null;
     return Object.freeze({...row,source:'local-event-recording'});
   }
+  function syncKodubRecord(card=document.querySelector('.sq-kodub-weekly')){
+    const timer=card?.querySelector('.personal-best');
+    if(!timer)return;
+    const period=bridge.normalKodubPeriod?.(),[track,end]=String(card.dataset.kodubIdentity||'').split('@');
+    if(!interimFor(period)||period.kind!=='kodub'||period.id!=='kodub_'+period.endsAt||
+       track!==period.trackId||Date.parse(end)!==period.endsAt)return;
+    // This timer opens the event. Use the finish metadata, not the all-time PB
+    // or the replay store. Playback still requires the exact retained recording.
+    if(card.dataset.eventTrack!==period.trackId)card.dataset.eventTrack=period.trackId;
+    const owner=bridge.accountId(),matches=bridge.eventTabMatches?.(owner)!==false;
+    const best=matches&&bestRecords[period.id+'_'+owner];
+    const local=best&&best.accountId===owner&&best.trackId===period.trackId&&best.periodId===period.id&&
+      Number.isSafeInteger(best.at)&&best.at>=period.startsAt&&best.at<period.endsAt&&best.at<=now()&&
+      Number.isSafeInteger(best.timeMs)&&best.timeMs>0&&best.timeMs<=EVENT_TIME_LIMIT?best:null;
+    const published=matches&&standingsPreview.get(period,owner);
+    const record=published&&(!local||published.timeMs<local.timeMs)?published:local;
+    const text=record?time(record.timeMs):'---';
+    if(timer.children.length===1&&timer.firstChild?.children?.[1]?.textContent===text)return;
+    renderEventPersonalBest(timer,{timeText:text,hasRecord:!!record,timeOnly:true});
+  }
   function renderCachedCar(button,style,drain=true){
     const image=button.querySelector('.image-container img');
     if(!image)return true;
@@ -4365,7 +4385,7 @@ export function installEvents(bridge){
         const title=p?.scheduleOnly?'Only runs received before closing can qualify.':p?'Event RP uses scored event results.':'Select this track to check for saved standings. Only verified event results can earn Event RP.';
         if(reward.title!==title)reward.title=title;
         const label=text+'. '+title;if(reward.getAttribute('aria-label')!==label)reward.setAttribute('aria-label',label);
-        // Leave the native normal PB intact; an event PB is a different record.
+        syncKodubRecord(kodubCard);
       }
     }
     if(!cachedOnly&&group?.getClientRects().length){void standingsPreview.load();void loadCatalog().catch(()=>{});void loadPermanent();}
@@ -4547,6 +4567,7 @@ export function installEvents(bridge){
   window.addEventListener('online',()=>void flush());
   window.addEventListener('storage',event=>{if(event.key===QUEUE){hasPending=read(QUEUE,[]).length>0;void flush();}if(event.key===PROFILE_CACHE)profilesAt=0;if(event.key===BEST||event.key===REPLAYS){
     bestRecords=read(BEST,{});lastInline='';nativeView?.refreshDevice?.();
+    if(event.key===BEST)syncKodubRecord();
   }});
   window.addEventListener('pt-personal-filters-changed',()=>{
     if(nativeView){nativeView.page=0;nativeView.signature='';nativeView.quickSignature='';syncNativeBoard(sessions.current()||eventIntent||archiveIntent);}
@@ -4581,13 +4602,14 @@ export function installEvents(bridge){
     ensureCapture();
     tick({cachedOnly:true});
   }
-  return {openFeaturedKodub,savedPlayGuard(button){
+  return {openFeaturedKodub,syncKodubRecord,savedPlayGuard(button){
     const view=nativeView;
     if(retiredPlay(button))return ()=>false;
     return view?.interim?()=>canPlaySaved(view,button):null;
   },invalidateSnapshot(){
     if(archiveIntent?.interim)syncNativeBoard(archiveIntent);
   },prepareCapture,decorateNormalLeaderboardRow:(button,row,trackId)=>{normalKodubErp.decorate(button,row,trackId);normalRollingErp.decorate(button,row,trackId);},invalidateNormalLeaderboardERP:normalKodubErp.invalidate,captureReady:()=>!!capture,accountVisitChanged(){
+    syncKodubRecord();
     competition.profileReady();
     if(latestFinish?.delivery&&!competition.present()){
       latestFinish=null;

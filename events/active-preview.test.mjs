@@ -696,6 +696,65 @@ function upcomingKodub(){
   f.bridge.readInterimEvent=async()=>Object.freeze(f.answer);
   return f;
 }
+test('featured Kodub timer shows the event PB only for its tab, course and exact week',async()=>{
+  const endsAt=Date.UTC(2026,11,13,20),accountId=hash(77),trackId=hash(999);
+  const run={accountId,periodId:'kodub_'+endsAt,trackId,attemptId:'weekly',at:clock-2000,
+    finishedAt:clock-2000,endsAt,timeMs:30302,frames:30302,carStyle:'',replay:'Zm9v'};
+  for(const [change,expected] of [
+    [{},'30302'],[{periodId:'kodub_'+(endsAt-604800000)},'---'],[{trackId:hash(456)},'---'],
+    [{at:endsAt},'---'],[{at:endsAt-604800001},'---'],[{at:clock+1},'---'],[{timeMs:0},'---']
+  ]){
+    const f=fixture('kodub',{viewer:accountId,saved:{...run,...change}});
+    const p={...f.period,id:run.periodId,startsAt:endsAt-604800000,endsAt};
+    f.bridge.normalKodubPeriod=()=>p;
+    f.bridge.eventTabMatches=id=>id===accountId;
+    const card=f.document.createElement('div'),pb=f.document.createElement('div');
+    card.dataset.kodubIdentity=trackId+'@'+new Date(endsAt).toISOString();
+    pb.className='personal-best';pb.append(f.document.createTextNode('29.836 12th'));
+    card.append(pb);
+    const timer=()=>pb.firstChild.children[1].textContent;
+    f.ui.syncKodubRecord(card);
+    assert.equal(timer(),expected,JSON.stringify(change));
+    assert.equal(pb.children.length,1,'never reuse an ordinary trophy');
+    const rendered=pb.firstChild;
+    f.ui.syncKodubRecord(card);
+    assert.equal(pb.firstChild,rendered,'a repeated menu tick should not rebuild the clock');
+    f.viewer=hash(78);f.ui.syncKodubRecord(card);assert.equal(timer(),'---');
+    f.viewer=accountId;f.ui.syncKodubRecord(card);assert.equal(timer(),expected);
+    f.bridge.eventTabMatches=()=>false;f.ui.syncKodubRecord(card);assert.equal(timer(),'---');
+    f.clean();
+  }
+});
+
+test('mounted Kodub timer follows tab owner and saved record changes without a menu rebuild',()=>{
+  const endsAt=Date.UTC(2026,11,13,20),accountId=hash(77),trackId=hash(999);
+  for(const suffix of ['.000Z','Z']){
+    const saved={accountId,periodId:'kodub_'+endsAt,trackId,at:clock-2000,timeMs:30302};
+    const f=fixture('kodub',{viewer:accountId,saved});
+    f.bridge.normalKodubPeriod=()=>({...f.period,id:saved.periodId,startsAt:endsAt-604800000,endsAt});
+    f.bridge.eventTabMatches=id=>id===accountId;
+    const card=f.document.createElement('div'),pb=f.document.createElement('div');
+    card.className='sq-kodub-weekly';
+    card.dataset.kodubIdentity=trackId+'@'+new Date(endsAt).toISOString().replace('.000Z',suffix);
+    pb.className='personal-best';
+    const row=f.document.createElement('div'),text=f.document.createElement('span');
+    text.textContent='29836';row.append(f.document.createElement('img'),text);pb.append(row);
+    card.append(pb);f.document.body.append(card);
+    const timer=()=>pb.firstChild.children[1].textContent;
+    f.ui.syncKodubRecord(card);
+    assert.equal(timer(),'30302','event timer instead of the native track timer');
+    f.viewer=hash(78);f.ui.accountVisitChanged();
+    assert.equal(timer(),'---','a mounted card must not keep the old account time');
+    f.viewer=accountId;f.ui.accountVisitChanged();
+    assert.equal(timer(),'30302');
+    saved.timeMs=29985;f.storage({key:'polytrack-062-events-v1-best'});
+    assert.equal(timer(),'29985');
+    saved.at=endsAt;f.storage({key:'polytrack-062-events-v1-best'});
+    assert.equal(timer(),'---');
+    f.clean();
+  }
+});
+
 test('next Kodub assignment opens with no standings or receipt, never ranks a waiting PB',async()=>{
   const f=upcomingKodub();
   assert.equal(await f.ui.openFeaturedKodub(featured(f),()=>true),true);
