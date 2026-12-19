@@ -2,15 +2,24 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 583,
+    "number": 584,
     "version": "0.6.3",
-    "revision": 488,
+    "revision": 489,
     "notes": [
-      "On ordinary tracks, the estimated place next to your personal best now matches the leaderboard order for tied times.",
-      "The preview leaves the place blank if a partial or outdated field cannot support it."
+      "If saved event results fail to load, reopening a Daily, Weekly or Kodub filter in Event RP now retries missing results after the connection recovers."
     ]
   },
   "entries": [
+    {
+      "number": 583,
+      "title": "Align local PB previews with native track order on ties",
+      "commit": "ece81da6cb3ecbb31c52bb11b2f83ec1aa936084",
+      "committedAt": "2026-12-19T10:49:38.000Z",
+      "notes": [
+        "On ordinary tracks, the estimated place next to your personal best now matches the leaderboard order for tied times.",
+        "The preview leaves the place blank if a partial or outdated field cannot support it."
+      ]
+    },
     {
       "number": 582,
       "title": "Keep personal replay Watch available after losing connection",
@@ -200,17 +209,6 @@ const historyData = {
       "notes": [
         "Your personal best now counts down to an ordinal place on the finish line, even when playing as a guest. It compares your time with the saved field and leaves the time on its own when a place can't be calculated.",
         "Pressing Space as a track opens starts Play even when the outgoing track card still has keyboard focus."
-      ]
-    },
-    {
-      "number": 562,
-      "title": "Publish verified Ranked additions, final event standings and dated event views",
-      "commit": "6bd35f64bdad328fdb840853f08413c2fb3e16b4",
-      "committedAt": "2026-12-13T03:14:44.000Z",
-      "notes": [
-        "Ranked adds 2,284 verified results and 269 faster personal bests across 159 tracks from the December 12 capture. Overall and profiles reflect those changes.",
-        "Winter 3 and lu muvimento now include final standings, replays and Event RP for 51 placements. Earlier awards are preserved.",
-        "For selected active events you can see saved standings and the time of the check. They are not live scores. Practice runs do not award Event RP."
       ]
     }
   ],

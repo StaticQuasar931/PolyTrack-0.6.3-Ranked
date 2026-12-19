@@ -1,13 +1,12 @@
 const releaseInfo = {
-  "number": 583,
+  "number": 584,
   "version": "0.6.3",
-  "revision": 488,
+  "revision": 489,
   "notes": [
-    "On ordinary tracks, the estimated place next to your personal best now matches the leaderboard order for tied times.",
-    "The preview leaves the place blank if a partial or outdated field cannot support it."
+    "If saved event results fail to load, reopening a Daily, Weekly or Kodub filter in Event RP now retries missing results after the connection recovers."
   ],
-  "preparedAt": "2026-12-19T10:49:37.856Z",
-  "committedAt": "2026-12-19T10:49:38.000Z"
+  "preparedAt": "2026-12-19T16:26:50.184Z",
+  "committedAt": "2026-12-19T16:26:51.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
