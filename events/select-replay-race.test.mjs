@@ -16,6 +16,63 @@ test('single, repeated, range, top and you selections perform zero fetches and z
  assert.equal(h.reads.length,0);assert.equal(h.prepares(),0);assert.equal(h.pending(),0);
 });
 
+function savedField(size=44){
+ const rows=Array.from({length:size},(_,i)=>racer('racer-'+i,1100+i));
+ const h=harness({rows}),mine={accountId:'viewer',pending:true,timeMs:1000};
+ const first={dataset:{sqEventDevice:'true'}},groups=[];
+ h.archive({});
+ h.view.board={querySelector:selector=>{
+   assert.equal(selector,':scope > .container > button.main');
+   return first;
+ }};
+ h.view.personal={row:mine,current:()=>true};
+ h.view.practice={rows,group:items=>groups.push(Array.from(items))};
+ return {...h,mine,first,groups};
+}
+
+test('saved event ranges use visible row numbers, not public places, when the device PB is first',async()=>{
+ const h=savedField();
+ const {rows,mine,groups}=h;
+ await h.selectEventRange(1,2);
+ await h.selectEventRange(2,3);
+ await h.selectEventRange(1,10);
+ assert.deepEqual(groups,[[mine,rows[0]],rows.slice(0,2),[mine,...rows.slice(0,9)]]);
+ assert.equal(groups[0][0],mine);
+ assert.equal(groups[0][1],rows[0]);
+ assert.equal(rows.length,44);
+ assert.equal(h.reads.length,0);
+ assert.equal(h.prepares(),0);
+});
+
+test('personal row never shifts top, leaders, filtered public order, later pages or reconciled results',async()=>{
+ const h=savedField();
+ const {view,rows,groups}=h;
+ await h.selectTopEventRows(2);
+ await h.selectEventYouGroup();
+ view.page=1;
+ await h.selectEventRange(1,2);
+ view.page=0;
+ view.practice.rows=rows.filter((_,i)=>i%2);
+ await h.selectEventRange(2,3);
+ delete h.first.dataset.sqEventDevice;
+ await h.selectEventRange(1,2);
+ assert.deepEqual(groups,[rows.slice(0,2),rows.slice(0,10),rows.slice(20,22),[rows[1],rows[3]],[rows[1],rows[3]]]);
+});
+
+test('event ranges never replace a visible pick with a neighbor or include the same owner twice',async()=>{
+ const h=savedField(4);
+ const {rows,mine,groups}=h;
+ rows[1]=racer(mine.accountId,1101);
+ await h.selectEventRange(1,4);
+ await h.selectEventRange(2,4);
+ h.view.personal.current=()=>false;
+ await h.selectEventRange(1,2);
+ assert.deepEqual(groups,[[mine,rows[0],rows[2]],rows.slice(0,3)]);
+ const empty=savedField(0);
+ await empty.selectEventRange(1,2);
+ assert.deepEqual(empty.groups,[[empty.mine]]);
+});
+
 for(const mode of ['play','watch'])test(mode+' alone fetches exact selected bindings and reuses ready ghosts on later actions',async()=>{
  const h=harness();await h.select(h.rows[0]);await h.select(h.rows[1]);assert.equal(h.reads.length,0);
  await h.action(mode);assert.equal(h.reads.length,2);assert.equal(h.prepares(),2);

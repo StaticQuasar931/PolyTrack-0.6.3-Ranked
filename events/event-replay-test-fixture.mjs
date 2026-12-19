@@ -23,7 +23,7 @@ export function harness(options={}){
     readArchivedReplay:async(...args)=>{reads.push({archive:true,args});const row=rows.find(row=>row.accountId===args[1]);return options.read?options.read(row,args):{...row};},
     startEventRace:async(value,invoke,current)=>{if(options.handoff)await options.handoff();assert(current());invoke();assert(current());launches.push(value);},
     watchEvent:(_session,ghosts)=>watches.push(ghosts)};
-  const context=vm.createContext({bridge,sessions:{current:()=>session},archiveIntent:null,eventIntent:initial,nativeView:view,
+  const context=vm.createContext({bridge,sessions:{current:()=>session},competition:{owns:()=>false},archiveIntent:null,eventIntent:initial,nativeView:view,
     knownPeriods:new Map([[period.id,period]]),catalog:{periods:[period]},bestRecords:options.bestRecords||{},
     eventDisplayRows:()=>({rows}),archivePeriodCounts:()=>({verifiedEntries:rows}),
     document:{querySelector:()=>root,activeElement:button},getOwnReplay:()=>options.own?.()||null,
@@ -48,7 +48,7 @@ export function harness(options={}){
   return {...api,period,rows,reads,messages,launches,watches,offers,bridge,view,root,
     prepares:()=>prepares,handshakes:()=>handshakes,clock:value=>{clock=value;},
     select:row=>api.selectReplay(period,row),action:mode=>mode==='watch'?api.watchEvent():api.playEvent(),
-    archive:()=>{context.archiveIntent={...initial,archive:true};session=null;view.archive=true;},
+    archive:(interim)=>{context.archiveIntent={...initial,archive:true,interim};session=null;view.archive=true;view.interim=interim;},
     change:kind=>{
       if(kind==='account')account='other';else if(kind==='session')session={...initial};
       else if(kind==='page')view.page++;else if(kind==='filter')view.onlyVerified=!view.onlyVerified;

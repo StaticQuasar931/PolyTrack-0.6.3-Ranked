@@ -1,14 +1,23 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 584,
+    "number": 585,
     "version": "0.6.3",
-    "revision": 489,
+    "revision": 490,
     "notes": [
-      "If saved event results fail to load, reopening a Daily, Weekly or Kodub filter in Event RP now retries missing results after the connection recovers."
+      "Holding two number keys on an event leaderboard now selects the rows you see, including your saved best at the top."
     ]
   },
   "entries": [
+    {
+      "number": 584,
+      "title": "Recover saved Event RP filters after interrupted reads",
+      "commit": "8fb1ffe33059b794b6fb90a15e863f10ec374c3f",
+      "committedAt": "2026-12-19T16:26:51.000Z",
+      "notes": [
+        "If saved event results fail to load, reopening a Daily, Weekly or Kodub filter in Event RP now retries missing results after the connection recovers."
+      ]
+    },
     {
       "number": 583,
       "title": "Align local PB previews with native track order on ties",
@@ -198,16 +207,6 @@
         "The featured Kodub Track of the Week now opens the same saved standings as Event Standings. A waiting personal best stays separate from the verified field.",
         "Daily, Weekly and Kodub previews open in the track menu without flashing the archive. See the saved time and verified count, page through the field, or go Back to your selection.",
         "Practice does not submit an event result or earn Event RP. Past Events still opens the archived standings."
-      ]
-    },
-    {
-      "number": 563,
-      "title": "Restore native personal best placement against the saved field and immediate Space to Play",
-      "commit": "53c2edaaee139b0324afdc05e614c1fc54522445",
-      "committedAt": "2026-12-13T05:16:31.000Z",
-      "notes": [
-        "Your personal best now counts down to an ordinal place on the finish line, even when playing as a guest. It compares your time with the saved field and leaves the time on its own when a place can't be calculated.",
-        "Pressing Space as a track opens starts Play even when the outgoing track card still has keyboard focus."
       ]
     }
   ],
