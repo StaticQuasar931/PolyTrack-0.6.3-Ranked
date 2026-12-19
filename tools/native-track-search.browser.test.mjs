@@ -132,9 +132,27 @@ test('numbers and random shortcuts use the right list and do not override text e
     await page.keyboard.press('Shift+Slash');
     await page.keyboard.press('Shift+Digit1');
     assert.deepEqual(await page.evaluate(()=>window.openedTracks),['Second','First','Official']);
+    // Adding the real menu tabs changes ownership of the same physical chord.
+    await page.evaluate(()=>{
+      const tabs=document.createElement('div');tabs.className='image-button-container';
+      for(const name of ['Official','Community','Custom']){
+        const tab=document.createElement('button');tab.textContent=name;tabs.append(tab);
+      }
+      document.querySelector('.track-selection-ui').prepend(tabs);
+      window.tabChords=[];
+      window.addEventListener('keydown',e=>{
+        if(!e.defaultPrevented&&e.shiftKey&&/^Digit[1-3]$/.test(e.code)&&e.target.tagName==='BUTTON')window.tabChords.push(e.code);
+      });
+    });
+    await current.focus();
+    for(const n of [1,2,3])await page.keyboard.press('Shift+Digit'+n);
+    assert.deepEqual(await page.evaluate(()=>window.tabChords),['Digit1','Digit2','Digit3']);
+    assert.deepEqual(await page.evaluate(()=>window.openedTracks),['Second','First','Official']);
     await page.locator('input').focus();
     await page.keyboard.press('2');
     assert.equal(await page.locator('input').inputValue(),'2');
+    await page.keyboard.press('Shift+Digit1');
+    assert.equal(await page.locator('input').inputValue(),'2!');
     assert.deepEqual(await page.evaluate(()=>window.openedTracks),['Second','First','Official']);
   }finally{await browser.close();await server.close();}
 });
