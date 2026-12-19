@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {createHash} from 'node:crypto';
 import * as sessions from './session.mjs';
 import * as archives from './archive-view.mjs';
 import {scheduledCatalog} from './schedule.mjs';
@@ -98,7 +99,7 @@ function dom(){
   return {document,el,log};
 }
 
-export function fixture(kind='weekly',{own=0,size=28,viewer=hash(own||500),trackId=hash(999),waiting=true,saved=null}={}){
+export function fixture(kind='weekly',{own=0,size=28,viewer=hash(own||500),trackId=hash(999),waiting=true,saved=null,crypto}={}){
   const {document,el,log}=dom();
   const period={kind,id:kind+'-fixture',trackId,trackName:'Fixture',startsAt:clock-3600000,
     endsAt:clock+3600000,maxRp:50,entrantLimit:100,scheduleOnly:true};
@@ -120,7 +121,7 @@ export function fixture(kind='weekly',{own=0,size=28,viewer=hash(own||500),track
     readSnapshot:blocked('snapshot'),readArchivedSnapshot:blocked('archive'),readOwnStatus:blocked('receipt'),
     openTrack:id=>{f.opens.push(id);f.mount(id);return true;}};
   const storageKey='polytrack-062-events-v1';
-  const install=client.runInNewContext({...sessions,...archives,document,window:{addEventListener(k,fn){if(k==='keydown')f.windowKey=fn;if(k==='storage')f.storage=fn;}},
+  const install=client.runInNewContext({...sessions,...archives,document,...(crypto?{crypto,TextEncoder}:{}),window:{addEventListener(k,fn){if(k==='keydown')f.windowKey=fn;if(k==='storage')f.storage=fn;}},
     mountArchiveView:(_main,options)=>{f.archiveMenu=options;},
     preparePublishedEventGhost:async({row})=>row,
     createEventSession:()=>sessions.createEventSession({now:()=>f.now}),
@@ -778,6 +779,14 @@ for(const kind of ['daily','weekly','kodub']){
       const mount=f.mount;
       f.mount=id=>{mount(id);f.root.__pt062EventWatch.practice=()=>assert.fail('Selection must not auto-launch');};
       if(mode==='differentPeriod')f.period.id+='-next';
+      f.bridge.displayName=(id,name)=>name||(id===saved.accountId?'My racer':'Different racer');
+      if(mode==='blocked')f.bridge.eventRecordingName=(id,value)=>{
+        assert.equal(id,saved.accountId);
+        assert.equal(value.accountId,saved.accountId);
+        assert.equal(value.attemptId,saved.attemptId);
+        assert.equal(value.periodId,saved.periodId);
+        return 'Restored name';
+      };
       f.bridge.eventTabMatches=id=>id===f.viewer&&mode!=='otherTab';
       if(mode==='blocked'){
         f.bridge.normalKodubPeriod=()=>f.period;
@@ -799,7 +808,11 @@ for(const kind of ['daily','weekly','kodub']){
       const device=f.rows().filter(button=>button.dataset.sqEventDevice==='true');
       assert.equal(device.length,other||mode==='published'?0:1,mode);
       if(device.length){
+        assert.equal(device[0].value.name,mode==='blocked'?'Restored name':'My racer',mode);
         assert.equal(device[0].value.pending,true);
+        assert.equal(device[0].querySelector('.verified-state'),null);
+        assert.equal(panel.children.length,1,'no placement slot without an exact comparison');
+        assert.equal(device[0].getAttribute('aria-label').includes('Unranked'),true);
         assert.equal(device[0].value.runVerified,false);
         assert.equal(device[0].disabled,false);
         device[0].click();assert.equal(f.query('button.watch').disabled,false);
@@ -824,3 +837,36 @@ for(const kind of ['daily','weekly','kodub']){
     }
   });
 }
+
+for(const kind of ['daily','weekly','kodub'])test(kind+': a delayed digest only joins the exact published attempt',async()=>{
+  for(const mismatch of ['none','attempt','replay']){
+    const gate=Promise.withResolvers();
+    const saved={periodId:kind+'-fixture',accountId:hash(500),trackId:hash(999),attemptId:'saved',
+      finishedAt:clock-600000,endsAt:clock+3600000,timeMs:30302,frames:30302,replay:'Zm9v',carStyle:''};
+    let digests=0;
+    const f=fixture(kind,{size:0,saved,crypto:{subtle:{async digest(algorithm,bytes){
+      digests++;
+      await gate.promise;
+      assert.equal(algorithm,'SHA-256');
+      return createHash('sha256').update(bytes).digest();
+    }}}});
+    const mount=f.mount;
+    f.mount=id=>{mount(id);f.root.__pt062EventWatch.practice=()=>assert.fail('No automatic launch');};
+    f.bridge.eventTabMatches=id=>id===f.viewer;
+    f.capture.rows.push({accountId:saved.accountId,verified:true,physicsVerified:true,replayIntegrityVerified:true,
+      submittedAt:saved.finishedAt,rank:1,timeMs:saved.timeMs,attemptId:mismatch==='attempt'?'other':saved.attemptId,
+      replayHash:createHash('sha256').update(mismatch==='replay'?'YmFy':saved.replay).digest('hex')});
+    await f.ui.prepareCapture();
+    assert.equal(await f.open(),true);
+    const personal=()=>f.rows().find(b=>b.dataset.sqEventDevice==='true');
+    assert.ok(personal());
+    assert.equal(digests,1);
+    gate.resolve();
+    await nextTask();
+    assert.equal(!!personal(),mismatch!=='none',mismatch);
+    assert.equal(f.rows().filter(b=>b.value).length,mismatch==='none'?1:2,mismatch);
+    assert.equal(digests,1);
+    assert.deepEqual(f.forbidden,[]);
+    f.clean();
+  }
+});

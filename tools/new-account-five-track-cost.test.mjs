@@ -228,7 +228,7 @@ function fixture(t,{edge='healthy',registryMode='required'}={}){
   const submitStart=patch.indexOf('submit:async run=>{'),submitEnd=patch.indexOf('\n        }\n',submitStart);
   assert.ok(submitStart>0&&submitEnd>submitStart);
   c.bridge.submit=vm.runInContext('('+patch.slice(submitStart+'submit:'.length,submitEnd+'\n        }'.length)+')',c);
-  vm.runInContext(fn(eventClient,'flush')+'\n'+fn(eventClient,'captured'),c);
+  vm.runInContext(['flush','retainEventReplay','captured'].map(name=>fn(eventClient,name)).join('\n'),c);
   const originalFlush=c.flush;c.flush=()=>trackTask(originalFlush());
   const settle=async()=>{for(let i=0;i<20;i++){await Promise.resolve();if(tasks.size)await Promise.all([...tasks]);}assert.equal(tasks.size,0);};
   const totals=(since=0)=>events.slice(since).reduce((sum,event)=>{if(event.op==='read'||event.op==='query')sum.reads+=event.count;

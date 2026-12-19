@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import {createEventSubmissionRetry,sameEventSubmission,sourceBoundEventPlacement} from './client.mjs';
 import {createEventSession, keepEventBest, matchingEventRuns} from './session.mjs';
 
 const source=fs.readFileSync(new URL('./client.mjs',import.meta.url),'utf8');
@@ -10,14 +11,16 @@ function section(start,end){
   assert(offset>=0&&limit>offset);
   return source.slice(offset,limit);
 }
+const interim=section('  const interimFor=p=>',';')+';';
+const retain=section('  function retainEventReplay(','  function localReplayRows(');
 const launch=section('  async function race(period,','  async function openEvent(');
-const upload=section('  async function flush(){','  function captured(run)');
-const finish=section('  function captured(run){','  function ensureCapture(){');
+const upload=section('  async function flush(){','  function captured(run,car)');
+const finish=section('  function captured(run,car){','  function ensureCapture(){');
 const account='a'.repeat(64),other='b'.repeat(64),track='c'.repeat(64);
 const start=Date.UTC(2026,9,27);
 const period={id:'offline-daily',kind:'daily',trackId:track,startsAt:start-1000,endsAt:start+3600000};
 function deferred(){let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};}
-function fixture({online=false,ready=async()=>{throw Error('Firebase unavailable');}}={}){
+function fixture({online=false,jitter=0,ready=async()=>{throw Error('Firebase unavailable');}}={}){
   const storage=new Map(),messages=[],opens=[],refreshes=[],writes=[],submitted=[];
   let cloudReady=false;
   const ctx={Promise,Error,Array,Map,JSON,crypto,at:start,account,entryRequest:0,requestId:0,
@@ -25,7 +28,8 @@ function fixture({online=false,ready=async()=>{throw Error('Firebase unavailable
     captureCalls:0,readyCalls:0,hasPending:false,flushing:false,retryAt:0,
     latestFinish:null,bestRecords:{},catalog:{periods:[period]},knownPeriods:new Map(),
     QUEUE:'queue',BEST:'best',REPLAYS:'replays',cache:new Map(),navigator:{onLine:online},
-    keepEventBest,matchingEventRuns,
+    keepEventBest,matchingEventRuns,sameEventSubmission,sourceBoundEventPlacement,
+    snapshotAttempts:new Map(),STORE:'events',
     now:()=>ctx.at,
     read:(key,fallback)=>storage.has(key)?structuredClone(storage.get(key)):fallback,
     write:(key,value)=>{writes.push(key);storage.set(key,structuredClone(value));},
@@ -44,7 +48,11 @@ function fixture({online=false,ready=async()=>{throw Error('Firebase unavailable
       }}
   };
   ctx.sessions=createEventSession({now:()=>ctx.at});
-  vm.createContext(ctx);vm.runInContext(upload+finish+launch,ctx);
+  ctx.submissionRetry=createEventSubmissionRetry({
+    now:ctx.now,random:()=>jitter,load:()=>ctx.read('retry',null),
+    save:value=>{ctx.write('retry',value);return true;}
+  });
+  vm.createContext(ctx);vm.runInContext(interim+retain+upload+finish+launch,ctx);
   return {ctx,storage,messages,opens,refreshes,writes,submitted,
     launch:p=>ctx.race(p||period,{direct:true}),
     cancel:()=>{ctx.entryRequest++;ctx.sessions.leave();ctx.eventIntent=null;ctx.dialog=null;},
@@ -142,4 +150,15 @@ test('invalid local account cannot launch, and switched accounts cannot upload q
   f.ctx.account=account;assert.equal(await f.launch(),true);f.finish();
   f.cloudReady();f.ctx.account=other;await f.ctx.flush();
   assert.equal(f.submitted.length,0);assert.equal(f.storage.get('queue').length,1);
+});
+
+for(const [jitter,wait] of [[0.5,66000],[1,72000]])test('offline retry respects '+wait+'ms persisted cooldown',async()=>{
+  const f=fixture({jitter});
+  assert.equal(await f.launch(),true);f.finish();
+  const [saved]=f.storage.get('queue');
+  f.ctx.navigator.onLine=true;await f.ctx.flush();
+  f.cloudReady();f.ctx.at+=wait-1;await f.ctx.flush();
+  assert.equal(f.submitted.length,0);assert.deepEqual(f.storage.get('queue'),[saved]);
+  f.ctx.at++;await f.ctx.flush();await f.ctx.flush();
+  assert.deepEqual(f.submitted,[saved]);assert.equal(f.storage.get('queue').length,0);
 });

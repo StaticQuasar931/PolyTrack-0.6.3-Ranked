@@ -1,4 +1,4 @@
-import {preparedEventReplayOwner} from '../events/native-replay.mjs';
+import {preparedEventReplayOwner,isDeviceEventRecording,deviceEventAppearance,eventAppearanceKey} from '../events/native-replay.mjs?v=485';
 
 const pbKey=/^polytrack_v5_prod_record_(\d+)_(?:default|undeterministic)_[a-f0-9]{64}$/;
 const accountHash=/^[a-f0-9]{64}$/;
@@ -67,6 +67,13 @@ export function installNativeCarHooks({window,require:load,runtime,getAccountId}
     window.setTimeout(() => {if (localReplay === scope) localReplay = null;},0);
   };
   const sha256=load(1312).sha256;
+  function eventAppearance(car,row){
+    const capture=runtime.captureFinishedAppearance?.(car);
+    if(!capture?.selection||capture.accountId!==row.accountId||row.accountId!==safe(getAccountId)||
+       car.getTime()?.numberOfFrames!==row.frames||car.getCarStyle()?.serialize()!==row.carStyle||
+       car.getRecording()?.serialize()!==row.replay||JSON.stringify(capture.selection).length>768)return null;
+    return {key:eventAppearanceKey(sha256,row,capture.selection),selection:capture.selection};
+  }
   function nativeIdentity(key,tokenHash){
     const slot=pbKey.exec(key)?.[1],accountId=safe(getAccountId);
     if(!slot||!accountHash.test(accountId||'')||!accountHash.test(tokenHash||'')||
@@ -133,6 +140,15 @@ export function installNativeCarHooks({window,require:load,runtime,getAccountId}
       captured.accountId===(saved?nativeIdentity(saved.key,saved.tokenHash):safe(getAccountId))?captured:null;
 
     const previous=replayCars.get(car);
+    // Device event replays already carry their native paint. Missing Workshop
+    // evidence must not turn a later Garage edit into the recorded appearance.
+    const device=isDeviceEventRecording(recording);
+    const selection=device?deviceEventAppearance(recording):finished?.selection;
+    if(device&&(!selection||!confirmedOwner||confirmedOwner!==safe(getAccountId))){
+      replayCars.delete(car);
+      runtime.carDisposed(car);
+      return;
+    }
     const visit=replayVisits.get(recording);
     const appearance=safe(()=>{const visual=replayStyles.get(recording);return visual?.isCurrent()?visual:null;});
     // The native game also caches a published PB locally, without its Workshop
@@ -144,7 +160,7 @@ export function installNativeCarHooks({window,require:load,runtime,getAccountId}
     if(expired)return;
     if(entry&&previous!==recording){
       replayCars.set(car,recording);parked.add(car);
-      runtime.created({car,chassis:entry.node,renderer:entry.renderer,three,replayOwner:owner,publishedReplayStyle:appearance,isReplayCurrent:visit?.isCurrent,recordedAppearance:finished?.selection,getReplayStyle:()=>profileStore?.getCurrentUserProfile()?.carStyle});
+      runtime.created({car,chassis:entry.node,renderer:entry.renderer,three,replayOwner:owner,publishedReplayStyle:appearance,isReplayCurrent:visit?.isCurrent,recordedAppearance:selection,getReplayStyle:()=>profileStore?.getCurrentUserProfile()?.carStyle});
     }
     const root=document.querySelector('.customization-ui');if(root){let list=candidates.get(root);if(!list)candidates.set(root,list=new Set());list.add(car);schedule();}
   });
@@ -186,7 +202,7 @@ export function installNativeCarHooks({window,require:load,runtime,getAccountId}
   document.addEventListener('click',scopeLocalReplay,true);
   document.addEventListener('click',explicitSave,true);document.addEventListener('keydown',explicitSave,true);
   const observer=new window.MutationObserver(schedule);observer.observe(document.body,{childList:true,subtree:true});
-  const api=Object.freeze({savePbAppearance,loadPbAppearance,withReplayOwners(rows,callback,getPublishedStyle,scope){
+  const api=Object.freeze({eventAppearance,savePbAppearance,loadPbAppearance,withReplayOwners(rows,callback,getPublishedStyle,scope){
     const prior=responseOwners,priorStyle=responseStyle,priorVisit=responseVisit;
     responseOwners=replayOwnerScope(rows);
     responseStyle=getPublishedStyle;

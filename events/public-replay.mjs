@@ -1,4 +1,4 @@
-import {prepareOwnEventGhost} from './native-replay.mjs';
+import {prepareOwnEventGhost} from './native-replay.mjs?v=485';
 import {getPlaybackWorkerBridge} from '../tools/playback-worker-bridge.mjs';
 import {hasPlayablePublicReplayStatus} from '../tools/public-replay-playback.mjs';
 // Published event PB payloads are bound to the selected snapshot before native parsing.
@@ -15,6 +15,6 @@ export async function preparePublishedEventGhost({require,row,period,entry,viewe
   const bridge=getPlaybackWorkerBridge();
   playbackEngine=playbackEngine||(bridge?await bridge.prepareEventRecording(row.replay,row.frames):undefined);
   const input={...row,frames:row.timeMs,attemptId:row.runId,source:'local-event-recording'};
-  const ghost=prepareOwnEventGhost({require,row:input,session:{periodId:period.id,trackId:period.trackId,accountId:entry.accountId},best:{attemptId:row.runId,timeMs:row.timeMs},playbackEngine});
+  const ghost=prepareOwnEventGhost({require,row:input,session:{periodId:period.id,trackId:period.trackId,accountId:entry.accountId},best:{attemptId:row.runId,timeMs:row.timeMs},playbackEngine,published:true});
   return Object.freeze({...ghost,nickname:entry.name||'Event racer',isSelf:entry.accountId===viewer});
 }

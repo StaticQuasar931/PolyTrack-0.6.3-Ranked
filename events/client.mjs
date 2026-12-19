@@ -1,6 +1,6 @@
-import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=484';
-import {readSavedArchiveTrack} from './archive-track.mjs?v=484';
-import {preparePublishedEventGhost} from './public-replay.mjs';
+import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=485';
+import {readSavedArchiveTrack} from './archive-track.mjs?v=485';
+import {preparePublishedEventGhost} from './public-replay.mjs?v=485';
 import {getPlaybackWorkerBridge} from '../tools/playback-worker-bridge.mjs';
 const {connectSavedPlayback,createSavedPractice,decoratePracticeRow}=(()=>{
 // The normal event reader authenticates the full index and its saved preview first.
@@ -156,7 +156,7 @@ function createSavedPractice({rows, personal, current, filterRevision, connect, 
   }
   async function reconcile(){
     const previous=personal,row=personal?.published,proof=row&&targets.get(row)?.proof;
-    if(!proof||personal.row===row||busy||!actionable())return;
+    if(!row||personal.row===row||busy||!actionable())return;
     try {
       if(!await personal.matches(proof)||previous!==personal||busy||!actionable()||personal.row===row)return;
     } catch { return; }
@@ -306,11 +306,11 @@ return {connectSavedPlayback,createSavedPractice,decoratePracticeRow};
 import {eventFinishPlace} from './placement.mjs';
 import {createEventSession,keepEventBest,matchingEventRuns} from './session.mjs';
 import {installNativeLocalBinding} from './native-binding.mjs?v=153';
-import {installFinishCapture} from './native-finish.mjs';
-import {prepareOwnEventGhost} from './native-replay.mjs';
-import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=484';
-import {finishOrdinal} from '../tools/finish-presentation.mjs?v=484';
-import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=484';
+import {installFinishCapture} from './native-finish.mjs?v=485';
+import {prepareOwnEventGhost} from './native-replay.mjs?v=485';
+import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=485';
+import {finishOrdinal} from '../tools/finish-presentation.mjs?v=485';
+import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=485';
 const eventAwardRowRestricted=row=>publishedEventAwardPresentation(row).status==='held';
 const STORE='polytrack-062-events-v1',QUEUE=STORE+'-queue',BEST=STORE+'-best';
 const SUBMISSION_RETRY=STORE+'-submission-retry-v1';
@@ -614,6 +614,7 @@ export function createEventSubmissionRetry({load,save,now=Date.now,random=Math.r
   function due(value,run){return Math.max(value.quotaUntil,value.attempts[key(run)]?.nextAt||0,value.accounts[run.accountId]?.nextAt||0);}
   return {
     dueAt:run=>due(state(),run),
+    untriedAndDue(run){const value=state();return !value.attempts[key(run)]&&due(value,run)<=now();},
     reserve(run,queue){
       const value=bound(state(),queue),at=now();if(at<due(value,run))return false;
       // Persist a short in-flight lease before I/O. Reload/online/storage events
@@ -886,11 +887,12 @@ export function eventSidebarPlacementPresentation(place){
   const title=known?`${eventOrdinal(place.rank)} of ${size} loaded racers${place.provisional?' (provisional)':''}.`:eventPlacementPresentation(place).title;
   return {...presentation,title,ariaLabel:title,ordinal,percentile,text:ordinal+(percentile===null?'':' ('+percentile+'%)')};
 }
-export function renderEventPersonalBest(host,{timeText,placement,pending=false,local=false,unscored=false,hasRecord=true,preview=false}){
+export function renderEventPersonalBest(host,{timeText,placement,pending=false,local=false,unscored=false,hasRecord=true,preview=false,timeOnly=false}){
   const doc=host.ownerDocument;
   host.replaceChildren();
   const timer=doc.createElement('div'),clock=doc.createElement('img'),time=doc.createElement('span');
   clock.src='images/timer.svg';time.textContent=timeText;if(!hasRecord)time.className='faded';timer.append(clock,time);
+  if(timeOnly){host.append(timer);return;}
   const result=doc.createElement('div'),trophy=doc.createElement('img');trophy.src='images/trophy.svg';result.append(trophy);
   if(placement){
     if(placement.className?.split(' ').includes('estimated'))result.classList.add('sq-event-placement-estimate');
@@ -1253,7 +1255,7 @@ function renderEventDeviceRow(view,bridge,container,capture){
   const mine=usePublic?published:row;
   const rank=usePublic&&Number.isSafeInteger(published.rank)&&published.rank>0?published.rank:null;
   if(view.pb)renderEventPersonalBest(view.pb,{
-    timeText:mine?bridge.formatTime(mine.timeMs):'---',hasRecord:!!mine,pending:!!mine&&!usePublic,local:!!row&&!usePublic,
+    timeText:mine?bridge.formatTime(mine.timeMs):'---',hasRecord:!!mine,timeOnly:!rank,
     placement:rank?eventSidebarPlacementPresentation({rank,provisional:true}):null
   });
   const renderer=board.__pt062EventRows;
@@ -1262,12 +1264,12 @@ function renderEventDeviceRow(view,bridge,container,capture){
   // The native renderer needs a positive index. Never attach an ordinal to the device row.
   const button=renderer.render(temp,{...nativeEventRow(row,view.accountId,row.submittedAt),rank:1});
   const position=button.querySelector('.position');
-  if(position){position.textContent='PB';position.setAttribute('aria-label','Personal best');}
+  if(position){position.textContent='---';position.setAttribute('aria-label','Unranked');}
+  button.querySelector('.left p:not(.position)')?.classList.add('event-time');
   button.type='button';button.disabled=false;button.dataset.sqEventDevice='true';
-  const indicator=button.querySelector('.verified-state');
-  if(indicator)indicator.textContent='Local PB';
-  button.title='Your saved event replay. No verified place or Event RP from this local result.';
-  button.setAttribute('aria-label','Your event replay, '+bridge.formatTime(row.timeMs)+'. Local personal best.');
+  button.querySelector('.verified-state')?.remove();
+  button.title='Your saved event replay';
+  button.setAttribute('aria-label','Your event replay, '+bridge.formatTime(row.timeMs)+'. Saved on this device. Unranked.');
   button.onclick=()=>{if(personal.current()&&!practice.busy)practice.toggle(row);};
   container.append(button);
   view.savedCar(button,personal.proof.carStyle);
@@ -1604,7 +1606,7 @@ function createEventOutbox({read,call,load,save,retry,clock=Date.now,isPinned,ca
   const rechecking=new Map();
   // The receipt path has its own lookup window. Checking it never needs a
   // second entry, even when admissions are full or the period has closed.
-  async function reconcile(item,validIntent,current){
+  async function reconcile(item,validIntent,current,onMissing){
     const v=view(),r=item.row;
     if(!v||!current()||!await validIntent(item)||!current())return null;
     const row=rows().find(a=>a.attemptId===r.attemptId);
@@ -1613,7 +1615,13 @@ function createEventOutbox({read,call,load,save,retry,clock=Date.now,isPinned,ca
        !current()||v.user!==view()?.user)return null;
     const proof={user:v.user,visit:v.visit,current};
     rechecking.set(r.attemptId,proof);
-    try{return await start(r.attemptId,false);}
+    try{
+      const result=await start(r.attemptId,false);
+      // Only the fresh authenticated transition, not a stored reason, can
+      // continue this dispatch without waiting another retry interval.
+      if(result&&result===proof.missing&&result.state==='queued'&&current())onMissing?.();
+      return result;
+    }
     finally{if(rechecking.get(r.attemptId)===proof)rechecking.delete(r.attemptId);}
   }
   async function accept(item,validIntent,claimCurrent) {
@@ -1729,7 +1737,8 @@ function createEventOutbox({read,call,load,save,retry,clock=Date.now,isPinned,ca
        res.status===404&&exact(body,['error'])&&body.error==='event_run_not_found'&&
        retryProof.current()&&clock()<row.endsAt){
       rechecking.delete(row.attemptId);
-      return update({state:'queued',reason:'absent_retry',runId:null,seal:null});
+      retryProof.missing=update({state:'queued',reason:'absent_retry',runId:null,seal:null});
+      return retryProof.missing;
     }
     rechecking.delete(row.attemptId);
     const answer = classify(post,res.status,body,id);
@@ -1854,7 +1863,16 @@ createEventOutbox.localStorage = function({storage,prefix}) {
     storage.removeItem(key);
     return storage.getItem(key)===null;
   }
-  return Object.freeze({load,save,retain,perAttempt:true,lockName:prefix+':573:delivery'});
+  function untouched(row,visit){
+    return integer(row.startedAt)&&row.startsAt<=row.startedAt&&row.startedAt<=row.finishedAt&&
+      valid({...row,visit,state:'queued',runId:null,seal:null,nextCheck:0,reason:''})&&
+      storage.getItem(base+row.attemptId)===null&&storage.getItem(prefix+':573:history:'+row.attemptId)===null;
+  }
+  function receiptDue(row,at){
+    const prior=get(row.attemptId);
+    return prior?.state==='pending_receipt'&&prior.nextCheck<=at&&matches(prior,row,identity.filter(k=>k!=='visit'));
+  }
+  return Object.freeze({load,save,retain,untouched,receiptDue,perAttempt:true,lockName:prefix+':573:delivery'});
 };
 
 return createEventOutbox;
@@ -1996,18 +2014,28 @@ export function installEvents(bridge){
   const localHashRequests=new Map();
   const localBest=period=>{
     const accountId=bridge.accountId(),key=period.id+'_'+accountId,local=bestRecords[key];
-    if(local&&!EVENT_RECORD_HASH.test(local.replayHash||'')&&localHashRequests.get(key)!==local.attemptId){
-      const retained=read(REPLAYS,[]);
-      if(Array.isArray(retained)&&retained.slice(0,8).some(row=>row?.attemptId===local.attemptId&&row.periodId===period.id&&row.accountId===accountId)){
-        if(localHashRequests.size>=8)localHashRequests.delete(localHashRequests.keys().next().value);
-        localHashRequests.set(key,local.attemptId);
-        // Hash only retained local bytes, once per PB. This is identity, not proof.
-        void eventLocalReplayBinding(local,period,accountId,retained.slice(0,8)).then(binding=>{
-          if(!binding||bestRecords[key]?.attemptId!==binding.attemptId||bestRecords[key]?.timeMs!==binding.timeMs)return;
-          bestRecords[key]={...bestRecords[key],...binding};cacheWrite(BEST,bestRecords);lastInline='';tick({cachedOnly:true});
-        }).catch(()=>{});
-      }
-    }
+    if(!local||local.replayHash||local.accountId!==accountId||local.periodId!==period.id||
+       local.trackId!==period.trackId||localHashRequests.get(key)?.local===local)return local;
+    const retained=localReplayRows().slice(0,8);
+    const saved=retained.find(r=>r?.attemptId===local.attemptId&&r.periodId===period.id&&
+      r.trackId===period.trackId&&r.accountId===accountId&&r.timeMs===local.timeMs);
+    if(!saved||saved.carStyle!==local.carStyle||saved.at!==local.at)return local;
+    const token={local,visit:bridge.previewVisit?.(),epoch:bridge.normalEventSnapshotEpoch?.()};
+    if(localHashRequests.size>=8)localHashRequests.delete(localHashRequests.keys().next().value);
+    localHashRequests.set(key,token);
+    // The digest is a derived identity, never a reason to rewrite another tab's PBs.
+    void eventLocalReplayBinding(local,period,accountId,[saved]).then(binding=>{
+      if(!binding||localHashRequests.get(key)!==token||bestRecords[key]!==local||
+         accountId!==bridge.accountId()||token.visit!==bridge.previewVisit?.()||
+         token.epoch!==bridge.normalEventSnapshotEpoch?.()||bridge.eventTabMatches?.(accountId)===false||
+         JSON.stringify(read(BEST,null)?.[key])!==JSON.stringify(local)||
+         !localReplayRows().slice(0,8).includes(saved))return;
+      bestRecords[key]={...local,...binding};
+      if(nativeView?.periodId===period.id&&nativeView.accountId===accountId)void nativeView.practice?.reconcile?.();
+      lastInline='';tick({cachedOnly:true});
+    }).catch(()=>{}).finally(()=>{
+      if(localHashRequests.get(key)===token)localHashRequests.delete(key);
+    });
     return local;
   };
   const displayName=row=>typeof bridge.displayName==='function'?(bridge.displayName(row.accountId||row.userId,row.name,Number(row.identityUpdatedAt)||0)||'Racer'):row.name||'Racer';
@@ -2123,12 +2151,13 @@ export function installEvents(bridge){
       unavailable_final:'Verification unavailable.',storage_error:'Event storage full. Check your local replay.',
       invalid_local:'Not submitted. Entry or finish could not be confirmed.'
     })[state]||'Submission not confirmed.';
+    const background=state=>['queued','pending_receipt','waiting','verified','no_improvement'].includes(state);
     function remember(row){
       const key=row.periodId+'_'+row.accountId;
       if(row.receipt&&bestRecords[key]?.attemptId===row.attemptId)ownReceipts.set(key,row.receipt);
     }
     const intents=timedJournal(storage,globalThis.indexedDB,journal+'-intent-v1');
-    const waiting=new Map();
+    const waiting=new Map(),setupWaits=new Set(),saving=new Map(),entryIssues=new Map();
     let nextWake=0,wake,ticket=null;
     function schedule(delay){
       const at=now()+delay;
@@ -2141,12 +2170,13 @@ export function installEvents(bridge){
       const finish=latestFinish;
       if(finish?.attemptId!==item.row.attemptId||!present())return;
       finish.delivery=text;
-      syncFinishPlace();
     }
     async function dispatch(item,view){
       const r=item.row;
       const visit=bridge.previewVisit(),epoch=bridge.normalEventSnapshotEpoch();
+      let reentryOwner=null;
       const current=()=>intents.current(item)&&r.accountId===bridge.accountId()&&
+        (!reentryOwner||same(reentryOwner,visitor()))&&
         bridge.previewVisit()===visit&&bridge.normalEventSnapshotEpoch()===epoch&&
         bridge.eventTabMatches?.(r.accountId)!==false&&now()>=r.finishedAt&&now()<r.endsAt+86400000&&
         (!r.uid||!bridge.eventUser?.()||bridge.eventUser().uid===r.uid);
@@ -2157,8 +2187,8 @@ export function installEvents(bridge){
         return;
       }
       if(!current())return;
-      const retry=()=>{
-        const due=Math.max(now()+retryDelay,policy().dueAt(r));
+      // Waiting for an existing lease is not another failed submission.
+      const retry=(due=Math.max(now()+retryDelay,policy().dueAt(r)))=>{
         waiting.set(r.attemptId,due);
         schedule(Math.max(1,due-now()));
       };
@@ -2167,30 +2197,43 @@ export function installEvents(bridge){
         updateFinish(item,'Queued on this device. Must reach the server before the event ends.');
         retry();return;
       }
-      const reason=text=>updateFinish(item,text);
+      const reason=text=>{
+        updateFinish(item,text);
+        // Entry can be refused before a POST exists. Only the exact attempt's
+        // board may display that decision, whether Back was early or late.
+        if(!context.refused||!current())return;
+        // Offline runs can drain fastest first. A slower refusal must not
+        // erase the explanation for the PB shown on the board.
+        entryIssues.set(r.attemptId,{visit,epoch,mac:JSON.stringify(item.mac),text});
+        if(receiptTarget?.id===r.attemptId)receiptTarget.paint(text);
+      };
       const context={period:{...r,id:r.periodId},accountId:r.accountId,notify:reason,
-        get board(){return latestFinish?.attemptId===r.attemptId&&present()?
-          document.querySelector('.time-announcer-ui .sq-timed-receipt'):view?.board;},
+        get board(){return current()&&receiptTarget?.id===r.attemptId?receiptTarget.board():null;},
         onReady:()=>{waiting.delete(r.attemptId);schedule(0);}};
       const box=delivery();
       function existing(){
         return box.list().find(a=>a.attemptId===r.attemptId&&a.accountId===r.accountId&&
           a.periodId===r.periodId&&a.trackId===r.trackId&&a.timeMs===r.timeMs);
       }
-      function settle(response){
+      function settle(response,posted=false){
         if(!current())return;
         const received=response?.attemptId===r.attemptId?response:existing();
         if(!received){retry();return;}
         const unresolved=['queued','pending_receipt'].includes(received.state);
         const text=received.state==='queued'&&now()>=r.endsAt?'Event closed. Not submitted.':notice(received.state);
         remember(received);
+        entryIssues.delete(r.attemptId);
         updateFinish(item,text);
         // An automatic retry may finish after the board opened. Only repaint
         // the view that asked about this exact attempt and is still current.
-        if(receiptTarget?.id===r.attemptId)receiptTarget.paint(text);
-        else if(!receiptTarget&&view?.board?.isConnected&&view.period.id===r.periodId)status(view,text);
+        const quiet=background(received.state)&&now()<r.endsAt;
+        if(receiptTarget?.id===r.attemptId)receiptTarget.paint(text,quiet);
+        else if(!receiptTarget&&view?.board?.isConnected&&view.period.id===r.periodId)status(view,text,quiet);
         if(!unresolved){
-          intents.remove(item);waiting.delete(r.attemptId);
+          intents.remove(item);waiting.delete(r.attemptId);setupWaits.delete(r.attemptId);
+        }else if(posted&&received.state==='pending_receipt'){
+          // First receipt check follows the POST lease, not the duration of the lost response.
+          retry(Math.max(now(),policy().dueAt(r)));
         }else if(received.state==='pending_receipt'||now()<r.endsAt)retry();
         else waiting.set(r.attemptId,Infinity);
       }
@@ -2205,19 +2248,28 @@ export function installEvents(bridge){
       if(prior&&prior.state!=='queued'){
         const viewer=visitor();
         const sameOwner=()=>current()&&same(viewer,visitor());
-        const receipt=prior.state==='pending_receipt'?await box.reconcile(item,intents.valid,sameOwner):prior;
-        if(sameOwner())settle(receipt);
-        return;
+        let missing=false;
+        const receipt=prior.state==='pending_receipt'?
+          await box.reconcile(item,intents.valid,sameOwner,()=>{missing=true;}):prior;
+        if(!sameOwner())return;
+        // Preserve normal pacing unless that delay would miss the cutoff.
+        if(!missing||now()+retryDelay<r.endsAt){settle(receipt);return;}
+        reentryOwner=viewer;
+        // Still under the delivery lock. Verify the signed bytes again and
+        // go through the usual deadline, cooldown, entry and admission checks.
+        if(!await intents.valid(item)||!sameOwner())return;
       }
       if(now()>=r.endsAt){
         waiting.set(r.attemptId,Infinity);
         if(view?.board?.isConnected)status(view,'Event closed. No submission confirmed.');
         return;
       }
-      if(policy().dueAt(r)>now()){retry();return;}
+      const due=policy().dueAt(r);if(due>now()){retry(due);return;}
+      setupWaits.delete(r.attemptId);
       const approval=await confirm(context,()=>current()&&now()<r.endsAt);
       if(!current())return;
       if(!approval){
+        if(context.needsIdentity)setupWaits.add(r.attemptId);
         if(context.identityAction?.isConnected||context.refused){
           waiting.set(r.attemptId,Infinity);
           return;
@@ -2233,10 +2285,33 @@ export function installEvents(bridge){
         const box=delivery();
         const match=await box.accept(item,intents.valid,valid);
         if(!match||!valid()){retry();return;}
-        await settle(match.state==='queued'?await box.deliver(r.attemptId):match);
+        await settle(match.state==='queued'?await box.deliver(r.attemptId):match,match.state==='queued');
       }finally{ticket=null;}
     }
-    let drain,receiptTarget;
+    // Use the saved PB only as a hint. Never jump a receipt, retry or different field.
+    function leadingPB(items,first,viewer){
+      const a=first.row,at=now();
+      if(!viewer||!a.uid||viewer.uid!==a.uid||viewer.accountId!==a.accountId||
+         at<a.startsAt||at>=a.endsAt||!bridge.eventDispatchReady?.())return;
+      const best=read(BEST,null)?.[a.periodId+'_'+a.accountId];
+      if(!best||!(best.timeMs<a.timeMs))return;
+      const start=items.indexOf(first),end=items.findIndex(i=>i.row.attemptId===best.attemptId);
+      if(end<=start)return;
+      const b=items[end].row;
+      if(best.accountId!==a.accountId||best.periodId!==a.periodId||best.trackId!==a.trackId||
+         best.timeMs!==b.timeMs||best.at!==b.finishedAt)return;
+      const adapter=timedDelivery573.localStorage({storage,prefix});
+      const scope=['accountId','uid','periodId','kind','trackId','startsAt','endsAt','engineDigest','verifierVersion','trackCodeHash'];
+      for(let i=start;i<=end;i++){
+        const row=items[i].row;
+        if(!scope.every(k=>row[k]===a[k])||row.finishedAt>at||waiting.get(row.attemptId)>at||!intents.current(items[i]))return;
+        // A PB previously sent ahead of this fresh prefix needs a GET, never a second POST.
+        if(i===end&&adapter.receiptDue(row,at))return items[i];
+        if(!policy().untriedAndDue(row)||!adapter.untouched(row,viewer.visit))return;
+      }
+      return items[end];
+    }
+    let drain,receiptTarget,storageIssue,lastSaveId;
     async function resume(view){
       if(drain){schedule(1000);return;}
       if(!bridge.snapshotOnly?.()||document.hidden)return;
@@ -2245,15 +2320,31 @@ export function installEvents(bridge){
       try{
         const items=intents.list(id).filter(({mac,row})=>mac&&row.endsAt+86400000>now()&&
           row.finishedAt<=now()&&(!row.uid||!bridge.eventUser?.()||bridge.eventUser().uid===row.uid));
-        const item=items.find(({row})=>!(waiting.get(row.attemptId)>now()));
+        for(const [attempt,issue] of entryIssues){
+          if(issue.visit!==bridge.previewVisit()||issue.epoch!==bridge.normalEventSnapshotEpoch()||
+             !items.some(i=>i.row.attemptId===attempt&&i.row.endsAt>now()&&JSON.stringify(i.mac)===issue.mac))
+            entryIssues.delete(attempt);
+        }
+        for(const attempt of setupWaits){
+          if(!items.some(({row})=>row.attemptId===attempt&&row.endsAt>now()))setupWaits.delete(attempt);
+        }
+        let item=items.find(({row})=>!(waiting.get(row.attemptId)>now()));
         if(!item){
           const earliest=Math.min(...items.map(i=>waiting.get(i.row.attemptId)));
           if(Number.isFinite(earliest))schedule(Math.max(1,earliest-now()));
           return;
         }
         const action=()=>dispatch(item,view?.period?.id===item.row.periodId?view:null);
-        drain=navigator.locks?.request?navigator.locks.request(journal+'-delivery',{ifAvailable:true},lock=>{
+        drain=navigator.locks?.request?navigator.locks.request(journal+'-delivery',{ifAvailable:true},async lock=>{
           if(!lock){schedule(retryDelay);return;}
+          if(items.length>1){
+            const viewer=visitor();
+            try{
+              const pb=leadingPB(items,item,viewer);
+              if(pb&&await intents.valid(item)&&await intents.valid(pb)&&leadingPB(items,item,viewer)===pb)item=pb;
+            }catch{ /* Uncertain storage cannot grant priority. */ }
+            if(viewer&&!same(viewer,visitor()))return;
+          }
           return action();
         }):action();
         try{await drain;}finally{
@@ -2269,34 +2360,36 @@ export function installEvents(bridge){
       schedule(0);
     });
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule(0);});
-    function attach(finish){
-      // Native results are mounted after the synchronous recording callback.
-      const until=performance.now()+3500;
-      const paint=()=>{
-        if(latestFinish!==finish||!present())return;
-        syncFinishPlace();
-        if(!document.querySelector('.time-announcer-ui .sq-timed-receipt')&&performance.now()<until)requestAnimationFrame(paint);
-      };
-      requestAnimationFrame(paint);
-    }
-    function status(view,text){
+    function status(view,text,quiet=false){
       view?.notify?.(text);
       void view?.practice?.reconcile?.();
       if(!view?.board?.isConnected)return;
       if(view.notify)return;
-      view.entryMessage=text;
+      // Background delivery never replaces the board heading with a progress message.
+      // An older PB receipt must not hide a later failed save. The live race
+      // view owns an inline message; the saved board owns the compact heading.
+      const detail=view.storageIssue||(quiet?'':text);
+      if(view.resultCurrent){
+        if(!view.resultCurrent())return;
+        view.entryMessage=detail;
+        const inline=view.board.querySelector('.sq-event-inline-status');
+        if(inline)inline.textContent=detail;
+        return;
+      }
+      view.entryMessage=detail||'Event leaderboard';
       const label=view.board.querySelector('h3');
-      if(label)label.textContent=eventName(view.period.kind)+' | '+text;
+      if(label)label.textContent=eventName(view.period.kind)+' | '+view.entryMessage;
     }
     function offerIdentity(view,current,error,fallback){
       if(!current())return;
       const action=bridge.eventProfileAction?.(view.accountId,error);
+      if(action==='setup'||action==='recover')view.needsIdentity=true;
       status(view,action==='setup'?'Set up this racer to enter timed events.':
         action==='recover'?'Use your original browser or a sign-in recovery file.':
         bridge.eventEntryBlocker?.(error)||fallback);
       view.identityAction?.remove();
       if(!action||!view.board?.isConnected)return;
-      const label=view.board.querySelector(view.board.classList.contains('sq-timed-receipt')?'span':'h3');
+      const label=view.board.querySelector('h3');
       if(!label)return;
       view.board.querySelector('.sq-event-identity')?.remove();
       const button=document.createElement(action==='official'?'a':'button');
@@ -2313,7 +2406,7 @@ export function installEvents(bridge){
       button.textContent=action==='recover'?'Restore cloud sign-in':'Set up Ranked';
       const expected=bridge.eventUser?.()||null;
       button.onclick=async()=>{
-        const active=()=>current()&&button.isConnected&&button===view.identityAction&&
+        const active=()=>current()&&view.board?.isConnected&&button.isConnected&&button===view.identityAction&&
           !view.interim?.playing&&!dialog&&bridge.eventTabMatches?.(view.accountId)!==false;
         if(!active()||view.settingUp||view.practice?.busy)return;
         if(action==='recover'){
@@ -2374,7 +2467,6 @@ export function installEvents(bridge){
         if(!navigator.locks?.request)throw Error('Cannot coordinate delivery');
         delivery().list();
       }catch{status(view,'Entry needs local storage and browser locks.');return null;}
-      status(view,'Checking submission...');
       const readView=()=>({
         ...visitor(),periodId:p.id,kind:p.kind,trackId:p.trackId,startsAt:p.startsAt,endsAt:p.endsAt,
         explicitPractice:false,engineDigest:'7203ead74e290932abafe7f45ae5d121b5e1488b788f7dbe9ea95c8eb30d1ed1',
@@ -2507,7 +2599,7 @@ export function installEvents(bridge){
         bound:live()&&context.localPlayer!==false&&!context.archived&&!context.practice&&!context.__ptSavedPractice566&&
           context.trackId===launch.session.trackId&&context.accountId===launch.session.accountId});
     }
-    function keepLocal(run,session,text){
+    function keepLocal(run,session,text,source=latestFinish){
       // No attempt ID or delivery capability: this can never enter a live queue.
       const copy={...run,periodId:session.periodId,endsAt:session.endsAt,finishedAt:now()};
       let saved=false;
@@ -2515,12 +2607,16 @@ export function installEvents(bridge){
         const key=journal+'-unsent-'+crypto.randomUUID(),raw=JSON.stringify(copy);
         localStorage.setItem(key,raw);saved=localStorage.getItem(key)===raw;
       }catch{}
-      if(present()&&owns(session)){
-        latestFinish={...copy,localOnly:true,delivery:text+(saved?' Replay saved locally.':' Local replay storage failed.')};
-        attach(latestFinish);
+      const delivery=text+(saved?' Replay saved locally.':' Local replay storage failed.');
+      if(source===latestFinish&&present()&&owns(session)){
+        latestFinish={...copy,localOnly:true,delivery};
+        // An ineligible finish has no attempt or receipt to restore from.
+        storageIssue={driver:launch.driver,periodId:session.periodId,trackId:session.trackId,
+          raceId:run.raceId,text:'Last run: '+text};
       }
+      return delivery;
     }
-    function finish(run){
+    function finish(run,car){
       if(!attempts.has(run.raceId))return false;
       const record=attempts.get(run.raceId);
       if(!record)return true;
@@ -2544,43 +2640,89 @@ export function installEvents(bridge){
       if(row.uid&&bridge.eventUser?.()&&bridge.eventUser().uid!==row.uid){
         keepLocal(run,session,'Restore the original profile. Not submitted.');return true;
       }
+      const key=row.periodId+'_'+row.accountId,driver=launch.driver;
+      const pending={driver,periodId:row.periodId,trackId:row.trackId};
+      lastSaveId=row.attemptId;
+      saving.set(row.attemptId,pending);
+      const latest=()=>lastSaveId===row.attemptId&&sameDriver(driver);
+      const ownsBest=()=>sameDriver(driver)&&bestRecords[key]?.attemptId===row.attemptId&&
+        bestRecords[key].trackId===row.trackId&&bestRecords[key].timeMs===row.timeMs;
       void intents.save(row).then(item=>{
+        if(latest()&&storageIssue?.periodId===row.periodId&&storageIssue.trackId===row.trackId&&
+           sameDriver(storageIssue.driver))storageIssue=null;
         updateFinish(item,notice('queued'));
         schedule(0);
-      }).catch(()=>{
-        if(finish===latestFinish&&present())keepLocal(run,session,'Could not queue this run.');
+      },()=>{
+        if(!ownsBest()&&!latest())return;
+        const text=keepLocal(run,session,'Could not queue this run.',finish);
+        storageIssue={driver,periodId:row.periodId,trackId:row.trackId,attemptId:row.attemptId,
+          text:(ownsBest()?'':'Last run: ')+'Not submitted. '+text+' Check browser storage and race again.'};
+        if(latest())pending.warn?.();
+      }).finally(()=>{
+        saving.delete(row.attemptId);
+        if(ownsBest())pending.refresh?.();
       });
-      const key=row.periodId+'_'+row.accountId;
       bestRecords=read(BEST,bestRecords);
       if(!bestRecords[key]||bestRecords[key].timeMs>run.timeMs){
         invalidateReceipt(key);
         const at=eventRun.finishedAt;
         bestRecords[key]={periodId:row.periodId,accountId:row.accountId,attemptId:row.attemptId,trackId:run.trackId,timeMs:run.timeMs,carStyle:run.carStyle,at};
         cacheWrite(BEST,bestRecords);
-        const old=read(REPLAYS,[]);
-        cacheWrite(REPLAYS,[{...eventRun,at},...(Array.isArray(old)?old:[]).filter(r=>r.periodId!==row.periodId||r.accountId!==row.accountId)].slice(0,8));
+        retainEventReplay(eventRun,at,car);
       }
-      attach(latestFinish);
       return true;
     }
-    function restore(view,current){
+    function restore(view,current,alreadyScheduled=false){
       receiptTarget=null;
       if(bridge.eventTabMatches?.(view.accountId)===false)return;
       const shown=bestRecords[view.period.id+'_'+view.accountId];
+      view.storageIssue=null;
+      const warn=()=>{
+        if(!storageIssue||!sameDriver(storageIssue.driver)||storageIssue.driver.accountId!==view.accountId||
+           storageIssue.periodId!==view.period.id||storageIssue.trackId!==view.period.trackId||
+           !(current()||storageIssue.raceId&&view.resultCurrent?.())||!view.board?.isConnected||view.practice?.busy)return;
+        if(storageIssue.raceId?storageIssue.raceId!==latestFinish?.raceId:
+           storageIssue.attemptId!==shown?.attemptId&&storageIssue.attemptId!==lastSaveId)return;
+        view.storageIssue=storageIssue.text;storageIssue=null;
+        status(view,view.storageIssue);
+      };
+      warn();
+      if(!current())return;
+      // A failed slower attempt must not replace, or be hidden by, a prior PB.
+      const last=saving.get(lastSaveId);
+      if(last&&lastSaveId!==shown?.attemptId&&last.periodId===view.period.id&&
+         last.trackId===view.period.trackId&&sameDriver(last.driver))last.warn=warn;
+      // Back can beat the device signature. Re-resolve this exact preview
+      // when the write settles. Never send an unsigned journal entry.
+      const pending=saving.get(shown?.attemptId);
+      if(pending&&sameDriver(pending.driver)&&shown.trackId===view.period.trackId){
+        pending.refresh=()=>{
+          if(current()&&!view.practice?.busy&&view.board?.isConnected)restore(view,current,true);
+        };
+        return;
+      }
       try{
         const items=intents.list(view.accountId).filter(i=>i.row.periodId===view.period.id&&i.mac&&i.row.trackId===view.period.trackId);
         const queued=items.find(i=>i.row.attemptId===shown?.attemptId&&i.row.timeMs===shown.timeMs);
         if(!queued&&items.length)void resume();
         if(queued&&queued.row.trackId===view.period.trackId){
           const account=view.accountId,visit=bridge.previewVisit(),epoch=bridge.normalEventSnapshotEpoch();
-          receiptTarget={id:queued.row.attemptId,paint:text=>{
-            if(visit===bridge.previewVisit()&&epoch===bridge.normalEventSnapshotEpoch()&&
-               account===bridge.accountId()&&current()&&!view.practice?.busy)status(view,text);
-          }};
+          const active=()=>visit===bridge.previewVisit()&&epoch===bridge.normalEventSnapshotEpoch()&&
+            account===bridge.accountId()&&current()&&!view.practice?.busy;
+          receiptTarget={
+            id:queued.row.attemptId,
+            board:()=>active()&&view.board?.isConnected?view.board:null,
+            paint:(text,quiet)=>{if(active()&&(!view.board||view.board.isConnected))status(view,text,quiet);}
+          };
           if(now()>=queued.row.endsAt){status(view,'Event closed. Checking any earlier submission.');void resume(view);return;}
-          status(view,'Queued on this device. Not confirmed.');
+          const issue=entryIssues.get(queued.row.attemptId);
+          if(issue&&issue.visit===visit&&issue.epoch===epoch&&issue.mac===JSON.stringify(queued.mac)&&active())
+            status(view,issue.text);
+          else status(view,'Queued on this device. Not confirmed.',true);
+          if(setupWaits.delete(queued.row.attemptId))waiting.delete(queued.row.attemptId);
           if(waiting.get(queued.row.attemptId)===Infinity)waiting.delete(queued.row.attemptId);
-          void resume(view);return;
+          if(!alreadyScheduled)void resume(view);
+          return;
         }
       }catch{}
       const viewer=visitor();
@@ -2602,11 +2744,11 @@ export function installEvents(bridge){
       }catch{return;}
       if(!row)return;
       remember(row);
-      status(view,notice(row.state));
+      status(view,notice(row.state),background(row.state));
       if(row.state!=='pending_receipt'&&row.state!=='waiting')return;
       void outbox.check(row.attemptId).then(next=>{
         if(next?.attemptId===row.attemptId&&same(viewer,visitor())&&current()&&!view.practice?.busy){
-          remember(next);status(view,notice(next.state));
+          remember(next);status(view,notice(next.state),background(next.state));
         }
       });
     }
@@ -2656,10 +2798,10 @@ export function installEvents(bridge){
     }catch{message('Event PB remains on this device. Cloud retry state could not be saved.');
     }finally{hasPending=read(QUEUE,[]).length>0;flushing=false;}
   }
-  function captured(run){
+  function captured(run,car){
     const at=now(),intent=sessions.current()||eventIntent;
     if(archiveIntent){latestFinish=null;return;}
-    if(bridge.snapshotOnly?.()){competition.finish(run);return;}
+    if(bridge.snapshotOnly?.()){competition.finish(run,car);return;}
     latestFinish=null;
     const periods=[...(catalog.periods||[]),...(intent&&knownPeriods.has(intent.periodId)?[knownPeriods.get(intent.periodId)]:[])];
     const matches=matchingEventRuns(run,periods,bridge.accountId(),at);
@@ -2672,8 +2814,7 @@ export function installEvents(bridge){
       bestRecords[key]={accountId:eventRun.accountId,periodId:eventRun.periodId,trackId:eventRun.trackId,
         timeMs:eventRun.timeMs,attemptId:eventRun.attemptId,carStyle:eventRun.carStyle,at};
       write(BEST,bestRecords);
-      const replays=read(REPLAYS,[]);
-      cacheWrite(REPLAYS,[{...eventRun,at},...(Array.isArray(replays)?replays:[]).filter(row=>row.periodId!==eventRun.periodId||row.accountId!==eventRun.accountId)].slice(0,8));
+      retainEventReplay(eventRun,at,car);
     }
     if(matches.length){tick({cachedOnly:true});void flush();}
   }
@@ -3259,6 +3400,22 @@ export function installEvents(bridge){
       }
     }finally{drainingRenders=false;}
   }
+  function retainEventReplay(run,at,car){
+    const prior=read(REPLAYS,[]);
+    const other=(Array.isArray(prior)?prior:[]).filter(row=>row&&
+      (row.periodId!==run.periodId||row.accountId!==run.accountId));
+    // Keep both weeklies through seven dailies without raising the eight-replay cap.
+    const active=row=>Number.isSafeInteger(row.endsAt)&&row.endsAt>at;
+    other.sort((a,b)=>Number(active(b))-Number(active(a)));
+    const saved={...run,at};
+    // Never extend the signed run or the outbox with local Workshop data.
+    try{
+      const appearance=car&&window.__polytrackNativeCarVisualHooks?.eventAppearance?.(car,run);
+      if(appearance)saved.deviceAppearance=appearance;
+    }catch{} // Missing cosmetic evidence must not cost the player their replay.
+    cacheWrite(REPLAYS,[saved,...other.slice(0,7)]);
+    try{bridge.eventRecordingName?.(run.accountId,run,true);}catch{}
+  }
   function localReplayRows(){
     let raw;try{raw=localStorage.getItem(REPLAYS);}catch{return [];}
     if(raw?.length>600000){replayRowsLoaded=true;replayRowsRaw=null;replayRowsCache=[];return replayRowsCache;}
@@ -3805,7 +3962,8 @@ export function installEvents(bridge){
       const personal=view.personal=saved&&saved.endsAt===period.endsAt&&
         saved.finishedAt>=period.startsAt&&saved.finishedAt<period.endsAt&&!view.legacyPractice?{
         row:Object.freeze({accountId,periodId:period.id,trackId:period.trackId,timeMs:saved.timeMs,
-          name:displayName({accountId,name:'Racer'}),attemptId:saved.attemptId,submittedAt:saved.finishedAt,pending:true,verified:false,
+          name:bridge.eventRecordingName?.(accountId,saved)||displayName({accountId}),
+          attemptId:saved.attemptId,submittedAt:saved.finishedAt,pending:true,verified:false,
           source:'local-event-recording'}),
         proof:{carStyle:saved.carStyle},current:matchesSave,
         replayHash:bestRecords[key]?.replayHash,
@@ -3827,6 +3985,11 @@ export function installEvents(bridge){
         else{
           personal.published=published;
           personal.matches=async proof=>{
+            // A reload may finish hashing the retained replay after the first paint.
+            // Only an exact published attempt can join without the separate receipt index.
+            if(matchesSave()&&published.attemptId===saved.attemptId&&EVENT_RECORD_HASH.test(published.replayHash||'')&&
+               bestRecords[key]?.replayHash===published.replayHash)return true;
+            if(!proof)return false;
             const receipt=ownReceipts.get(key);
             if(!matchesSave()||!receipt||!['waiting','verified'].includes(receipt.status)||
                published.attemptId!==undefined&&published.attemptId!==saved.attemptId||
@@ -3983,8 +4146,13 @@ export function installEvents(bridge){
       if((racing||view.interim)&&typeof IntersectionObserver==='function')view.carObserver=new IntersectionObserver(entries=>handleEventCarIntersections(view,entries,renderCachedCar),{root:board.querySelector('.container'),rootMargin:'50px'});
       if(racing&&bridge.snapshotOnly?.()){
         const visit=bridge.previewVisit?.(),epoch=bridge.normalEventSnapshotEpoch?.();
-        competition.restore(view,()=>nativeView===view&&view.root.isConnected&&sessions.current()===session&&
-          bridge.previewVisit?.()===visit&&bridge.accountId()===accountId&&bridge.normalEventSnapshotEpoch?.()===epoch);
+        // A finish can cross the deadline. Keep its explanation on the old
+        // board without granting an active session or retrying a late run.
+        view.resultCurrent=()=>nativeView===view&&view.root.isConnected&&
+          bridge.previewVisit?.()===visit&&bridge.accountId()===accountId&&bridge.normalEventSnapshotEpoch?.()===epoch&&
+          bridge.eventTabMatches?.(accountId)!==false&&session.trackId===period.trackId&&
+          (sessions.current()===session||eventIntent===session&&competition.owns(session)&&now()>=session.endsAt);
+        competition.restore(view,()=>view.resultCurrent()&&sessions.current()===session);
       }
       if(racing){board.addEventListener('contextmenu',contextMenuHandler);
         const verified=buttonWrapper.querySelector('.only-verified');verified.onclick=()=>{view.onlyVerified=!view.onlyVerified;verified.classList.toggle('disabled',!view.onlyVerified);verified.setAttribute('aria-pressed',String(view.onlyVerified));view.page=0;view.signature='';view.quickSignature='';syncNativeBoard(session);};
@@ -4035,6 +4203,7 @@ export function installEvents(bridge){
       return;
     }
     if(view.archive){syncNativeArchiveBoard(view);return;}
+    const feedback=view.resultCurrent?.()?view.entryMessage:'';
     const quickBoard=cache.get(period.id);
     if(quickBoard&&view.signature){
       const quickLocal=localBest(period),quickReceipt=ownReceipts.get(period.id+'_'+accountId);
@@ -4046,7 +4215,8 @@ export function installEvents(bridge){
         quickReceipt?.attemptId,quickReceipt?.status,quickReceipt?.timeMs,quickReceipt?.reason,quickReceipt?.needsReview,quickReceipt?.reviewHold,quickReceipt?.excluded,quickReceipt?.unscored,quickReceipt?.verificationStatus,quickReceipt?.validationState,
         quickReceipt?.replayHash,quickReceipt?.runId,
         view.page,view.onlyVerified,Math.floor(now()/120000),selection,pendingSelection]);
-      if(quickBoard===view.quickBoard&&quickSignature===view.quickSignature)return;
+      if(quickBoard===view.quickBoard&&quickSignature===view.quickSignature&&feedback===view.quickFeedback)return;
+      view.quickFeedback=feedback;
       view.quickBoard=quickBoard;
       view.quickSignature=quickSignature;
     }
@@ -4081,7 +4251,7 @@ export function installEvents(bridge){
         if(button.getAttribute('aria-busy')!==String(pending))button.setAttribute('aria-busy',String(pending));
       }
       const status=view.board.querySelector('.sq-event-inline-status');
-      if(status&&status.textContent!==statusDescription)status.textContent=statusDescription;
+      if(status&&status.textContent!==(feedback||statusDescription))status.textContent=feedback||statusDescription;
       return;
     }
     view.signature=signature;
@@ -4116,7 +4286,7 @@ export function installEvents(bridge){
       observeEventCar(view,button,style,renderCachedCar);
     }
     if(!rows.length){const empty=document.createElement('p');empty.className='error-message';empty.textContent=!board?(loading?'Loading standings…':'Standings are not in the saved data yet.'):view.onlyVerified?'No verified times yet. Turn off Only verified to see waiting runs.':'No event times yet. Play to set your event PB.';if(loading){empty.classList.add('sq-event-loading');empty.setAttribute('role','status');}container.append(empty);}
-    const status=document.createElement('p');status.className='sq-event-inline-status';status.setAttribute('role','status');status.textContent=statusDescription;container.append(status);
+    const status=document.createElement('p');status.className='sq-event-inline-status';status.setAttribute('role','status');status.textContent=feedback||statusDescription;container.append(status);
     bridge.filterNotice?.(view.board,filterResult);
     renderEventPagination(view,rows.length,()=>syncNativeBoard(session));
     renderEventPersonalBest(view.pb,{timeText:mine?time(mine.timeMs):'---',placement,pending:!!mine?.pending,
@@ -4125,19 +4295,11 @@ export function installEvents(bridge){
   }
 
   function syncFinishPlace(){
+    // Timed finishes keep the native animation. Receipt state cannot grant a place.
+    if(!latestFinish||latestFinish.delivery||latestFinish.localOnly||bridge.snapshotOnly?.())return;
     const root=document.querySelector('.time-announcer-ui'),session=sessions.current()||eventIntent;
-    if(!root||!latestFinish||!session||latestFinish.periodId!==session.periodId||latestFinish.accountId!==bridge.accountId()||
-       latestFinish.delivery&&!competition.present()){
-      root?.querySelector('.sq-timed-receipt')?.remove();return;
-    }
-    const place=latestFinish.localOnly||latestFinish.delivery?null:finishPlace(latestFinish);
-    let status=root.querySelector('.sq-timed-receipt');
-    if(latestFinish.delivery){
-      if(!status){status=document.createElement('div');status.className='sq-timed-receipt';status.setAttribute('role','status');root.append(status);}
-      const finish=latestFinish;
-      if(status._finish!==finish){status._finish=finish;status.replaceChildren(document.createElement('span'));}
-      if(status.firstChild.textContent!==finish.delivery)status.firstChild.textContent=finish.delivery;
-    }else status?.remove();
+    if(!root||!session||latestFinish.periodId!==session.periodId||latestFinish.accountId!==bridge.accountId())return;
+    const place=finishPlace(latestFinish);
     root.querySelector('.sq-event-finish-place')?.remove();
     const current=root.querySelector('.current'),position=current?.querySelector('.position');
     if(!position)return;
@@ -4416,7 +4578,6 @@ export function installEvents(bridge){
     competition.profileReady();
     if(latestFinish?.delivery&&!competition.present()){
       latestFinish=null;
-      document.querySelector('.time-announcer-ui .sq-timed-receipt')?.remove();
     }
   },finishPositions,isTrackNavigationCurrent,isEntered:trackId=>sessions.current()?.trackId===trackId,featuredSection:selection=>{void standingsPreview.load();if(selection?.matches?.('.track-selection-ui'))featuredSelection=selection;return ensureFeaturedSection(document,selection);},open,openEvent,totals,tick,flush,getOwnReplay,resumeRace,refreshCatalog:loadCatalog,leave(){entryRequest++;sessions.leave();eventIntent=null;archiveIntent=null;tick();}};
 }

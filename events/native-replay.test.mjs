@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {deflateSync} from 'node:zlib';
-import {prepareOwnEventGhost,preparedEventReplayOwner,EVENT_REPLAY_LIMITS} from './native-replay.mjs';
+import {prepareOwnEventGhost,preparedEventReplayOwner,isDeviceEventRecording,deviceEventAppearance,eventAppearanceKey,EVENT_REPLAY_LIMITS} from './native-replay.mjs?v=485';
 function runtime(){
  const source=fs.readFileSync(new URL('../main.bundle.js',import.meta.url),'utf8'),end=source.lastIndexOf('},n={};function i(e)');assert(end>0);
  const context=vm.createContext({console,TextEncoder,TextDecoder,Uint8Array,Uint16Array,Int32Array,ArrayBuffer,DataView,atob,btoa,setTimeout,clearTimeout});
@@ -12,6 +12,28 @@ function runtime(){
  require.d=(exports,names)=>{for(const key in names)Object.defineProperty(exports,key,{get:names[key]});};require.o=(object,key)=>Object.hasOwn(object,key);require.r=exports=>Object.defineProperty(exports,'__esModule',{value:true});require.n=exports=>{const getter=exports?.__esModule?()=>exports.default:()=>exports;require.d(getter,{a:getter});return getter;};require.g=context;require.p='';return require;
 }
 function fixture(){const require=runtime(),session={accountId:'a'.repeat(64),trackId:'b'.repeat(64),periodId:'daily-fixture'},best={attemptId:'event-attempt',timeMs:20000};const recording=new (require(1754).A)();recording.recordFrame(0,{up:true,right:false,down:false,left:false,reset:false});recording.recordFrame(1500,{up:true,right:true,down:false,left:false,reset:false});const row={...session,...best,frames:best.timeMs,replay:recording.serialize(),carStyle:require(8724).A.default().serialize(),source:'local-event-recording'};return {require,session,best,row,recording};}
+test('device Workshop parts are optional and bound to this owner, track, week, attempt, native style and exact replay',()=>{
+ const f=fixture(),selection={accessory:'fin',sticker:'bolt'},sha=f.require(1312).sha256;
+ const read=(data,published=false)=>deviceEventAppearance(prepareOwnEventGhost({...f,row:{...f.row,deviceAppearance:data},published}).recording);
+ const entry=(changes={})=>({selection,key:eventAppearanceKey(sha,{...f.row,...changes},selection)});
+ assert.deepEqual(read(entry()),selection);
+ assert.equal(read(undefined),null);
+ assert.equal(read(entry(),true),undefined);
+ for(const changed of [{accountId:'c'.repeat(64)},{trackId:'d'.repeat(64)},{periodId:'other'},
+   {attemptId:'later'},{frames:f.row.timeMs+1},{replay:'AAAA'},{carStyle:'other'}])assert.equal(read(entry(changed)),null);
+ assert.equal(read({...entry(),selection:{accessory:'beacon'}}),null);
+ assert.equal(read({key:'bad',selection}),null);
+});
+test('device appearance follows the parsed event recording, not identical public bytes or the viewer',()=>{
+ const f=fixture();
+ const local=prepareOwnEventGhost(f),published=prepareOwnEventGhost({...f,published:true});
+ assert.equal(local.recording.serialize(),published.recording.serialize());
+ assert.equal(local.carStyle.serialize(),f.row.carStyle);
+ assert.equal(isDeviceEventRecording(local.recording),true);
+ assert.equal(isDeviceEventRecording(published.recording),false);
+ assert.equal(isDeviceEventRecording(f.recording),false);
+ assert.equal(preparedEventReplayOwner(published.recording),f.session.accountId);
+});
 test('own event ghost constructs real native recording, style and time without verification claims',()=>{
  const f=fixture(),ghost=prepareOwnEventGhost(f);assert(ghost.recording instanceof f.require(1754).A);assert(ghost.carStyle instanceof f.require(8724).A);assert.equal(ghost.time.numberOfFrames,20000);assert.equal(ghost.recording.serialize(),f.row.replay);assert.equal(ghost.nickname,'Your event PB (local)');assert.equal(ghost.isSelf,true);assert.equal(ghost.verified,undefined);assert.equal(preparedEventReplayOwner(ghost.recording),f.row.accountId);assert.equal(preparedEventReplayOwner(new (f.require(1754).A)()),undefined);
 });

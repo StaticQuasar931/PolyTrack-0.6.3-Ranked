@@ -1,10 +1,28 @@
 import {playbackEngineMetadata,indexedForwardWork} from '../tools/playback-engine-session.mjs';
 // Only recordings admitted by the local or published event replay parser are tagged.
 const eventReplayOwners=new WeakMap();
+const deviceEventRecordings=new WeakMap();
 export const preparedEventReplayOwner=recording=>eventReplayOwners.get(recording);
+export const isDeviceEventRecording=recording=>deviceEventRecordings.has(recording);
+export const deviceEventAppearance=recording=>deviceEventRecordings.get(recording);
+
+// A local join key, not a server proof or a grant. Keep the attempt even for equal times.
+export function eventAppearanceKey(sha256,row,selection){
+  return sha256(JSON.stringify([row.accountId,row.trackId,row.periodId,row.attemptId,
+    row.frames,row.carStyle,row.replay,selection]));
+}
+function savedAppearance(require,row){
+  try{
+    const style=row.deviceAppearance,selection=style?.selection;
+    if(!selection||typeof selection!=='object'||Array.isArray(selection)||
+       JSON.stringify(selection).length>768||!/^[0-9a-f]{64}$/.test(style.key))return null;
+    if(style.key===eventAppearanceKey(require(1312).sha256,row,selection))return structuredClone(selection);
+  }catch{} // Playback of the native recording is independent of optional cosmetics.
+  return null;
+}
 // Existing limits. Indexed parsing requires a branded live worker session.
 export const EVENT_REPLAY_LIMITS=Object.freeze({replayCharacters:65536,compressedBytes:49152,inflatedBytes:30015,transitionsPerChannel:4096,transitions:10000,frames:300000,scanWork:30000000});
-export function prepareOwnEventGhost({require,row,session,best,playbackEngine}){
+export function prepareOwnEventGhost({require,row,session,best,playbackEngine,published=false}){
   const fail=()=>{throw Error('Local event replay is invalid or outside playback limits');};
   if(!row||!session||!best||row.source!=='local-event-recording'||row.accountId!==session.accountId||row.periodId!==session.periodId||row.trackId!==session.trackId||row.attemptId!==best.attemptId||row.timeMs!==best.timeMs||row.frames!==row.timeMs)fail();
   if(!/^[a-f0-9]{64}$/.test(row.accountId)||!/^[a-f0-9]{64}$/.test(row.trackId)||!Number.isSafeInteger(row.frames)||row.frames<1||row.frames>EVENT_REPLAY_LIMITS.frames||typeof row.replay!=='string'||!row.replay.length||row.replay.length>EVENT_REPLAY_LIMITS.replayCharacters||!/^[A-Za-z0-9_-]+$/.test(row.replay)||typeof row.carStyle!=='string'||row.carStyle.length>256)fail();
@@ -34,5 +52,6 @@ export function prepareOwnEventGhost({require,row,session,best,playbackEngine}){
     throw Object.assign(Error('Local event replay requires indexed playback'),{code:'EVENT_REPLAY_WORK_LIMIT'});
   const recording=new (require(1754).A)(lists);
   eventReplayOwners.set(recording,row.accountId);
+  if(!published)deviceEventRecordings.set(recording,savedAppearance(require,row));
   return Object.freeze({recording,carStyle,time:new (require(6146).A)(row.frames),nickname:'Your event PB (local)',isSelf:true,...(engine?{requiredPlaybackEngine:engine}:{})});
 }

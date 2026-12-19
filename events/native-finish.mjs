@@ -57,7 +57,8 @@ export function installFinishCapture({ Car, bindCar, onFinish, onError, validate
             try {
               if (!shouldCapture(context)) return;
               validateFinish(car, context);
-              const result = onFinish(snapshotFinish(car, context));
+              // The optional visual capture uses the same car synchronously, never the upload.
+              const result = onFinish(snapshotFinish(car, context), car);
               if (result && typeof result.then === 'function') Promise.resolve(result).catch(report);
             } catch (error) { report(error); }
           });

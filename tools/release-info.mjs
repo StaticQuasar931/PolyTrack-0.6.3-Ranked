@@ -1,13 +1,15 @@
 const releaseInfo = {
-  "number": 579,
+  "number": 580,
   "version": "0.6.3",
-  "revision": 484,
+  "revision": 485,
   "notes": [
-    "Your saved track PB stays selectable for Watch when there are no published results. It no longer shows a first place just for being the only time on this device.",
-    "Racer Profiles now wait for a comparable field before placing a new local PB."
+    "Timed event finishes keep the usual time and PB animation without upload messages over the result. If entry is refused, check the event board for the reason.",
+    "A saved event recording can show your racer name even when the profile cache is unavailable.",
+    "Your fastest saved event replay stays available for Watch after Retry and reload. When several new runs reconnect together, your best gets priority.",
+    "New timed PB recordings keep the car parts you used, even after you edit your car."
   ],
-  "preparedAt": "2026-12-16T09:20:55.999Z",
-  "committedAt": "2026-12-16T09:20:56.000Z"
+  "preparedAt": "2026-12-19T08:24:47.554Z",
+  "committedAt": "2026-12-19T08:24:48.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
