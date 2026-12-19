@@ -28,7 +28,7 @@ function environment({visuals=null}={}){
   const sdk={fetch:()=>assert.fail('no network')};
   const url={createObjectURL:value=>{const key='blob:'+ ++next;blobs.set(key,value.data);return key;},
     revokeObjectURL:key=>blobs.delete(key)};
-  const sandbox={window:sdk,XMLHttpRequest:Xhr,Blob:MockBlob,URL:url,parseTarget:str=>new URL(str),compatibilityCloudTarget:()=>false,
+  const sandbox={startEventRace(){},armedPbCourse:null,window:sdk,XMLHttpRequest:Xhr,Blob:MockBlob,URL:url,parseTarget:str=>new URL(str),compatibilityCloudTarget:()=>false,
     shouldMock:()=>true,log:()=>{},trackWindowOwner:()=>null,claimNativePbXHR:()=>claimed.shift()??null,
     mockPayload:()=>assert.fail('this test uses the real claimed delivery path'),ensureNativeCarVisuals:()=>{},
     nativeGhostRaceClick:true,ghostLaunch:{},nativeRecordingEpoch:1,currentTrackLoadState:{trackId:'track'},rankedTrackNavigationEpoch:1,
@@ -38,12 +38,12 @@ function environment({visuals=null}={}){
   const step=()=>new Promise(resolve=>setImmediate(resolve));
   const request='https://vps.kodub.com/v6/recordings?version=0.6.3&ids=';
   function start(xhr,id,response,guard=()=>true){
-    claimed.push({response,guard});
+    claimed.push(response===null?null:{response,guard});
     xhr.open('GET',request+id,true);
     xhr.send();
   }
   function flush(){for(const fn of queue.splice(0))fn();}
-  return {xhr:new Xhr(),start,flush,step,opens,sends,blobs};
+  return {xhr:new Xhr(),start,flush,step,opens,sends,blobs,sandbox};
 }
 const row=(recording,frames,verifiedState)=>({recording,frames,verifiedState});
 for(const disposition of ['resolve','reject']){
@@ -106,4 +106,49 @@ test('scope loss at DONE keeps only the denial until its own terminal delivery',
   f.flush();
   assert.deepEqual(seen,[null]);
   assert.equal(f.blobs.size,0);
+});
+
+test('one validated course handoff belongs to the selected PB visit, not Play, other visits or events',async t=>{
+  const url='https://game.example/tracks/official/summer1.track';
+  for(const scenario of ['owner','ordinary ID','other ghost','Play','account','auth','board','launch','event','wrong id','wrong url','wrong code','bad JSON','too large','no storage']){
+    await t.test(scenario,async()=>{
+      const f=environment(),s=f.sandbox;
+      s.URL=Object.assign(class extends URL {},s.URL);
+      s.TRACK_CATALOG=new Map([['track',{id:'track',trackUrl:url}]]);
+      s.document={baseURI:'https://game.example/'};
+      s.eventUi={isTrackNavigationCurrent:()=>scenario==='event'};
+      s.__pt062WebpackRequire=()=>id=>id===9117?{A:{fromExportString:code=>({trackData:{getId:()=>code==='good'?'track':'other'}})}}:null;
+      s.sessionStorage={getItem(key){
+        if(key!=='polytrack-062-last-pb-course-v1')return null;
+        if(scenario==='no storage')throw Error('disabled');
+        if(scenario==='bad JSON')return '{';
+        return JSON.stringify({id:scenario==='wrong id'?'other':'track',url:scenario==='wrong url'?url+'x':url,
+          code:scenario==='wrong code'?'bad':scenario==='too large'?'x'.repeat(262145):'good'});
+      }};
+      s.shouldMock=target=>target.pathname.endsWith('/recordings');
+      if(scenario!=='Play'){
+        const answer=Promise.resolve([row('result',700,0)]);
+        const ordinary=scenario==='ordinary ID'||scenario==='other ghost';
+        if(ordinary){
+          s.armedPbCourse=scenario==='ordinary ID'?'track':null;
+          s.mockPayload=()=>answer;
+        }
+        f.start(f.xhr,'123',ordinary?null:answer);s.armedPbCourse=null;
+        await f.step();f.flush();
+      }
+      if(scenario==='account')s.ghostAccountVisit++;
+      if(scenario==='auth')s.ghostAuthVisit++;
+      if(scenario==='board')s.trackLoadGeneration++;
+      if(scenario==='launch')s.ghostLaunch={};
+      const read=()=>{
+        const x=new s.XMLHttpRequest();x.open('GET',url,true);x.send();
+        const target=f.sends.at(-1);f.flush();
+        assert.equal(f.blobs.size,0);return target;
+      };
+      const expected=scenario==='owner'||scenario==='ordinary ID';
+      const target=read();
+      if(expected)assert.equal(target.data,'good');else assert.equal(target.url,url);
+      assert.equal(read().url,url,'no leaking the handoff into a second request');
+    });
+  }
 });

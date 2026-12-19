@@ -14,8 +14,9 @@ function block(start, end) {
   assert.ok(from >= 0 && to > from, start);
   return patch.slice(from, to);
 }
-const helpers = block('  function invalidateNativePartialReplay(', '  async function repairOwnNativeRecording(');
-const reader = block('  function cachedNativeRecording(', '  function invalidateNativePartialReplay(');
+const certified = block('  function activeCertifiedReplayBoard(', '  function rememberCertifiedReplayEntries(');
+const helpers = certified + block('  function invalidateNativePartialReplay(', '  async function repairOwnNativeRecording(');
+const reader = block('  const nativeReplayOwner=', '  function invalidateNativePartialReplay(');
 const trackChange = block('  function selectCachedTrackState(', '  function setTrackLoadStateForGeneration(');
 const rowChange = block('  function chooseNativeRows(', '  function selectTopNativeRows(');
 const accountWrite = /invalidateNativePartialReplayAccount\(accountId\);\s*(?:noteProfileShopAccountTransition\(accountId\);\s*)?localStorage\.setItem\('polytrack-0\.6\.2-active-account-id', accountId\);/.exec(patch)?.[0];
@@ -85,6 +86,8 @@ async function fixture(t, options = {}) {
       set(rows) { stats.writes++; selected = rows.map(row => ({...row})); }};
     let release; const gate = options.delayed ? new Promise(resolve => { release = resolve; }) : Promise.resolve();
     const api = new Function('module', 'require', 'preparePublicRecordingPlayback', 'stats', 'entries', 'payloads', 'gate', 'root', 'board', 'options', `
+      const personalSelections=new WeakMap(),exactSelfBoards=new WeakMap(),exactSelfIds=new Map(),replayWindows=new WeakMap();
+      const eventsModuleUrl=new URL('/events/client.mjs',location.href).href;
       let nativePartialReplaySelection=null,nativePartialReplayRevision=0,trackLoadGeneration=0,rankedTrackNavigationEpoch=0;
       let currentTrackLoadState={trackId:entries[0].trackId};
       const TRACK_CACHE_KEY='track-cache',RECORDING_STORE_KEY='recording-cache',TRACK_REFRESH_MS=60000;
@@ -102,7 +105,7 @@ async function fixture(t, options = {}) {
       const publicSnapshotReaderPromise=Promise.resolve({recordingPlayback:async entry=>{
         stats.prepares.push(entry.uploadId);const payload=payloads.get(entry.uploadId);return payload?preparePublicRecordingPlayback(payload,entry,{allowPending:true}):null;
       }});
-      const playbackWorkerBridgePromise=Promise.resolve({refreshPreparedRecording:async()=>{stats.refreshes++;if(engineFailed)throw Error('Playback engine asset mismatch');}});
+      const playbackWorkerBridgePromise=Promise.resolve({currentToken:()=>null,refreshPreparedRecording:async()=>{stats.refreshes++;if(engineFailed)throw Error('Playback engine asset mismatch');}});
       const nativeDigitsHeld=new Map([['Digit1',1]]),nativeDigitsConsumed=new Set(['Digit1']);
       let nativeTopHeld=true,nativeTopPrefixUntil=999,nativeTopSelectToken=0,overallPageOffset=100;
       const resetOverallPageOffset=()=>{overallPageOffset=0;};
@@ -113,7 +116,7 @@ async function fixture(t, options = {}) {
       ${rowChange}
       document.addEventListener('click',nativePartialReplayStartupClick,true);
       if(!options.startup)installNativePartialReplayFallback(module);
-      return {readNativeRecordings,context:()=>nativePartialReplayContext(root.querySelector('.play')),
+      return {readNativeRecordings,ownPbPlaybackTools,context:()=>nativePartialReplayContext(root.querySelector('.play')),
         install:()=>installNativePartialReplayFallback(module),
         change:kind=>{
           if(kind==='account'){const accountId='c'.repeat(64);${accountWrite}}
@@ -158,12 +161,87 @@ const chooser = page => page.locator('.sq-partial-replay-dialog');
 test('patch wiring uses the current cache version and only the existing native reader, with synchronous lifecycle hooks', async () => {
   const {revision}=JSON.parse(await fs.readFile(path.join(root,'site-version.json'),'utf8'));
   assert.ok(patch.includes('partial-replay-selection.mjs?v='+revision));
-  assert.match(helpers, /readRecordings:ids=>readNativeRecordings\(ids\)/);
-  assert.doesNotMatch(helpers, /firebase|\bfetch\(/i);
+  assert.match(helpers, /readRecordings:\(ids,context\)=>readNativeRecordings\(ids,context\)/);
+  // Private PB launch pins the local auth identity; no other Firebase access is allowed.
+  const auth = 'window.firebase?.auth?.().currentUser';
+  assert.ok(helpers.includes('const user='+auth+';')&&helpers.includes(auth+'!==user||'));
+  assert.equal(helpers.split(auth).length, 3);
+  assert.doesNotMatch(helpers.replaceAll(auth, 'localViewer'), /firebase|\bfetch\(/i);
   assert.equal((patch.match(/invalidateNativePartialReplayAccount\(accountId\);/g) || []).length, 3);
   assert.match(patch, /if\(id===currentTrackLoadState\?\.trackId\)invalidateNativePartialReplay\(true\)/);
-  assert.match(patch, /async function applyOpponentShortcut[^\n]+\r?\n\s*invalidateNativePartialReplay\(\)/);
+  const shortcut = block('  async function applyOpponentShortcut(', '  async function openOpponentShortcutMenu(');
+  const awaited = shortcut.indexOf('await ');
+  assert.ok(awaited > 0);
+  assert.match(shortcut.slice(0, awaited), /invalidateNativePartialReplay\(\);\s*const selection=JSON\.stringify\(bridge\.get\(\)\)/);
+  assert.match(shortcut.slice(awaited), /invalidateNativePartialReplay\(\);\s*bridge\.set\(/);
   assert.match(patch, /async function focusTrackFromRanked[^\n]+\r?\n\s*invalidateNativePartialReplay\(\)/);
+});
+
+test('Firefox offline launch restores mounted controls without relying on an error event',()=>{
+  const src=block('  function prepareWatchIcons(', '  function withNativePbLaunch(');
+  let observer, expiry, disconnected=0, cleared=0, mounted=false;
+  const images=[{naturalWidth:0},{naturalWidth:0},{naturalWidth:24}],repaired=[];
+  const doc={body:{},addEventListener(){},querySelector:()=>mounted?{querySelector:()=>images[0]}:null,querySelectorAll:()=>images};
+  class Observer{
+    constructor(fn){observer=fn;}
+    observe(target,options){assert.equal(target,doc.body);assert.ok(options.childList&&options.subtree);}
+    disconnect(){disconnected++;}
+  }
+  const launch=new Function('document','navigator','MutationObserver','restoreWatchIcon','setTimeout','clearTimeout',src+';return prepareWatchIcons;');
+  function run(onLine){
+    launch(doc,{onLine},Observer,e=>repaired.push(e.target),(fn,ms)=>{
+      assert.ok(ms>0&&ms<=12000);expiry=fn;return 1;
+    },id=>{assert.equal(id,1);cleared++;})();
+  }
+  run(true);assert.equal(observer,undefined);
+  run(false);observer();assert.equal(disconnected,0);assert.equal(repaired.length,0);
+  mounted=true;observer();assert.equal(disconnected,1);assert.equal(cleared,1);
+  assert.deepEqual(repaired,images.slice(0,2));
+  run(false);expiry();assert.equal(disconnected,2);
+});
+
+test('offline controls use the native Watch glyphs, not a new UI or extra requests',async()=>{
+  const glyphs=block('  function restoreWatchIcon(', '  function withNativePbLaunch(');
+  assert.doesNotMatch(glyphs,/fetch\(|XMLHttpRequest|innerHTML/);
+  const restore=new Function(glyphs+';return restoreWatchIcon;')();
+  function fallback(src,hud){
+    const target={tagName:'IMG',closest:()=>hud,getAttribute:()=>src,src};
+    restore({target});
+    return target.src;
+  }
+  const names=['back','step_forward','step_back','arrow_down','arrow_up','arrow_left','arrow_right','checkpoint','pause','graph','play','reset'];
+  for(const name of names){
+    const src='images/'+name+'.svg';
+    const original=await fs.readFile(new URL('../'+src,import.meta.url),'utf8');
+    const next=decodeURIComponent(fallback(src,true));
+    assert.ok(next.startsWith('data:image/svg+xml,'));
+    assert.equal(next.match(/<path[^>]*\sd="([^"]+)"/)[1],original.match(/<path[^>]*\sd="([^"]+)"/)[1],name);
+    assert.equal(next.includes('#fff100'),original.includes('#fff100'));
+    if(name.startsWith('step_'))assert.ok(next.includes('<rect x="'+(name==='step_back'?19:3)+'" y="2" width="2" height="20"/>'));
+    assert.equal(fallback(src,false),src);
+    assert.equal(fallback(next,true),next);
+  }
+  for(const src of ['images/logo.svg','images/constructor.svg','https://game.example/images/play.svg'])assert.equal(fallback(src,true),src);
+});
+
+for (const failFirst of [false, true]) test('prepare local Watch once per document: '+(failFirst?'recover failed preparation on demand':'offline first click'), async t => {
+  const page=await fixture(t);
+  let network=0;
+  await page.route('**/tools/local-pb-lifecycle.mjs*', async route=>{
+    network++;
+    if (failFirst&&network===1) return route.abort();
+    return route.fallback();
+  });
+  assert.equal(await page.evaluate(()=>stats.reads.length),0);
+  const event=page.waitForEvent(failFirst?'requestfailed':'requestfinished',r=>new URL(r.url()).pathname==='/tools/local-pb-lifecycle.mjs');
+  await page.evaluate(()=>fixture.api.change('track-back'));
+  await event;
+  assert.equal(network,1);
+  if (!failFirst) await page.context().setOffline(true);
+  assert.equal(await page.evaluate(async()=>typeof (await fixture.api.ownPbPlaybackTools()).prepareOwnLocalPbPlayback),'function');
+  assert.equal(network,failFirst?2:1);
+  assert.equal(await page.evaluate(()=>stats.reads.length),0);
+  assert.equal(await page.evaluate(()=>stats.native),0);
 });
 
 test('actual patch waits for consent, preserves positional names/self, and native resume uses cached successes', async t => {

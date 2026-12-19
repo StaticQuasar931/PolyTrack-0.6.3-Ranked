@@ -139,7 +139,7 @@ function fixture(type = 'community') {
     ghostAccountVisit: 2, ghostAuthVisit: 3, initialEventAuthVisit: 0, previewStorageVisit: 4, publicSnapshotGeneration: generation,
     nativeRecordingEpoch: 5, rankedTrackNavigationEpoch: 6, trackLoadGeneration: 7,
     localRaceGeneration: 1, trackCacheGeneration: 1, currentTrackLoadState: {trackId: track},
-    nativeWeeklySelection: null, eventUi: null, nativeCarVisuals: null,
+    startEventRace(){}, armedPbCourse:null, nativeWeeklySelection: null, eventUi: null, nativeCarVisuals: null,
     opponentShortcutBoard: () => f.board, claimNativePbXHR: () => null, compatibilityCloudTarget: () => false,
     trackEntryRequests: new Map(), unrankedExtraTrackIds: new Set(),
     snapshotRacerDirectoryEntries: directory, cleanUserId: id => id,

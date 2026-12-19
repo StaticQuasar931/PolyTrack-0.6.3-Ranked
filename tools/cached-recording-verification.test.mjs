@@ -18,7 +18,7 @@ function block(start, end) {
   return source.slice(a, b);
 }
 const storeAndReader = block('  function readRecordingStore(ids){', '  function invalidateNativePartialReplay(');
-const validator = block('  async function validateNativePartialReplay(', '  function installNativePartialReplayFallback(');
+const validator = block('  let previewPlaybackTools;', '  function installNativePartialReplayFallback(');
 const originalSync = block('  function syncCachedRecordingVerification(entries){', '  function addLocalRaceRow(');
 const proposedSync = originalSync;
 const certifiedReader = block('  function activeCertifiedReplayBoard(track){', '  function rememberCertifiedReplayEntries(');

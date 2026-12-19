@@ -146,6 +146,7 @@ test('selecting a cached track advances generation and rejects an older response
     setTimeout:()=>{},updateTrackFreshnessBanner:()=>{}});
   runClientSource('let currentTrackLoadState={trackId:"old-track",status:"loading"};let trackLoadGeneration=4;',context);
   let replayInvalidations=0;context.invalidateNativePartialReplay=()=>{replayInvalidations++;};
+  const warmed=[];context.ownPbPlaybackTools=warm=>{warmed.push(warm);return new Promise(()=>{});};
   runClientSource(section('  function selectCachedTrackState(', '  async function getTrackEntries('),context);
   runClientSource(section('  function setTrackLoadStateForGeneration(', '  async function getTrackEntries('),context);
   const result=runClientSource(`(()=>{const oldGeneration=trackLoadGeneration;selectCachedTrackState('new-track',{serverUpdatedAt:700,fetchedAt:650,checkedAt:640});const rejected=setTrackLoadStateForGeneration(oldGeneration,{trackId:'old-track',status:'stale',fetchedAt:999});return {state:currentTrackLoadState,rejected,generation:trackLoadGeneration};})()`,context);
@@ -153,6 +154,7 @@ test('selecting a cached track advances generation and rejects an older response
   assert.equal(result.state.fetchedAt,700);assert.equal(result.state.checkedAt,640);
   assert.equal(result.rejected,false);assert.equal(result.generation,5);
   assert.equal(replayInvalidations,1);
+  assert.deepEqual(warmed,[true]);
 });
 
 test('newer published track metadata bypasses an apparently fresh local cache',()=>{

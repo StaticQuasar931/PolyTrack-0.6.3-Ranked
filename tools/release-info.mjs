@@ -1,13 +1,13 @@
 const releaseInfo = {
-  "number": 581,
+  "number": 582,
   "version": "0.6.3",
-  "revision": 486,
+  "revision": 487,
   "notes": [
-    "Shift + 1 now switches from Community to Official tracks instead of opening a random track. Shift + 2 and Shift + 3 still open Community and Custom.",
-    "Type normally in the search box. Outside it, press ? to pick a random track from the current Community list."
+    "Watch your saved personal best even if you lose connection after opening a leaderboard. This tab keeps your last stock PB course for playback after a reload.",
+    "Replay controls keep their icons when their image files are offline."
   ],
-  "preparedAt": "2026-12-19T09:30:08.353Z",
-  "committedAt": "2026-12-19T09:30:09.000Z"
+  "preparedAt": "2026-12-19T10:33:01.957Z",
+  "committedAt": "2026-12-19T10:33:02.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
