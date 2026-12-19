@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 585,
+  "number": 586,
   "version": "0.6.3",
-  "revision": 490,
+  "revision": 491,
   "notes": [
-    "Holding two number keys on an event leaderboard now selects the rows you see, including your saved best at the top."
+    "The Track of the Week card now shows your best time for this event instead of your all-time track record."
   ],
-  "preparedAt": "2026-12-19T19:11:08.836Z",
-  "committedAt": "2026-12-19T19:11:09.000Z"
+  "preparedAt": "2026-12-19T23:03:28.001Z",
+  "committedAt": "2026-12-19T23:03:29.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
