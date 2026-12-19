@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {Socket} from 'node:net';
-import {eventRunErpPresentation,decorateEventErpBadge,eventPeriodDisplayName,eventRpFilterRows,sourceBoundEventPlacement,eventRowVerified,preferPermanentRollingSource,permanentRollingPolicy} from './client.mjs';
+import {savedAwardPeriods,eventRunErpPresentation,decorateEventErpBadge,eventPeriodDisplayName,eventRpFilterRows,sourceBoundEventPlacement,eventRowVerified,preferPermanentRollingSource,permanentRollingPolicy} from './client.mjs';
 import {capturedEventRp} from '../workers/ranked/src/events.js';
 globalThis.fetch=()=>assert.fail('Zero network in ERP UI tests');Socket.prototype.connect=globalThis.fetch;
 const hash=n=>n.toString(16).padStart(64,'0');
@@ -87,12 +87,12 @@ test('source-bound placement rejects contradictory row identity and held proof',
  assert.equal(sourceBoundEventPlacement({...b,entries:[{...b.entries[0],...change},b.entries[1]]},p,hash(1),100,1),null);
 });
 
-function totalsHarness({delay=false}={}){
- let account=hash(1),epoch=1,resolve;const output=[],requests=[],disk=new Map(),p=period('daily'),gate=delay?new Promise(done=>resolve=done):null;
- const context={totalsMemo:null,totalsBoardRequests:new Map(),permanentAcceptedSource:null,dialog:{},requestId:0,selected:null,
+function totalsHarness({delay=false,kind='daily',readBoard}={}){
+ let account=hash(1),epoch=1,resolve;const output=[],requests=[],disk=new Map(),p=period(kind),gate=delay?new Promise(done=>resolve=done):null;
+ const context={savedAwardPeriods,totalsMemo:null,totalsBoardRequests:new Map(),permanentAcceptedSource:null,dialog:{},requestId:0,selected:null,
   catalog:{periods:[p]},now:()=>5000,shell(){},selectView(){},body:html=>output.push(html),
   bridge:{accountId:()=>account,normalEventSnapshotEpoch:()=>epoch,readTotals:async()=>totals,
-   readStaticArchiveCatalog:async()=>({archives:[]}),readStaticEventSnapshot:async id=>{requests.push(id);await gate;return {period:p,entries:[row(1,{rp:100})]};},
+   readStaticArchiveCatalog:async()=>({archives:[]}),readStaticEventSnapshot:async id=>{requests.push(id);await gate;return readBoard?readBoard(p,requests.length):{period:p,entries:[row(1,{rp:100})]};},
    readSnapshot:()=>assert.fail('No live event fetch'),readReplay:()=>assert.fail('No replay prefetch'),
    openRankedEvents:()=>assert.fail('Do not route filter UI into the parent monolith')},
   preferPermanentRollingSource,permanentRollingPolicy,eventRpFilterRows,EVENT_RECORD_HASH:/^[a-f0-9]{64}$/,STORE:'events',
@@ -105,6 +105,44 @@ test('real totals filter controller uses fixed static catalog boards only and ex
  const h=totalsHarness();await h.run('all');assert.ok(h.output.at(-1).includes('Seasonal (no RHR)'));assert.match(h.output.at(-1),/Per-racer Rolling Hills ERP/);
  assert.match(h.output.at(-1),/4 events/);await h.run('daily');assert.deepEqual(h.requests,['daily-fixture']);
  assert.match(h.output.at(-1),/not lifetime totals/);await h.run('daily');assert.equal(h.requests.length,1,'static reads reused, no replay reads');
+});
+for(const [kind,failure] of [['weekly','unavailable'],['kodub','rejected'],['daily','wrong period']]){
+ test('saved '+kind+' ERP can recover after '+failure+' without caching the failed read',async()=>{
+  const h=totalsHarness({kind,readBoard(p,attempt){
+   if(attempt===1){
+    if(failure==='unavailable')return null;
+    if(failure==='rejected')throw Error('Temporary outage');
+    return {period:{...p,startsAt:p.startsAt-1},entries:[row(1,{rp:77})]};
+   }
+   return {period:p,entries:[row(1,{rp:100})]};
+  }});
+  await h.run(kind);
+  assert.match(h.output.at(-1),/0 of 1 catalog events/);
+  assert.doesNotMatch(h.output.at(-1),/77 ERP/);
+  await h.run('all');
+  assert.equal(h.requests.length,1,'no automatic retry from lifetime view');
+  await h.run(kind);
+  assert.match(h.output.at(-1),/1 of 1 catalog events/);
+  assert.match(h.output.at(-1),/100 ERP/);
+  await h.run(kind);
+  assert.deepEqual(h.requests,[kind+'-fixture',kind+'-fixture'],'reuse the recovered board');
+ });
+}
+test('two overlapping saved ERP filters share a single board request',async()=>{
+ const h=totalsHarness({delay:true,kind:'weekly'}),first=h.run('weekly');
+ for(let i=0;i<30&&!h.requests.length;i++)await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(h.requests.length,1);
+ const second=h.run('weekly');await new Promise(resolve=>setImmediate(resolve));
+ h.resolve();await Promise.all([first,second]);
+ assert.equal(h.requests.length,1);
+ assert.equal(h.output.filter(html=>html.includes('100 ERP')).length,1);
+});
+test('a matching empty saved board is a successful ERP read',async()=>{
+ const h=totalsHarness({readBoard:p=>({period:p,entries:[]})});
+ await h.run('daily');await h.run('daily');
+ assert.equal(h.requests.length,1);
+ assert.match(h.output.at(-1),/1 of 1 catalog events/);
+ assert.match(h.output.at(-1),/No published awards/);
 });
 for(const change of ['account','epoch'])test('ERP filter publication discards delayed static results after '+change+' changes',async()=>{
  const h=totalsHarness({delay:true}),work=h.run('daily');

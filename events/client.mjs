@@ -1,5 +1,5 @@
-import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=488';
-import {readSavedArchiveTrack} from './archive-track.mjs?v=488';
+import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=489';
+import {readSavedArchiveTrack} from './archive-track.mjs?v=489';
 import {preparePublishedEventGhost} from './public-replay.mjs?v=485';
 import {getPlaybackWorkerBridge} from '../tools/playback-worker-bridge.mjs';
 const {connectSavedPlayback,createSavedPractice,decoratePracticeRow}=(()=>{
@@ -308,9 +308,9 @@ import {createEventSession,keepEventBest,matchingEventRuns} from './session.mjs'
 import {installNativeLocalBinding} from './native-binding.mjs?v=153';
 import {installFinishCapture} from './native-finish.mjs?v=485';
 import {prepareOwnEventGhost} from './native-replay.mjs?v=485';
-import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=488';
-import {finishOrdinal} from '../tools/finish-presentation.mjs?v=488';
-import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=488';
+import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=489';
+import {finishOrdinal} from '../tools/finish-presentation.mjs?v=489';
+import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=489';
 const eventAwardRowRestricted=row=>publishedEventAwardPresentation(row).status==='held';
 const STORE='polytrack-062-events-v1',QUEUE=STORE+'-queue',BEST=STORE+'-best';
 const SUBMISSION_RETRY=STORE+'-submission-retry-v1';
@@ -3277,8 +3277,10 @@ export function installEvents(bridge){
               const request=Promise.resolve().then(()=>bridge.readStaticEventSnapshot(period.id)).catch(()=>null);
               totalsBoardRequests.set(key,request);if(totalsBoardRequests.size>256)totalsBoardRequests.delete(totalsBoardRequests.keys().next().value);
             }
-            const board=await totalsBoardRequests.get(key);
+            const request=totalsBoardRequests.get(key),board=await request;
             if(board?.period&&['id','kind','trackId','startsAt','endsAt'].every(field=>board.period[field]===period[field])&&Array.isArray(board.entries))boards.push(board);
+            // Let the snapshot reader enforce backoff. Only reuse a matching board, never a failed read.
+            else if(totalsBoardRequests.get(key)===request)totalsBoardRequests.delete(key);
           }
         }));
       }
