@@ -106,16 +106,18 @@ jobs:
           packed="$RUNNER_TEMP/artifact.tar.gz"
           git archive --format=tar --output="$raw" HEAD
           node tools/group-pages-tar.mjs "$raw" "$packed"
-          tar -tf "$raw" | LC_ALL=C sort > "$RUNNER_TEMP/raw.paths"
-          tar -tzf "$packed" | LC_ALL=C sort > "$RUNNER_TEMP/packed.paths"
-          cmp "$RUNNER_TEMP/raw.paths" "$RUNNER_TEMP/packed.paths"
-          for p in index.html snapshot-current.json "$generation/index.json" "$generation/bootstrap-fast.json"; do
-            test "$(tar -xOf "$raw" "$p" | sha256sum)" = "$(tar -xzOf "$packed" "$p" | sha256sum)"
-          done
           test "$(stat -c '%s' "$packed")" -le 975000000
-          # Match the Pages uploader's single raw tar entry in the outer ZIP.
+          # Decompress once and verify the same tar that Pages will upload.
           gzip -dc "$packed" > "$RUNNER_TEMP/artifact.tar"
           test "$(stat -c '%s' "$RUNNER_TEMP/artifact.tar")" -eq "$(stat -c '%s' "$raw")"
+          tar -tf "$raw" | LC_ALL=C sort > "$RUNNER_TEMP/raw.paths"
+          tar -tf "$RUNNER_TEMP/artifact.tar" | LC_ALL=C sort > "$RUNNER_TEMP/packed.paths"
+          cmp "$RUNNER_TEMP/raw.paths" "$RUNNER_TEMP/packed.paths"
+          for p in index.html snapshot-current.json "$generation/index.json" "$generation/bootstrap-fast.json"; do
+            source_sha="$(tar -xOf "$raw" "$p" | sha256sum)"
+            upload_sha="$(tar -xOf "$RUNNER_TEMP/artifact.tar" "$p" | sha256sum)"
+            test "$source_sha" = "$upload_sha"
+          done
           echo ready=true >> "$GITHUB_OUTPUT"
           printf 'Built %s with %s unchanged paths and %s bytes. No Firebase access.\n' "$SOURCE" "$(wc -l < "$RUNNER_TEMP/raw.paths")" "$(stat -c '%s' "$packed")" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
