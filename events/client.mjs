@@ -1,5 +1,5 @@
-import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=489';
-import {readSavedArchiveTrack} from './archive-track.mjs?v=489';
+import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=490';
+import {readSavedArchiveTrack} from './archive-track.mjs?v=490';
 import {preparePublishedEventGhost} from './public-replay.mjs?v=485';
 import {getPlaybackWorkerBridge} from '../tools/playback-worker-bridge.mjs';
 const {connectSavedPlayback,createSavedPractice,decoratePracticeRow}=(()=>{
@@ -308,9 +308,9 @@ import {createEventSession,keepEventBest,matchingEventRuns} from './session.mjs'
 import {installNativeLocalBinding} from './native-binding.mjs?v=153';
 import {installFinishCapture} from './native-finish.mjs?v=485';
 import {prepareOwnEventGhost} from './native-replay.mjs?v=485';
-import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=489';
-import {finishOrdinal} from '../tools/finish-presentation.mjs?v=489';
-import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=489';
+import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=490';
+import {finishOrdinal} from '../tools/finish-presentation.mjs?v=490';
+import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=490';
 const eventAwardRowRestricted=row=>publishedEventAwardPresentation(row).status==='held';
 const STORE='polytrack-062-events-v1',QUEUE=STORE+'-queue',BEST=STORE+'-best';
 const SUBMISSION_RETRY=STORE+'-submission-retry-v1';
@@ -3546,6 +3546,17 @@ export function installEvents(bridge){
     if(archiveIntent?.interim){
       const view=nativeView,practice=view?.practice;
       if(!practice||view.interim!==archiveIntent.interim)return;
+      // A digit addresses a visible button. A range must count the same private
+      // PB as row one without adding it to the published field or top shortcuts.
+      if(!fromTop&&!explicitRows&&view.page===0&&view.personal&&
+         view.board.querySelector(':scope > .container > button.main')?.dataset.sqEventDevice==='true'){
+        if(!view.personal.current())return;
+        const mine=view.personal.row;
+        const range=[mine,...practice.rows.slice(0,9)].slice(first-1,last);
+        // If both attempts are in range, use the first one (one car per owner).
+        practice.group(first===1?range.filter(row=>row===mine||row.accountId!==mine.accountId):range);
+        return;
+      }
       const offset=fromTop?0:view.page*20;
       practice.group((explicitRows||practice.rows.slice(offset+first-1,offset+last)).slice(0,10));
       if(fromTop)view.changePage?.(0);

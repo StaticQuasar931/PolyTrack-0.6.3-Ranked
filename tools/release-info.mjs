@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 584,
+  "number": 585,
   "version": "0.6.3",
-  "revision": 489,
+  "revision": 490,
   "notes": [
-    "If saved event results fail to load, reopening a Daily, Weekly or Kodub filter in Event RP now retries missing results after the connection recovers."
+    "Holding two number keys on an event leaderboard now selects the rows you see, including your saved best at the top."
   ],
-  "preparedAt": "2026-12-19T16:26:50.184Z",
-  "committedAt": "2026-12-19T16:26:51.000Z"
+  "preparedAt": "2026-12-19T19:11:08.836Z",
+  "committedAt": "2026-12-19T19:11:09.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
