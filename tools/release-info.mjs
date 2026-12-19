@@ -1,15 +1,13 @@
 const releaseInfo = {
-  "number": 580,
+  "number": 581,
   "version": "0.6.3",
-  "revision": 485,
+  "revision": 486,
   "notes": [
-    "Timed event finishes keep the usual time and PB animation without upload messages over the result. If entry is refused, check the event board for the reason.",
-    "A saved event recording can show your racer name even when the profile cache is unavailable.",
-    "Your fastest saved event replay stays available for Watch after Retry and reload. When several new runs reconnect together, your best gets priority.",
-    "New timed PB recordings keep the car parts you used, even after you edit your car."
+    "Shift + 1 now switches from Community to Official tracks instead of opening a random track. Shift + 2 and Shift + 3 still open Community and Custom.",
+    "Type normally in the search box. Outside it, press ? to pick a random track from the current Community list."
   ],
-  "preparedAt": "2026-12-19T08:24:47.554Z",
-  "committedAt": "2026-12-19T08:24:48.000Z"
+  "preparedAt": "2026-12-19T09:30:08.353Z",
+  "committedAt": "2026-12-19T09:30:09.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

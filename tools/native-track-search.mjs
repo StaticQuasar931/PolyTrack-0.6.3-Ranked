@@ -187,6 +187,9 @@ export function enhanceNativeTrackSearch({document,metadata=[]}={}){
     if(blocked())return;
     const pane=activeCommunity(),input=pane?.closest('.track-selection-ui')?.querySelector('.search-bar-container input');
     if(!input?.getClientRects().length||input.disabled||(inSearch&&target!==input))return;
+    // On US keyboards Shift+1 is also '!'. Leave tab chords to the native menu handler.
+    if(event.shiftKey&&/^Digit[1-3]$/.test(event.code)&&
+       pane.closest('.track-selection-ui')?.querySelectorAll(':scope > .image-button-container > button').length>=3)return;
     if(inSearch&&['Backspace','Delete'].includes(event.key)){event.stopPropagation();return;}
     const owned=target?.closest?.('[aria-keyshortcuts]')?.getAttribute('aria-keyshortcuts')?.toLowerCase().split(/\s+/).includes(event.key.toLowerCase());
     const clear=!owned&&!event.shiftKey&&(event.key==='Escape'||(!inSearch&&event.key.toLowerCase()==='x'));

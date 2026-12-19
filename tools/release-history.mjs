@@ -2,17 +2,27 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 580,
+    "number": 581,
     "version": "0.6.3",
-    "revision": 485,
+    "revision": 486,
     "notes": [
-      "Timed event finishes keep the usual time and PB animation without upload messages over the result. If entry is refused, check the event board for the reason.",
-      "A saved event recording can show your racer name even when the profile cache is unavailable.",
-      "Your fastest saved event replay stays available for Watch after Retry and reload. When several new runs reconnect together, your best gets priority.",
-      "New timed PB recordings keep the car parts you used, even after you edit your car."
+      "Shift + 1 now switches from Community to Official tracks instead of opening a random track. Shift + 2 and Shift + 3 still open Community and Custom.",
+      "Type normally in the search box. Outside it, press ? to pick a random track from the current Community list."
     ]
   },
   "entries": [
+    {
+      "number": 580,
+      "title": "Keep timed PBs and replay delivery intact through retries and reloads",
+      "commit": "ec0b2255406a1b035ec4c62586c27606b3404ba9",
+      "committedAt": "2026-12-19T08:24:48.000Z",
+      "notes": [
+        "Timed event finishes keep the usual time and PB animation without upload messages over the result. If entry is refused, check the event board for the reason.",
+        "A saved event recording can show your racer name even when the profile cache is unavailable.",
+        "Your fastest saved event replay stays available for Watch after Retry and reload. When several new runs reconnect together, your best gets priority.",
+        "New timed PB recordings keep the car parts you used, even after you edit your car."
+      ]
+    },
     {
       "number": 579,
       "title": "Keep unplaced track PBs watchable without inventing first place",
@@ -201,15 +211,6 @@ const historyData = {
       "committedAt": "2026-12-12T19:19:27.000Z",
       "notes": [
         "Personal bests now show a provisional place at the finish when the published field supports it, even when signed out. A delayed comparison can appear without leaving the results screen."
-      ]
-    },
-    {
-      "number": 559,
-      "title": "Authenticate compact event snapshots during replay recovery",
-      "commit": "64e38eb6ad25fddaba1299038870778c8f9dbaad",
-      "committedAt": "2026-12-12T17:25:58.000Z",
-      "notes": [
-        "Fixed a problem that blocked event standings checks and replay recovery on newer snapshots. Pending runs still need verification. This update does not change standings or award points."
       ]
     }
   ],
