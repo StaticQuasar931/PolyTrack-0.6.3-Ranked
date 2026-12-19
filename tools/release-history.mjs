@@ -2,15 +2,25 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 581,
+    "number": 582,
     "version": "0.6.3",
-    "revision": 486,
+    "revision": 487,
     "notes": [
-      "Shift + 1 now switches from Community to Official tracks instead of opening a random track. Shift + 2 and Shift + 3 still open Community and Custom.",
-      "Type normally in the search box. Outside it, press ? to pick a random track from the current Community list."
+      "Watch your saved personal best even if you lose connection after opening a leaderboard. This tab keeps your last stock PB course for playback after a reload.",
+      "Replay controls keep their icons when their image files are offline."
     ]
   },
   "entries": [
+    {
+      "number": 581,
+      "title": "Restore direct track tab shortcuts from Community search",
+      "commit": "59c8c6782978b7b854fbb20a98adaf9f2e1c06af",
+      "committedAt": "2026-12-19T09:30:09.000Z",
+      "notes": [
+        "Shift + 1 now switches from Community to Official tracks instead of opening a random track. Shift + 2 and Shift + 3 still open Community and Custom.",
+        "Type normally in the search box. Outside it, press ? to pick a random track from the current Community list."
+      ]
+    },
     {
       "number": 580,
       "title": "Keep timed PBs and replay delivery intact through retries and reloads",
@@ -202,15 +212,6 @@ const historyData = {
         "Ranked snapshot 102 adds 2,380 verified results and 567 faster personal bests across 78 tracks. Overall scores and profiles have been recalculated.",
         "Eleven archived events gain 126 results and four improved times. Event RP includes these corrections once.",
         "This is a scoped update through Dec 12, 21:58 UTC. It includes 26 equipped Workshop changes. Other boards and unsupported results retain their previous published data."
-      ]
-    },
-    {
-      "number": 560,
-      "title": "Show evidence-backed provisional PB placement at the native finish",
-      "commit": "c21ddbabcd6bdf48fbffa0249389be3a500118a1",
-      "committedAt": "2026-12-12T19:19:27.000Z",
-      "notes": [
-        "Personal bests now show a provisional place at the finish when the published field supports it, even when signed out. A delayed comparison can appear without leaving the results screen."
       ]
     }
   ],
