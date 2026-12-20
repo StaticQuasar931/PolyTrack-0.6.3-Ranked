@@ -1,14 +1,12 @@
 const releaseInfo = {
-  "number": 587,
+  "number": 588,
   "version": "0.6.3",
-  "revision": 492,
+  "revision": 493,
   "notes": [
-    "Switching Garage profiles keeps new results and replays with the right driver.",
-    "Your car keeps its Workshop parts on Retry and Next Track, even with another profile open in a second tab.",
-    "Watch keeps the original paint on new personal bests after you change cars."
+    "Event RP and track leaderboards retry once if a standings file is briefly unavailable."
   ],
-  "preparedAt": "2026-12-20T00:57:19.982Z",
-  "committedAt": "2026-12-20T00:57:21.000Z"
+  "preparedAt": "2026-12-20T02:20:23.779Z",
+  "committedAt": "2026-12-20T02:20:24.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

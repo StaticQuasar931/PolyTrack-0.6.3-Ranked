@@ -132,11 +132,19 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
   }
   function isTransientFailure(error){return Boolean(error&&(transientFetchErrors.has(error)||integrityErrors.has(error)||error.status===429||(error.status>=500&&error.status<=599)));}
   function integrityError(message){const error=Error(message);integrityErrors.add(error);return error;}
-  async function retryIntegrity(url,cache,read){
-    const attempts=badCacheUrls.has(url.href)?1:2;
+  const busyBoards=new WeakSet();
+  let trackPageRetryAt=0;
+  async function readStaticAsset(url,cache,read){
+    const epoch=generation,attempts=badCacheUrls.has(url.href)?1:2;
     for(let attempt=0;attempt<attempts;attempt++){
-      try{return await read(badCacheUrls.has(url.href)?'reload':cache);}
+      try{return await read(attempt>0||badCacheUrls.has(url.href)?'reload':cache);}
       catch(error){
+        // A short outage and an integrity failure share the same two-attempt limit.
+        if(busyBoards.has(error)&&attempt+1<attempts){
+          await new Promise(resolve=>setTimeout(resolve,400));
+          if(epoch!==generation)throw generationChanged;
+          continue;
+        }
         if(!integrityErrors.has(error))throw error;
         badCacheUrls.add(url.href);if(badCacheUrls.size>256)badCacheUrls.delete(badCacheUrls.values().next().value);
         if(attempt+1===attempts)throw error;
@@ -154,7 +162,7 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
       const requestedBase=packageBase,requestedGeneration=generation;
       const url=new URL(compact&&optimizedIndex&&!fastIndexDisabled?'bootstrap-fast.json':compact?'bootstrap-index.json':'index.json',requestedBase);
       const indexCache=/\/public-snapshots[1-9]\d*\/$/.test(requestedBase.pathname)?'force-cache':'default';
-      const request=retryIntegrity(url,indexCache,async cache=>{
+      const request=readStaticAsset(url,indexCache,async cache=>{
         let response=await fetchSnapshot(url,{credentials:'omit',cache,signal:AbortSignal.timeout(5000)});
         if(compact&&optimizedIndex&&!fastIndexDisabled&&(response.status===404||response.status===410))response=await fetchSnapshot(new URL('bootstrap-index.json',requestedBase),{credentials:'omit',cache,signal:AbortSignal.timeout(5000)});
         if(compact&&(response.status===404||response.status===410))return null;
@@ -290,7 +298,7 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
         packageBase=nextBase;packagePublishedAt=0;payloadMapping=null;
         generation++;fastIndexDisabled=false;certifiedScope=null;firstPages=null;
         indexRequest=null;bootstrapRequest=null;
-        indexFailures.clear();badCacheUrls.clear();lookupCache.clear();lookupPending.clear();lookupRetryAt.clear();
+        indexFailures.clear();badCacheUrls.clear();lookupCache.clear();lookupPending.clear();lookupRetryAt.clear();trackPageRetryAt=0;
         // Retired requests may finish later, but their epoch cannot write these caches.
         pending.clear();payloadPending.clear();saved.clear();retryAt.clear();manifestValue=null;
         // Notify once after invalidation. Do not await callbacks that may read the new package.
@@ -317,13 +325,25 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
     const diskKey=new URL('../__polytrack_snapshot_cache__/'+record.sha256+'.bin',pack.base).href;
     const payloadKey=requestedGeneration+'|'+url.href+'|'+record.decodedBytes;
     if(payloadPending.has(payloadKey))return payloadPending.get(payloadKey);
-    const request=retryIntegrity(url,'force-cache',async cache=>{
+    const request=readStaticAsset(url,'force-cache',async cache=>{
     let response=null,fromDisk=false;
     const cached=cache==='reload'?{disk:null,response:null}:await cachedCompressedResponse(diskKey);
     const disk=cached.disk;response=cached.response;fromDisk=Boolean(response);
     // Cold WebGL startup can delay a larger immutable body; keep short index/pointer limits.
     if(!response)response=await fetchSnapshot(url,{credentials:'omit',cache,signal:AbortSignal.timeout(SNAPSHOT_CHUNK_TIMEOUT_MS)});
-    if(!response.ok){const error=Error('Snapshot unavailable');error.status=response.status;error.base=pack.base.href;throw error;}
+    if(!response.ok){
+      const error=Error('Snapshot unavailable');error.status=response.status;error.base=pack.base.href;
+      if(response.status===503&&!fromDisk&&cache!=='reload'&&!response.redirected&&
+        requestedGeneration===generation&&!response.headers?.has('Retry-After')){
+        if(logical==='event-totals.json')busyBoards.add(error);
+        // Do not amplify a host outage across all pages of a large track.
+        else if(logical.startsWith('track-pages/')&&now()>=trackPageRetryAt){
+          trackPageRetryAt=now()+SHORT_RETRY_MS;
+          busyBoards.add(error);
+        }
+      }
+      throw error;
+    }
     const bytes=new Uint8Array(await responseBody(response,'arrayBuffer'));if(bytes.length>2*1024*1024)throw integrityError('Snapshot payload too large');
     const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
     if(hash!==record.sha256){if(fromDisk)await disk.delete(diskKey).catch(()=>{});throw integrityError('Snapshot checksum mismatch');}
