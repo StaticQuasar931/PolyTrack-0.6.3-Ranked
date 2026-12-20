@@ -2,14 +2,24 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 594,
+    "number": 595,
     "version": "0.6.3",
-    "revision": 499,
+    "revision": 500,
     "notes": [
-      "Daily and Weekly events can recover if a schedule file fails to load the first time."
+      "Past Events now includes six verified personal bests and their replays for the December 7 Planet 97 Daily.",
+      "Event RP includes 301 points from those results. Other event boards and track rankings are unchanged."
     ]
   },
   "entries": [
+    {
+      "number": 594,
+      "title": "Recover a missed timed-event menu load without polling or losing a good file",
+      "commit": "db0d3b9c7006b2a3874128f67f3d23e2daef9dc6",
+      "committedAt": "2026-12-20T08:51:51.000Z",
+      "notes": [
+        "Daily and Weekly events can recover if a schedule file fails to load the first time."
+      ]
+    },
     {
       "number": 593,
       "title": "Keep same-owner event playback faithful to its recorded appearance",
@@ -194,16 +204,6 @@ const historyData = {
       "notes": [
         "New racers can set up Ranked from a timed event. Linked racers can restore their existing sign-in there.",
         "Play checks the current racer and event before starting. If another tab changes profiles, reopen the game with the right racer."
-      ]
-    },
-    {
-      "number": 574,
-      "title": "Check timed event entry and preserve exact finish receipts",
-      "commit": "f636c3af90427c433175ed5f239fe1612c0b8ea3",
-      "committedAt": "2026-12-14T00:19:47.000Z",
-      "notes": [
-        "Play now checks entry for Daily, Weekly and Kodub events before driving, even when saved standings are not published yet.",
-        "Timed finishes save a replay and show submission and verification status. Reopening checks missing receipts without sending another run."
       ]
     }
   ],

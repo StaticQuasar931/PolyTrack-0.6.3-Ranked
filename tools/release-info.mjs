@@ -1,12 +1,13 @@
 const releaseInfo = {
-  "number": 594,
+  "number": 595,
   "version": "0.6.3",
-  "revision": 499,
+  "revision": 500,
   "notes": [
-    "Daily and Weekly events can recover if a schedule file fails to load the first time."
+    "Past Events now includes six verified personal bests and their replays for the December 7 Planet 97 Daily.",
+    "Event RP includes 301 points from those results. Other event boards and track rankings are unchanged."
   ],
-  "preparedAt": "2026-12-20T08:51:49.585Z",
-  "committedAt": "2026-12-20T08:51:51.000Z"
+  "preparedAt": "2026-12-20T22:46:24.204Z",
+  "committedAt": "2026-12-20T22:46:25.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

@@ -166,7 +166,8 @@ function validateTrackArtifact(value, id) {
 // from the selected generation, not an optional flag in a supplied payload.
 const scopedCredit = new Map([
   ['public-snapshots102','becc39e208a75539abf855b84077d04dbf38cdfe6b9e7dc06474efc1887a19ec'],
-  ['public-snapshots103','880a356673944ba907eb549e82e86f7764f5b1b26eb0d18774abeafbe3a6cd39']
+  ['public-snapshots103','880a356673944ba907eb549e82e86f7764f5b1b26eb0d18774abeafbe3a6cd39'],
+  ['public-snapshots104','d9ad8437a7832234aae5744908fed71012527a7db97ba520107fe7e8e1af0df4']
 ]);
 export function requireScopedEventAdmission(directory,indexSha256,totals) {
   const expected = scopedCredit.get(directory);
@@ -177,7 +178,7 @@ export function requireScopedEventAdmission(directory,indexSha256,totals) {
         overlay.permanentSource!=='previous-published-unchanged' ||
         !Number.isSafeInteger(predecessor) || directory!=='public-snapshots'+(predecessor+1))
       throw Error('Unapproved scoped event credit binding');
-  } else if (predecessor===101 || predecessor===102 || [...scopedCredit.values()].includes(indexSha256)) {
+  } else if (predecessor===101 || predecessor===102 || predecessor===103 || [...scopedCredit.values()].includes(indexSha256)) {
     throw Error('Scoped credit cannot be reused for a different generation');
   }
 }

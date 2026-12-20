@@ -20,12 +20,23 @@ const predecessor102 = Object.freeze({
   indexSha256:'becc39e208a75539abf855b84077d04dbf38cdfe6b9e7dc06474efc1887a19ec',
   totalsSha256:'19af83f459b51475e9808f2eafe634e2536b66683443dd897446ea7a9a902f20'
 });
-// These two final boards are independently bound to the 102 ledger extension.
-// A period absent from the previous index is not generally safe to credit.
-const additions = Object.freeze({
-  d_20261120:'d1d2cf2696be7bce1862df3a1bff2bacbf7127cd88840d67a3b42b6bdbb66b47',
-  w_20261130:'a2e4ba0cf799b1add979e7f9ae9b42be108595d9b02cc618ddc074f1bd02828e'
+const predecessor103 = Object.freeze({
+  kind:'hash-pinned-published-current',generation:103,currentdir:'public-snapshots103',publishedAt:1797130588184,
+  pointerSha256:'a4d9b14859e9b8a1eb82c46e0b17bd8e1009b252c95c9cfc6040be52c94978b7',
+  indexSha256:'880a356673944ba907eb549e82e86f7764f5b1b26eb0d18774abeafbe3a6cd39',
+  totalsSha256:'d0b043c5e1a9300e31407e3594ffadb7be5b49b14ab28a8286a76197b9e029e9'
 });
+// Historical credit is scoped to the independently reviewed predecessor,
+// exact final boards and resulting totals, never inferred from an absent key.
+const recoveries = [
+  {predecessor:predecessor102,totals:'01fc79107f4a91a8fe1da0561acadb69412814f9e35ed6498935744311eefcc9',boards:{
+    d_20261120:'d1d2cf2696be7bce1862df3a1bff2bacbf7127cd88840d67a3b42b6bdbb66b47',
+    w_20261130:'a2e4ba0cf799b1add979e7f9ae9b42be108595d9b02cc618ddc074f1bd02828e'
+  }},
+  {predecessor:predecessor103,totals:'30667589533bbd3996659c77a6c98fe081aa1d0317e56fbb011b1e432603d7b1',boards:{
+    d_20261207:'95b1bfb950d0a364ff6d7dc0d9e749089c630f20297dc4dcd7b3ee07541340d3'
+  }}
+];
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const rolling = 'permanent-rolling-hills';
 const requireValid = (ok,field) => {if(!ok)throw Error('Invalid native retained '+field);};
@@ -42,10 +53,11 @@ function reconcile(prior,incoming,before,after,held,recovered) {
   }]));
   requireValid(expected.size===prior.entries.length && incoming.eventCountVersion===2,'totals format');
   const retained=[];
-  requireValid(before.size+(recovered?2:0)===after.size && before.has(rolling),'board coverage');
+  const additions=recovered ? Object.entries(recovered.boards) : [];
+  requireValid(before.size+additions.length===after.size && before.has(rolling),'board coverage');
   if(recovered){
-    requireValid(hash(JSON.stringify(incoming)+'\n')==='01fc79107f4a91a8fe1da0561acadb69412814f9e35ed6498935744311eefcc9','approved totals');
-    for(const [id,approved] of Object.entries(additions)){
+    requireValid(hash(JSON.stringify(incoming)+'\n')===recovered.totals,'approved totals');
+    for(const [id,approved] of additions){
       const board=after.get(id);
       requireValid(!before.has(id) && board?.id===id && board.period?.id===id && board.complete===true &&
         board.entries.length===board.totalEntries && hash(JSON.stringify(board)+'\n')===approved,'approved archive');
@@ -104,8 +116,8 @@ function reconcile(prior,incoming,before,after,held,recovered) {
 
 export async function checkRetainedEventCredit(root, incoming, boards) {
   const overlay=incoming.nativeEventOverlay;
-  const recovered=same(overlay.publishedBaseline,predecessor102);
-  const predecessor=recovered?predecessor102:predecessor101;
+  const recovered=recoveries.find(record=>same(overlay.publishedBaseline,record.predecessor));
+  const predecessor=recovered?.predecessor??predecessor101;
   requireValid(overlay.permanentSource==='previous-published-unchanged' && overlay.rollingSource &&
     same(overlay.publishedBaseline,predecessor),'predecessor');
   const pointerFile=path.resolve(root,'snapshot-current.json');
