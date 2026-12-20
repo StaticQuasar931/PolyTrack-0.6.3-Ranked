@@ -49,6 +49,35 @@ function readerFixture(f, { bootstrap = true, intercept, now } = {}) {
   return { read, requests, count: filename => requests.filter(request => request.filename === filename).length };
 }
 
+test('recover one failed packed track page without re-reading its neighbors or changing ranks', async t => {
+  const f = await fixture(t);
+  const pages = [1, 2, 3].map(n => f.index.files[`track-pages/${id}/${n}.json`].path);
+  let fail = true;
+  const h = readerFixture(f, { intercept: file => {
+    if (file === pages[1] && fail) { fail = false; return new Response('', { status: 503 }); }
+  } });
+  const sorted = await Promise.all([1, 2, 3, 2].map(n => h.read('track-page', id, n)));
+  assert.deepEqual(sorted.map(item => item?.entries[0].rank), [1, 101, 201, 101]);
+  assert.deepEqual(pages.map(h.count), [1, 2, 1]);
+  assert.equal(h.requests.filter(r => r.filename === pages[1])[1].options.cache, 'reload');
+  assert.equal((await h.read('track-page', id, 2))._dataSource, 'cached');
+});
+
+test('an outage across multiple track pages gets one extra request, not one per page', async t => {
+  const f = await fixture(t);
+  const pages = [1, 2, 3].map(n => f.index.files[`track-pages/${id}/${n}.json`].path);
+  let now = 0;
+  const h = readerFixture(f, {
+    now: () => now,
+    intercept: file => pages.includes(file) && new Response('', { status: 503 })
+  });
+  const read = () => Promise.all([1, 2, 3].map(n => h.read('track-page', id, n)));
+  assert.deepEqual(await read(), [null, null, null]);
+  now = 29999;
+  assert.deepEqual(await read(), [null, null, null]);
+  assert.deepEqual(pages.map(h.count).sort(), [1, 1, 2]);
+});
+
 test('100-row pages and top-15 preview keep global ordinal ranks across both cut points', () => {
   const source = board(), original = structuredClone(source);
   source.entries.reverse();

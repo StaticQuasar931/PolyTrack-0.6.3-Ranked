@@ -1,16 +1,25 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 587,
+    "number": 588,
     "version": "0.6.3",
-    "revision": 492,
+    "revision": 493,
     "notes": [
-      "Switching Garage profiles keeps new results and replays with the right driver.",
-      "Your car keeps its Workshop parts on Retry and Next Track, even with another profile open in a second tab.",
-      "Watch keeps the original paint on new personal bests after you change cars."
+      "Event RP and track leaderboards retry once if a standings file is briefly unavailable."
     ]
   },
   "entries": [
+    {
+      "number": 587,
+      "title": "Keep Workshop parts with the driver and paint with the recorded PB",
+      "commit": "40d022af0233eb8481a306ce221ba3e0e781852e",
+      "committedAt": "2026-12-20T00:57:21.000Z",
+      "notes": [
+        "Switching Garage profiles keeps new results and replays with the right driver.",
+        "Your car keeps its Workshop parts on Retry and Next Track, even with another profile open in a second tab.",
+        "Watch keeps the original paint on new personal bests after you change cars."
+      ]
+    },
     {
       "number": 586,
       "title": "Show the current event best on the Kodub weekly card",
@@ -196,16 +205,6 @@
       "notes": [
         "Choose a saved Weekly or Kodub Weekly ghost to Watch or race in practice. Only the replays you select are downloaded.",
         "Use R for a faster saved rival or X for first place and your saved event ghost if available. Practice saves stay on this device and never award Event RP."
-      ]
-    },
-    {
-      "number": 566,
-      "title": "Start timed practice with Space without activating Back or launching twice",
-      "commit": "50e5d5783718a79e90c0397a429963cae3538516",
-      "committedAt": "2026-12-13T08:15:46.000Z",
-      "notes": [
-        "Press Space on a saved Daily, Weekly or Kodub Weekly preview to start practice. Opening the leaderboard no longer puts the shortcut on Back.",
-        "Holding Space starts one race. Back and the other buttons still work when you focus them yourself."
       ]
     }
   ],

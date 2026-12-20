@@ -706,6 +706,55 @@ test('HTTP 429 and 5xx failures retry only after the short cooldown',async()=>{
   }
 });
 
+test('a single 503 on packed Event RP shares one clean reload across callers',async()=>{
+  const data=await packedEntry({updatedAt:9,entries:[{rank:1,rp:42}]}),reads=[];
+  const read=createPublicSnapshotReader({packed:true,baseUrl:'https://example.test/public-snapshots7/',fetchImpl:async(url,options)=>{
+    if(url.pathname.endsWith('/index.json'))return Response.json({schemaVersion:1,encoding:'gzip-xor-a7-v1',files:{'event-totals.json':data.record}});
+    reads.push([url.pathname,options.cache,options.credentials]);
+    return reads.length===1?new Response('',{status:503}):new Response(data.bytes);
+  }});
+  const items=await Promise.all(Array.from({length:10},()=>read('event-totals')));
+  assert.deepEqual(items[0]?.entries,[{rank:1,rp:42}]);
+  assert.ok(items.every(v=>v===items[0]));
+  assert.equal((await read('event-totals'))._dataSource,'cached');
+  assert.deepEqual(reads,['force-cache','reload'].map(cache=>['/public-snapshots7/'+data.record.path,cache,'omit']));
+});
+
+test('packed board recovery shares the integrity budget and never retries a throttle or hinted delay',async()=>{
+  const fields={'event-totals.json':{updatedAt:3,entries:[]}};
+  for(const [sequence,expected] of [
+    [[503,503],2],[[503,'bad'],2],[['bad',503],2],[[429],1],[[403],1],[[500],1],[['later'],1]
+  ]){
+    let n=0;
+    const fixture=await generationFixture(fields,fields,{intercept:()=>{
+      const result=sequence[n++];
+      if(result==='bad')return new Response('not the bound bytes');
+      if(result==='later')return new Response('',{status:503,headers:{'Retry-After':'60'}});
+      return result?new Response('',{status:result}):undefined;
+    }});
+    assert.equal(await fixture.read('event-totals'),null);
+    assert.equal(await fixture.read('event-totals'),null);
+    assert.equal(n,expected,sequence.join(','));
+    assert.equal(fixture.requests.length,1+expected,'only index and payload, no live or pointer fallback');
+  }
+});
+
+test('retiring the generation during the 503 delay cancels the obsolete Event RP reload',async()=>{
+  const fields=n=>({'event-totals.json':{updatedAt:n,entries:[]}});
+  const pending=deferred();
+  const f=await generationFixture(fields(7),fields(8),{intercept:({generation})=>{
+    if(generation===7){pending.resolve();return new Response('',{status:503});}
+  }});
+  const first=f.read('event-totals');
+  await pending.promise;
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(await f.read.refresh(),true);
+  await first;
+  assert.equal((await f.read('event-totals')).updatedAt,8);
+  assert.equal(f.count(7,'event-totals.json'),1);
+  assert.equal(f.count(8,'event-totals.json'),1);
+});
+
 test('packed checksum failure retries once with reload and shares successful recovery',async()=>{
   const entry=await packedEntry({updatedAt:4,entries:[]}),poison=Uint8Array.from(entry.bytes);
   poison[0]^=1;

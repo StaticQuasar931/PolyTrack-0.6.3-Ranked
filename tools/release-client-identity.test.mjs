@@ -40,6 +40,7 @@ function trackHarness(initial = {}, unranked = [], {snapshotOnly=false,coldMetad
   const context = vm.createContext({
     Date: {now: () => 1000000}, trackLoadGeneration: 0, currentTrackLoadState: {},
     invalidateNativePartialReplay: (...args) => replayInvalidations.push(args),
+    ownPbPlaybackTools: warm => assert.equal(warm, true, 'selecting a board may only prewarm playback code'),
     TRACK_REFRESH_MS: 600000, TRACK_CACHE_SCHEMA: 6, RANK_MODEL: 'model', snapshotTrackStatistics: {},
     overallTrackSummariesCache: [], trackInfo: id => ({id, type:'custom'}), refreshOpenProfilePlanner: () => {},
     unrankedExtraTrackIds: new Set(unranked), publicSnapshotRetryAt: 0,
