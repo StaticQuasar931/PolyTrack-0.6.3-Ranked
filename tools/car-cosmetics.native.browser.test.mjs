@@ -4,9 +4,11 @@ import fs from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {startResponsiveServer} from './responsive-server.mjs';
 import {RELEASE_INFO} from './release-info.mjs';
-const {chromium}=createRequire(import.meta.url)('C:/Users/Static/Documents/GitHub/PolyTrack 0.6.3 Ranked/tools/verifier/node_modules/playwright');
-const evidence=process.env.COSMETIC_EVIDENCE_DIR||'C:/Users/Static/Documents/Codexstorage/PolyTrack/Projects/Ranked-0.6.3/2026-11-14/ui-followup';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+const {chromium}=createRequire(new URL('./verifier/package.json',import.meta.url))(process.env.PLAYWRIGHT_MODULE||'playwright');
 test('native secondary paint, centered attachments, compact workshop, save/reload and driving',{timeout:240000},async()=>{
+ const evidence=process.env.COSMETIC_EVIDENCE_DIR||await fs.mkdtemp(join(tmpdir(),'ranked-car-'));
  await fs.mkdir(evidence,{recursive:true});const server=await startResponsiveServer();let browser,page;const report={release:{number:RELEASE_INFO.number,revision:RELEASE_INFO.revision},errors:[],external:[],checks:[],failedRequests:[],httpErrors:[],consoleErrors:[]};
  const observePage=(target,phase)=>{target.on('requestfailed',request=>report.failedRequests.push({phase,url:request.url(),method:request.method(),failure:request.failure()?.errorText}));target.on('response',response=>{if(response.status()>=400)report.httpErrors.push({phase,url:response.url(),status:response.status()});});target.on('pageerror',error=>report.errors.push(error.message));target.on('console',message=>{if(message.type()!=='error')return;report.consoleErrors.push({phase,text:message.text(),location:message.location()});if(/shader|THREE|WebGL/i.test(message.text()))report.errors.push(message.text());});};
  try{
@@ -81,14 +83,42 @@ test('native secondary paint, centered attachments, compact workshop, save/reloa
     // time, period, run ID and hash; bind them to the synthetic viewer for this test.
     const own=await preparePublishedEventGhost({require,period:fixture.period,viewer:accountId,row:{...fixture.row,accountId},entry:{...fixture.entry,accountId}});
     const other=await preparePublishedEventGhost({require,period:fixture.period,viewer:accountId,row:fixture.row,entry:fixture.entry});
-    window.archivedCarTest={seconds:fixture.row.timeMs/1000,wasSelf:own.isSelf,opponentSelf:other.isSelf,oldStyle:own.carStyle.serialize()};
+    // The archive fixture has recorded paint but no attached Workshop proof.
+    // Observe the actual cars, not just the metadata passed into Watch.
+    const cars=new Set(),scenes=new Set();
+    const observe=(proto,method,after)=>{
+      const descriptor=Object.getOwnPropertyDescriptor(proto,method);
+      Object.defineProperty(proto,method,{...descriptor,value:function(...args){
+        const result=descriptor.value.apply(this,args);after(this);return result;
+      }});
+    };
+    const Car=require(641).A,Renderer=require(1507).A;
+    observe(Car.prototype,'setCarStyle',car=>cars.add(car));
+    observe(Car.prototype,'dispose',car=>cars.delete(car));
+    observe(Renderer.prototype,'addMaterial',renderer=>{
+      if(renderer.canvas===document.getElementById('screen'))scenes.add(renderer.scene);
+    });
+    window.archivedCarTest=()=>{
+      const visible=[];
+      for(const car of cars){
+        if(car.getRecording()?.serialize()!==fixture.row.replay)continue;
+        for(const scene of scenes)scene.traverse(node=>{
+          if(node.matrix!==car.getChassisMatrix())return;
+          const mounts=[];
+          node.traverse(part=>{if(part.name?.startsWith('PolyTrackVisual-'))mounts.push(part.name);});
+          visible.push({recorded:car.getCarStyle()?.serialize()===fixture.row.carStyle,mounts});
+        });
+      }
+      return {seconds:fixture.row.timeMs/1000,wasSelf:own.isSelf,opponentSelf:other.isSelf,visible};
+    };
     watch.open([own,other]);
    },fixture);
-   await poll(async()=>(await inspect()).cars.some(car=>car.selection?.sticker==='bolt' && car.paint[0]?.patternPreserved),'archived replay current sticker and rendered paint');
-   const cars=(await inspect()).cars;assert.equal(cars.length,1,'only the owned replay receives local cosmetics');
-   const [owned]=cars;assert.deepEqual(owned.selection,report.saved.selection);assert.deepEqual(owned.style,report.saved.style);assert.equal(owned.paint[0].secondaryGlow,true);
-   assert(owned.mounts.some(m=>m.name==='PolyTrackVisual-sticker-bolt'));
-   report.archivedReplay={...(await page.evaluate(()=>window.archivedCarTest)),style:owned.style,selection:owned.selection};
+   await poll(()=>page.evaluate(()=>window.archivedCarTest().visible.length===2),'both archived cars in the native scene');
+   report.archivedReplay=await page.evaluate(()=>window.archivedCarTest());
+   assert.equal(report.archivedReplay.wasSelf,true);
+   assert.equal(report.archivedReplay.opponentSelf,false);
+   assert.deepEqual(report.archivedReplay.visible,[{recorded:true,mounts:[]},{recorded:true,mounts:[]}]);
+   assert.equal((await inspect()).cars.length,0,'no unbound Workshop attachment on either replay');
   }
   assert.deepEqual(report.errors,[]);assert.deepEqual(report.external,[]);
  }catch(error){report.failure=error.message;report.failureState=await page?.evaluate(()=>({stats:window.__polytrackCarCosmetics?.stats(),native:window.__polytrackCarCosmetics?.inspect(),text:document.body.innerText.slice(-1800)})).catch(()=>null);await page?.screenshot({path:evidence+'/car-correctness-failure.png',timeout:5000}).catch(()=>{});throw error;}finally{await fs.writeFile(evidence+'/car-correctness-proof.json',JSON.stringify(report,null,2));await browser?.close();await server.close();}

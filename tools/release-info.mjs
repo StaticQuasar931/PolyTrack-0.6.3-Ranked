@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 592,
+  "number": 593,
   "version": "0.6.3",
-  "revision": 497,
+  "revision": 498,
   "notes": [
-    "Watch and Race can use your exact saved personal best even after its temporary replay copy is gone."
+    "Watching your own saved event replay keeps the original paint instead of borrowing today's Garage parts."
   ],
-  "preparedAt": "2026-12-20T06:56:05.575Z",
-  "committedAt": "2026-12-20T06:56:08.000Z"
+  "preparedAt": "2026-12-20T07:37:02.391Z",
+  "committedAt": "2026-12-20T07:37:04.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

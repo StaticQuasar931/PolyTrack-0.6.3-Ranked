@@ -169,7 +169,7 @@ export function installNativeCarHooks({window,require:load,runtime,getAccountId,
           if(paint.serialize()===saved.paint&&car.getCarStyle().serialize()!==saved.paint)car.setCarStyle(paint);
         });
       }
-      runtime.created({car,chassis:entry.node,renderer:entry.renderer,three,replayOwner:owner,publishedReplayStyle:appearance,isReplayCurrent:visit?.isCurrent,recordedAppearance:selection,getReplayStyle:()=>profileStore?.getCurrentUserProfile()?.carStyle});
+      runtime.created({car,chassis:entry.node,renderer:entry.renderer,three,replayOwner:owner,publishedReplayStyle:appearance,isReplayCurrent:visit?.isCurrent,recordedAppearance:selection});
     }
     const root=document.querySelector('.customization-ui');if(root){let list=candidates.get(root);if(!list)candidates.set(root,list=new Set());list.add(car);schedule();}
   });
