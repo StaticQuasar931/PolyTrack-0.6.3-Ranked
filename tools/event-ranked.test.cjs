@@ -4,7 +4,11 @@ function extract(name){const start=source.search(new RegExp('^  (?:async )?funct
 function setup(saved=null){
  const elements=new Map(),ctx={console,Date,Map,Set,Number,Promise,practiceObserver:null,overallRacerQuery:'',overallCategory:'events',overallPage:0,OVERALL_PAGE_SIZE:15,overallEntriesCache:[],rankedFilterResult:null,eventTotalsSnapshot:null,eventTotalsRequest:null,eventTotalsState:{status:'idle',checkedAt:0},EVENT_TOTALS_CACHE_KEY:'test',readJsonStorage:()=>saved,writeJsonStorage:(_k,v)=>{saved=v;},readPublicSnapshotBackup:async()=>null,snapshotOnlyForNewAccount:()=>false,profileSnapshotResults:new Map(),loadProfileSnapshotResults:async()=>false,warmProfileLocalPlacements:async()=>false,localPlannerProfileEntry:()=>null,cleanUserId:x=>String(x),withTimeout:p=>p,renderEntries:()=>{},updateRankedFreshness:()=>{},eventCloudRead:async()=>({entries:[],updatedAt:1}),document:{getElementById:id=>elements.get(id),querySelector:()=>null,querySelectorAll:()=>[]},window:{},syncCategorySelect:()=>{},hydrateOverallCarModels:()=>{},escapeHtml:s=>String(s).replaceAll('<','&lt;').replaceAll('"','&quot;'),safeDisplayName:x=>x,formatRp:String,formatRaceTime:value=>`${value}ms`,durationLabel:value=>`${value}ms`,activeRankedAccountId:()=>'',racerCosmeticClasses:()=>'',carModelPreview:()=>'',countryFlagMarkup:()=>'',profileBadgeMarkup:()=>'',ageLabel:String};
  ctx.compactProfilePresentationLoad=Promise.resolve();ctx.paintLeaderboardRows=(target,html)=>{target.innerHTML=html;return true;};ctx.sanitizeProfileCosmetics=value=>({...value});ctx.rankedIdentityForRacer=event=>({...event,...ctx.overallEntriesCache.find(row=>(row.userId||row.accountId)===event.accountId)});ctx.syncRankedFilterRowsSafely=()=>null;ctx.applyPersonalFilters=rows=>({rows,active:false});ctx.personalFilterRuntime=null;ctx.rankedFilterSnapshotMeta={complete:false};
- vm.createContext(ctx);for(const name of ['searchRankingRows','eventIdentityPresentation','normalizedEventHighlights','normalizeEventTotals','savedEventTotals','fetchEventTotals','sortedEventEntries','eventRpHighlightMarkup','renderEventEntryRow','renderEventEntries','updateEventFreshness','sortedOverallEntries','currentLeaderboardCount','updateOverallPager','changeOverallPage'])vm.runInContext(extract(name),ctx);
+ Object.assign(ctx,{trialOverallWindow:null,ghostAccountVisit:0,ghostAuthVisit:0});
+ vm.createContext(ctx);
+ for(const name of ['trialWindowCurrent','exitTrialOverallWindow','deferProfileHubRefresh'])vm.runInContext(extract(name),ctx);
+ vm.runInContext(source.match(/^function rankingScopeChoices\([^]*?^\}/m)[0],ctx);
+ for(const name of ['searchRankingRows','eventIdentityPresentation','normalizedEventHighlights','normalizeEventTotals','savedEventTotals','fetchEventTotals','sortedEventEntries','eventRpHighlightMarkup','renderEventEntryRow','renderEventEntries','updateEventFreshness','sortedOverallEntries','currentLeaderboardCount','updateOverallPager','changeOverallPage'])vm.runInContext(extract(name),ctx);
  return {ctx,elements,getSaved:()=>saved};
 }
 const row=(id='a',rp=20,rank=1)=>({accountId:id,name:'Event Racer',rp,rank,events:2});
@@ -30,7 +34,11 @@ test('Rolling Hills totals preserve bounded optional contribution, time and adva
  assert.equal(valid.rollingHillsRunAgeMs,1000);assert.equal(valid.rollingHillsEventRpContribution,500);assert.equal(valid.permanentRollingHillsRp,500);assert.equal(valid.rollingHillsTimeMs,20000);
  ctx.eventTotalsSnapshot={updatedAt,entries:[valid]};const html=ctx.renderEventEntryRow(valid,0);
  assert.match(html,/Rolling Hills/);assert.match(html,/\+500 ERP/);assert.doesNotMatch(html,/20000ms|run .*old/);
- const invalid=ctx.normalizeEventTotals({updatedAt,entries:[{...row('b'),rollingHillsRunAgeMs:-1,rollingHillsEventRpContribution:1002,permanentRollingHillsRp:'500',rollingHillsTimeMs:0}]}).entries[0];
+ for(const rp of [1002,10101]){
+  const [entry]=ctx.normalizeEventTotals({updatedAt,entries:[{...row('b',rp),rollingHillsEventRpContribution:rp}]}).entries;
+  assert.equal(entry.rollingHillsEventRpContribution,rp,'pace-placement v2 accepts points up to its published cap');
+ }
+ const invalid=ctx.normalizeEventTotals({updatedAt,entries:[{...row('b'),rollingHillsRunAgeMs:-1,rollingHillsEventRpContribution:10102,permanentRollingHillsRp:'500',rollingHillsTimeMs:0}]}).entries[0];
  assert.equal(invalid.rollingHillsRunAgeMs,null);assert.equal(invalid.rollingHillsEventRpContribution,null);assert.equal(invalid.permanentRollingHillsRp,null);assert.equal(invalid.rollingHillsTimeMs,null);
  assert.doesNotMatch(ctx.renderEventEntryRow(invalid,0),/Rolling Hills/);
 });
@@ -69,7 +77,16 @@ test('event row never invents Overall RP, provisional or missing metrics',()=>{
  const {ctx}=setup();let html=ctx.renderEventEntryRow({accountId:'a',name:'<bad>',rank:null,rp:null,events:null},0);assert.match(html,/N\/A/);assert.match(html,/Event count unavailable/);assert.match(html,/&lt;bad>/);assert.doesNotMatch(html,/PROVISIONAL|RANK POINTS/);html=ctx.renderEventEntryRow(row('a',0),0);assert.match(html,/>0<\/div>/);
 });
 test('unknown event profile opens honest dialog without run reads',()=>{
- const {ctx,elements}=setup();const content={dataset:{}},popup={};elements.set('overallProfileContent',content);elements.set('overallProfilePopup',popup);let opened=false;ctx.openRankedDialog=p=>{assert.equal(p,popup);opened=true;};vm.runInContext(extract('openRankedProfile'),ctx);ctx.openRankedProfile('unknown');assert(opened);assert.match(content.innerHTML,/No Overall score or track results are inferred/);
+ const {ctx,elements}=setup(),content={dataset:{}},popup={dataset:{}};
+ elements.set('overallProfileContent',content);elements.set('overallProfilePopup',popup);
+ let opened=false,closed=0;
+ ctx.closeProfilePodiumDetails=()=>{closed++;};
+ ctx.eventCloudRead=()=>assert.fail('an unknown profile must not load live event results');
+ ctx.openRankedDialog=p=>{assert.equal(p,popup);opened=true;};
+ vm.runInContext(extract('openRankedProfile'),ctx);
+ ctx.openRankedProfile('unknown');
+ assert(opened);assert.equal(closed,1);assert.equal(popup.dataset.profileUser,'unknown');
+ assert.match(content.innerHTML,/No Overall score or track results are inferred/);
 });
 test('manual refresh selects event fetch and normal category selection does not open totals dialog',()=>{
  const {ctx}=setup();Object.assign(ctx,{lastRankedManualRefreshAt:0,RANKED_MANUAL_REFRESH_COOLDOWN_MS:120000,rankedManualRefreshFailed:false,rankedRefreshCooldownTimer:0,setTimeout:()=>1,clearTimeout(){}});let forced=false;ctx.fetchEventTotals=force=>forced=force;vm.runInContext(extract('requestRankedRefresh'),ctx);ctx.requestRankedRefresh();assert(forced);assert.doesNotMatch(extract('setOverallCategory'),/ui\.totals/);assert.match(source,/window\.__pt062OpenRankedEvents=function/);assert.match(extract('renderEntries'),/renderEventEntries\(listEl,quietRows\)/);
@@ -143,7 +160,9 @@ test('published event highlights survive normalization, caching and rendering wi
  await ctx.fetchEventTotals();const [entry]=ctx.sortedEventEntries(),html=ctx.renderEventEntryRow(entry,0);
  assert.equal(entry.rp,1000);assert.equal(entry.finiteEventRp,489);assert.equal(entry.rank,1);
  assert.equal(getSaved().entries[0].eventHighlights[0].name,'Zonda');assert.match(html,/Zonda<\/b> \+489 ERP/);
- assert.match(html,/489 ERP from timed events/);assert.match(html,/#4 \/ 87 verified/);
+ assert.match(html,/489 ERP from timed events/);assert.match(html,/Kodub Zonda<\/b> \+489 ERP .*#4<\/span>/);
+ assert.equal(entry.eventHighlights[0].rank,4);assert.equal(entry.eventHighlights[0].fieldSize,87);
+ assert.equal(getSaved().entries[0].eventHighlights[0].fieldSize,87);
  entry.eventHighlights[0].name='Changed';assert.equal(input.entries[0].eventHighlights[0].name,'Zonda');
 });
 

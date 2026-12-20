@@ -1,5 +1,5 @@
-import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=493';
-import {readSavedArchiveTrack} from './archive-track.mjs?v=493';
+import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=494';
+import {readSavedArchiveTrack} from './archive-track.mjs?v=494';
 import {preparePublishedEventGhost} from './public-replay.mjs?v=485';
 import {getPlaybackWorkerBridge} from '../tools/playback-worker-bridge.mjs';
 const {connectSavedPlayback,createSavedPractice,decoratePracticeRow}=(()=>{
@@ -308,9 +308,9 @@ import {createEventSession,keepEventBest,matchingEventRuns} from './session.mjs'
 import {installNativeLocalBinding} from './native-binding.mjs?v=153';
 import {installFinishCapture} from './native-finish.mjs?v=485';
 import {prepareOwnEventGhost} from './native-replay.mjs?v=485';
-import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=493';
-import {finishOrdinal} from '../tools/finish-presentation.mjs?v=493';
-import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=493';
+import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=494';
+import {finishOrdinal} from '../tools/finish-presentation.mjs?v=494';
+import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=494';
 const eventAwardRowRestricted=row=>publishedEventAwardPresentation(row).status==='held';
 const STORE='polytrack-062-events-v1',QUEUE=STORE+'-queue',BEST=STORE+'-best';
 const SUBMISSION_RETRY=STORE+'-submission-retry-v1';
@@ -1250,9 +1250,11 @@ export function createNormalKodubErpDecorator(bridge){
 function renderEventDeviceRow(view,bridge,container,capture){
   const {board,personal,practice,publishedSelf:published}=view;
   const row=personal?.row;
+  // Only a playable recording may enter selection. Its PB can outlive the replay cache.
+  const device=row||view.deviceBest;
   const exact=published&&published===row;
-  const usePublic=published&&(!row||published.timeMs<row.timeMs||exact);
-  const mine=usePublic?published:row;
+  const usePublic=published&&(!device||published.timeMs<device.timeMs||exact);
+  const mine=usePublic?published:device;
   const rank=usePublic&&Number.isSafeInteger(published.rank)&&published.rank>0?published.rank:null;
   if(view.pb)renderEventPersonalBest(view.pb,{
     timeText:mine?bridge.formatTime(mine.timeMs):'---',hasRecord:!!mine,timeOnly:!rank,
@@ -1307,8 +1309,10 @@ export function renderInterimStandings(view,bridge,title,redraw){
       button?.scrollIntoView({block:'nearest'});button?.focus();
     };
   }
-  if(label&&!capture&&['next-kodub','scheduled-only','unavailable'].includes(interim.result?.kind)){
-
+  // With no published field the heading and message already identify the board.
+  const noField=!!label&&!capture&&['next-kodub','scheduled-only','unavailable'].includes(interim.result?.kind);
+  total.hidden=noField;
+  if(noField){
     total.textContent=label;total.setAttribute('aria-label',label);
     board.querySelector('.pages').replaceChildren();view.changePage=null;
     view.practice.show([],0,bridge.filterRevision?.());
@@ -3436,6 +3440,12 @@ export function installEvents(bridge){
     const receipt=ownReceipts.get(periodId+'_'+accountId);if(!preview&&receipt?.attemptId===row.attemptId&&['mismatch','unavailable_final','expired','rejected'].includes(receipt.status))return null;
     return Object.freeze({...row,source:'local-event-recording'});
   }
+  function timedDeviceBest(period,owner){
+    const best=bestRecords[period.id+'_'+owner];
+    return best&&best.accountId===owner&&best.trackId===period.trackId&&best.periodId===period.id&&
+      Number.isSafeInteger(best.at)&&best.at>=period.startsAt&&best.at<period.endsAt&&best.at<=now()&&
+      Number.isSafeInteger(best.timeMs)&&best.timeMs>0&&best.timeMs<=EVENT_TIME_LIMIT?best:null;
+  }
   function syncKodubRecord(card=document.querySelector('.sq-kodub-weekly')){
     const timer=card?.querySelector('.personal-best');
     if(!timer)return;
@@ -3446,10 +3456,7 @@ export function installEvents(bridge){
     // or the replay store. Playback still requires the exact retained recording.
     if(card.dataset.eventTrack!==period.trackId)card.dataset.eventTrack=period.trackId;
     const owner=bridge.accountId(),matches=bridge.eventTabMatches?.(owner)!==false;
-    const best=matches&&bestRecords[period.id+'_'+owner];
-    const local=best&&best.accountId===owner&&best.trackId===period.trackId&&best.periodId===period.id&&
-      Number.isSafeInteger(best.at)&&best.at>=period.startsAt&&best.at<period.endsAt&&best.at<=now()&&
-      Number.isSafeInteger(best.timeMs)&&best.timeMs>0&&best.timeMs<=EVENT_TIME_LIMIT?best:null;
+    const local=matches&&timedDeviceBest(period,owner);
     const published=matches&&standingsPreview.get(period,owner);
     const record=published&&(!local||published.timeMs<local.timeMs)?published:local;
     const text=record?time(record.timeMs):'---';
@@ -3987,6 +3994,7 @@ export function installEvents(bridge){
       // Keep the device recording separate from captured rows, totals and scoring.
       const saved=getOwnReplay(period.id,period);
       const key=period.id+'_'+accountId;
+      view.deviceBest=bridge.eventTabMatches?.(accountId)!==false&&timedDeviceBest(period,accountId);
       const matchesSave=()=>{
         const row=getOwnReplay(period.id,period);
         return current()&&row&&row.attemptId===saved.attemptId&&row.replay===saved.replay&&
@@ -4077,7 +4085,7 @@ export function installEvents(bridge){
     });
     view.refreshDevice=()=>{
       if(!current()||personal?.current())return;
-      if(!personal&&!getOwnReplay(period.id,period))return;
+      if(!personal&&!view.deviceBest&&!timedDeviceBest(period,accountId)&&!getOwnReplay(period.id,period))return;
       personal=deviceReplay();
       practice.replacePersonal(personal);
       view.entryMessage='Event leaderboard';

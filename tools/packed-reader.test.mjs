@@ -302,7 +302,7 @@ function mountTrack(doc,trackId){
 }
 
 for(const [i,sizes] of [[0,[20,20,4]],[1,[20,8]],[2,[0]]]){
-  test('real staged client: practice-only native pages '+sizes.join('+')+', no race or replay',async t=>{
+  test('real staged client: saved native pages '+sizes.join('+')+', no eligible replay selection',async t=>{
     const f=fixture(),b=f.boards[i];
     f.period={...b.period,scheduleOnly:true};
     const app=installFixture(t,f),track=mountTrack(app.doc,f.period.trackId);
@@ -318,7 +318,8 @@ for(const [i,sizes] of [[0,[20,20,4]],[1,[20,8]],[2,[0]]]){
       assert.ok(track.container.children.every(button=>button.disabled&&!button.onclick));
       const heading=track.board.slots.h3.textContent;
       assert.equal(track.board.slots.h2.textContent,'Leaderboard');
-      assert.equal(heading,['Weekly','Kodub weekly','Daily'][i]+' | Play checks entry');
+      assert.equal(heading,['Weekly','Kodub weekly','Daily'][i]+' | Event leaderboard');
+      assert.equal(track.total.hidden,false,'a real saved field shows its cutoff and count, including zero');
       const stamp=b.cutoff.slice(0,19).replace('T',' ')+' UTC';
       assert.equal(track.total.textContent,'Saved at '+stamp+' | '+b.verifiedCount+' verified / '+b.entrantCount+' entrants');
       assert.equal(track.total.attrs['aria-label'],track.total.textContent+' | Page '+(page+1)+' of '+sizes.length);

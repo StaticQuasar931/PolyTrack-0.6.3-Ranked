@@ -159,7 +159,8 @@ test('verification-only dates remain explicit and missing dates are never synthe
 
 test('snapshot-only client ignores previous-package browser boards and never invokes a live fallback',async()=>{
   const source=fs.readFileSync(new URL('./client.mjs',import.meta.url),'utf8');
-  const code=source.slice(source.indexOf('  async function snapshot('),source.indexOf('  function updateEventRefreshControl('));
+  const code=source.match(/^  async function snapshot\([^]*?^  \}/m)?.[0];
+  assert.ok(code,'extract only snapshot, without the timed session controller');
   let reads=0;const stale=board([row(1)]),current=board([row(2)]),cache=new Map();
   const context={cache,snapshotFetching:new Map(),snapshotAttempts:new Map(),STORE:'test',read:()=>stale,
     cacheWrite(){},now:()=>Date.now(),catalog:{periods:[]},retainEventSnapshotDates,

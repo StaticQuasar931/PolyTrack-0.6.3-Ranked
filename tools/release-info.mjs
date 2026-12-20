@@ -1,12 +1,13 @@
 const releaseInfo = {
-  "number": 588,
+  "number": 589,
   "version": "0.6.3",
-  "revision": 493,
+  "revision": 494,
   "notes": [
-    "Event RP and track leaderboards retry once if a standings file is briefly unavailable."
+    "Weekly event times line up under Personal Best and stay visible even if an older replay is no longer on this device.",
+    "Opening an event no longer hides its rows while another track loads. Track leaderboards also show the player count just once."
   ],
-  "preparedAt": "2026-12-20T02:20:23.779Z",
-  "committedAt": "2026-12-20T02:20:24.000Z"
+  "preparedAt": "2026-12-20T04:26:32.655Z",
+  "committedAt": "2026-12-20T04:26:35.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

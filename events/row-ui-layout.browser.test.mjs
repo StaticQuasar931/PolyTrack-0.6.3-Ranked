@@ -56,7 +56,7 @@ test('event portrait footer keeps native one-row controls and PB slots fit inlin
  }finally{await browser.close();}
 });
 
-test('desktop and mobile provisional previews keep time and place left aligned without x suffixes',async()=>{
+test('standalone previews keep native time and place aligned with provisional context in the accessible label',async()=>{
  const browser=await chromium.launch({headless:true});
  try{
   const page=await browser.newPage();await page.route('**/*',route=>route.abort());
@@ -69,9 +69,30 @@ test('desktop and mobile provisional previews keep time and place left aligned w
   for(const width of [320,390,1366]){
    await page.setViewportSize({width,height:844});
    const state=await page.locator('.sq-event-personal').evaluate(node=>({text:node.textContent,rows:[...node.children].map(row=>({text:getComputedStyle(row).textAlign,justify:getComputedStyle(row).justifyContent,overflow:row.scrollWidth>row.clientWidth}))}));
-   assert.match(state.text,/2nd \(provisional\)/);assert.doesNotMatch(state.text,/[xX*]/);
+   assert.equal(state.text,'00:20.7592nd (1%)');assert.doesNotMatch(state.text,/[xX*]/);
+   const rank=page.locator('.sq-event-personal>div').nth(1);
+   assert.equal(await rank.getAttribute('title'),'2nd of 200 loaded racers (provisional).');
+   assert.equal(await rank.getAttribute('aria-label'),'2nd (1%). 2nd of 200 loaded racers (provisional).');
    assert.ok(state.rows.every(row=>row.text==='left'&&row.justify==='flex-start'&&!row.overflow),JSON.stringify({width,state}));
-   assert.equal(await page.locator('.sq-event-record').innerText(),'2/? (provisional)');
+   assert.equal(await page.locator('.sq-event-record').innerText(),'2/?');
+   assert.match(eventOwnPlacementPresentation(place).ariaLabel,/provisional/i);
+  }
+  await page.evaluate(()=>{
+   document.body.id='ui';
+   const panel=document.createElement('div');panel.className='track-info-ui sq-event-timed-panel';
+   const side=document.createElement('div');side.className='side-panel';
+   side.append(document.querySelector('.sq-event-personal'));panel.append(side);document.body.append(panel);
+  });
+  for(const width of [320,390,1366]){
+   await page.setViewportSize({width,height:844});
+   const {offset,overlaps}=await page.locator('.sq-event-personal').evaluate(node=>{
+    const mid=el=>{const b=el.getBoundingClientRect();return b.x+b.width/2;};
+    const time=node.firstElementChild,place=node.lastElementChild;
+    return {offset:Math.abs(mid(node)-mid(time.querySelector('span'))),
+     overlaps:time.getBoundingClientRect().bottom>place.getBoundingClientRect().top};
+   });
+   assert.ok(offset<1,'the timer icon must not push the digits off center at '+width);
+   assert.equal(overlaps,false);
   }
  }finally{await browser.close();}
 });

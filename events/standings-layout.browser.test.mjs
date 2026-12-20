@@ -35,6 +35,22 @@ test('first event frame reserves exactly one board slot before mount and adoptio
   await page.locator('.leaderboard-ui').evaluate(node=>{node.classList.add('sq-event-board');window.syncScaffold();});
   const adopted=await page.locator('.side-panel').boundingBox();
   assert.equal(adopted.x,loading.x,'adoption does not move the panel after the loading slot exists');
+
+  // Back can leave a normal track request in flight while a saved weekly board opens.
+  const pending=patch.match(/\.sq-track-leaderboard-loading \.leaderboard-ui>\.container[^{]*\{[^}]+\}/g);
+  assert.equal(pending.length,2);
+  await page.addStyleTag({content:pending.join('\n')});
+  await page.evaluate(()=>{
+   document.body.classList.remove('sq-event-active');
+   const board=document.querySelector('.leaderboard-ui');
+   board.innerHTML='<div class="container"><button class="main">20.123</button></div>';
+  });
+  const state=()=>page.locator('.leaderboard-ui .container').evaluate(el=>[
+   getComputedStyle(el.firstElementChild).visibility,getComputedStyle(el,'::after').display
+  ]);
+  assert.deepEqual(await state(),['visible','none'],'the weekly board owns its rows, not the previous loader');
+  await page.locator('.leaderboard-ui').evaluate(el=>el.classList.remove('sq-event-board'));
+  assert.deepEqual(await state(),['hidden','block'],'ordinary tracks still wait for the correct standings');
  }finally{await browser.close();}
 });
 

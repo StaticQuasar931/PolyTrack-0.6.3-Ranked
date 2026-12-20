@@ -56,7 +56,8 @@ test('failed native handoff keeps failed and ready selections intact',async()=>{
 });
 
 test('snapshot-only receipt reads remain zero across repeated event opens with existing bestRecords', async () => {
-  const fn = source.slice(source.indexOf('  async function readReceipt('), source.indexOf('  function clearNativeView('));
+  const fn = source.match(/^  async function readReceipt\([^]*?^  \}/m)?.[0];
+  assert.ok(fn,'extract readReceipt without the following preview declarations');
   let calls = 0, clock = 1000;
   const ownReceipts = new Map(), ownReceiptAt = new Map(), ownReceiptRequests = new Map();
   const bestRecords = {period_self: {timeMs: 20000, attemptId: 'saved-attempt'}};

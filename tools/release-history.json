@@ -1,14 +1,24 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 588,
+    "number": 589,
     "version": "0.6.3",
-    "revision": 493,
+    "revision": 494,
     "notes": [
-      "Event RP and track leaderboards retry once if a standings file is briefly unavailable."
+      "Weekly event times line up under Personal Best and stay visible even if an older replay is no longer on this device.",
+      "Opening an event no longer hides its rows while another track loads. Track leaderboards also show the player count just once."
     ]
   },
   "entries": [
+    {
+      "number": 588,
+      "title": "Retry a briefly unavailable Event RP or track leaderboard file once",
+      "commit": "5f647c51af6689ac0c6505eadc569faa9196a5c7",
+      "committedAt": "2026-12-20T02:20:24.000Z",
+      "notes": [
+        "Event RP and track leaderboards retry once if a standings file is briefly unavailable."
+      ]
+    },
     {
       "number": 587,
       "title": "Keep Workshop parts with the driver and paint with the recorded PB",
@@ -195,16 +205,6 @@
       "notes": [
         "Saved event standings now load visible car previews first, including when you switch pages quickly.",
         "Archived results say when Event RP is unavailable instead of leaving the award blank."
-      ]
-    },
-    {
-      "number": 567,
-      "title": "Race and watch exact saved weekly ghosts in local practice without changing event awards",
-      "commit": "e748a2216398b6979fa5ad1247542cdc7517edde",
-      "committedAt": "2026-12-13T09:44:40.000Z",
-      "notes": [
-        "Choose a saved Weekly or Kodub Weekly ghost to Watch or race in practice. Only the replays you select are downloaded.",
-        "Use R for a faster saved rival or X for first place and your saved event ghost if available. Practice saves stay on this device and never award Event RP."
       ]
     }
   ],

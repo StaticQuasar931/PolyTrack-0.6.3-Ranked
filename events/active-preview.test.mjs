@@ -99,7 +99,7 @@ function dom(){
   return {document,el,log};
 }
 
-export function fixture(kind='weekly',{own=0,size=28,viewer=hash(own||500),trackId=hash(999),waiting=true,saved=null,crypto}={}){
+export function fixture(kind='weekly',{own=0,size=28,viewer=hash(own||500),trackId=hash(999),waiting=true,saved=null,recording=true,crypto}={}){
   const {document,el,log}=dom();
   const period={kind,id:kind+'-fixture',trackId,trackName:'Fixture',startsAt:clock-3600000,
     endsAt:clock+3600000,maxRp:50,entrantLimit:100,scheduleOnly:true};
@@ -126,7 +126,7 @@ export function fixture(kind='weekly',{own=0,size=28,viewer=hash(own||500),track
     preparePublishedEventGhost:async({row})=>row,
     createEventSession:()=>sessions.createEventSession({now:()=>f.now}),
     Date:class extends Date{static now(){return f.now;}},setTimeout(){},clearTimeout(){},
-    localStorage:{getItem:key=>saved&&key===storageKey+'-replays'?JSON.stringify([saved]):
+    localStorage:{getItem:key=>saved&&recording&&key===storageKey+'-replays'?JSON.stringify([saved]):
       saved&&key===storageKey+'-best'?JSON.stringify({[saved.periodId+'_'+saved.accountId]:saved}):waiting&&key===storageKey+'-best'?JSON.stringify({[period.id+'_'+viewer]:
       {accountId:viewer,timeMs:41305,pending:true,status:'waiting',attemptId:'local'}}):null,
       setItem:key=>f.writes.push(key)},navigator:{onLine:false},fetch:blocked('fetch'),
@@ -828,6 +828,36 @@ test('snapshot outage can open only the independently matching active assignment
 });
 
 for(const kind of ['daily','weekly','kodub']){
+  test(kind+': a retained finish is still a personal time after replay eviction, not a playable or ranked ghost',async()=>{
+    const saved={periodId:kind+'-fixture',accountId:hash(500),trackId:hash(999),attemptId:'first',
+      at:clock-30000,timeMs:30302,carStyle:''};
+    for(const mode of ['mine','otherTab','wrongCourse','wrongOwner','wrongWeek','late','future','newerPublished']){
+      const best={...saved};
+      if(mode==='wrongCourse')best.trackId=hash(997);
+      if(mode==='wrongOwner')best.accountId=hash(503);
+      if(mode==='wrongWeek')best.periodId+='-stale';
+      if(mode==='late')best.at=clock-3600001;
+      if(mode==='future')best.at=clock+1;
+      const f=fixture(kind,{size:0,viewer:saved.accountId,saved:best,recording:false});
+      f.bridge.eventTabMatches=()=>mode!=='otherTab';
+      if(mode==='newerPublished')f.capture.rows.push({accountId:saved.accountId,verified:true,
+        physicsVerified:true,replayIntegrityVerified:true,submittedAt:clock-100000,rank:1,timeMs:29200});
+      assert.equal(await f.open(),true,mode);
+      const shown=()=>f.query('.sq-event-personal').children[0].children[1].textContent;
+      assert.equal(shown(),mode==='mine'?'30302':mode==='newerPublished'?'29200':'---',mode);
+      assert.equal(f.query('button.watch').disabled,true);
+      assert.equal(f.rows().filter(b=>b.dataset.sqEventDevice==='true'&&!b.disabled).length,0);
+      if(mode!=='newerPublished')assert.equal(f.query('.sq-event-personal').children.length,1);
+      if(mode==='mine'){
+        assert.match(f.query('.total-players').textContent,/0 verified/);
+        best.timeMs=30001;best.attemptId='second';f.storage({key:'polytrack-062-events-v1-best'});
+        assert.equal(shown(),'30001');
+        best.periodId+='-retired';f.storage({key:'polytrack-062-events-v1-best'});
+        assert.equal(shown(),'---');
+      }
+      f.clean();
+    }
+  });
   test(kind+': event PB uses its own time and selectable replay, not the all-time widget',async()=>{
     const saved={periodId:kind+'-fixture',accountId:hash(500),trackId:hash(999),attemptId:'saved',
       finishedAt:clock-600000,endsAt:clock+3600000,timeMs:30302,frames:30302,
