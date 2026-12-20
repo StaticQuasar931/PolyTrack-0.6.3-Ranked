@@ -25,6 +25,9 @@ function freezeCertifiedOverall(value){
 const SNAPSHOT_CHUNK_TIMEOUT_MS=15000;
 const COMPRESSED_CACHE_READ_BUDGET_MS=50;
 // Public, same-origin backups never replace the authoritative PB submission path.
+const G104_FINISH_PIN={"generation":104,"index":"d9ad8437a7832234aae5744908fed71012527a7db97ba520107fe7e8e1af0df4","bootstrap":["d564635c1b55f44f7723a4695049ce7cac33ab0323f297bd07fc277cbca51678","6cb5590b7cc5cecf8dd41673843b9e16d5476e2612d7d7428e7d6377cdb16ef8"],"lookups":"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"};
+const carriedInterim={"generation":104,"indexSha256":"d9ad8437a7832234aae5744908fed71012527a7db97ba520107fe7e8e1af0df4","interimSha256":"3778d932aeab8d3cf8d338a7b0ef560a940c89afa6aba41b0f8f20924f4c4403","sideGeneration":104,"sourcePublishedAt":1797130588184};
+const finishPinFor=g=>g===103?G103_FINISH_PIN:g===104?G104_FINISH_PIN:null;
 const interimKey='events-interim.json';
 const periodKeys=['id','kind','trackId','startsAt','endsAt','maxRp'];
 const boardKeys=['period','cutoff','archived','final','verifiedCount','entrantCount','entries'];
@@ -45,10 +48,10 @@ function timedWindow(p){
 
 // This file is not an event award source. Validate the entire small document,
 // then expose only the requested frozen field, not a reusable snapshot object.
-function savedField(text,index,period){
+function savedField(text,index,period,source=index){
   const value=JSON.parse(text);
   if(!exactKeys(value,['schema','generation','boards'])||value.schema!=='ranked-events-interim-v1'||
-     value.generation!==index.generation||!Array.isArray(value.boards)||!value.boards.length||value.boards.length>3)return null;
+     value.generation!==source.generation||!Array.isArray(value.boards)||!value.boards.length||value.boards.length>3)return null;
   const kinds=new Set();
   let field=null,previousKodub=false,earlierRotation=false;
   for(const board of value.boards){
@@ -58,7 +61,7 @@ function savedField(text,index,period){
     const at=Date.parse(cutoff);
     if(kinds.has(p.kind)||Object.hasOwn(index.files,'events/'+p.id+'.json')||
        typeof cutoff!=='string'||!Number.isSafeInteger(at)||new Date(at).toISOString()!==cutoff||
-       at<p.startsAt||at>=p.endsAt||at>index.publishedAt||
+       at<p.startsAt||at>=p.endsAt||at>source.publishedAt||
        !Number.isSafeInteger(entrantCount)||entrantCount<0||entrantCount>2000||
        !Array.isArray(entries)||entries.length!==verifiedCount||verifiedCount>entrantCount)return null;
     kinds.add(p.kind);
@@ -80,14 +83,17 @@ function savedField(text,index,period){
     if(sameWindow(period,p))field=Object.freeze({rows:Object.freeze(entries),entrants:entrantCount,cutoff});
   }
   // A verified predecessor can establish a calendar boundary, never a new field.
-  if(!field&&previousKodub&&index.publishedAt<period.startsAt)return {nextKodub:true};
+  if(!field&&previousKodub&&source.publishedAt<period.startsAt)return {nextKodub:true};
   // A newer regular rotation may be opened without claiming its standings.
-  if(!field&&earlierRotation&&index.publishedAt<period.startsAt)return {scheduledOnly:true};
+  if(!field&&earlierRotation&&source.publishedAt<period.startsAt)return {scheduledOnly:true};
   return field;
 }
 
 export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now,packed=false,bootstrap=false,optimizedIndex=false,publication=null,eventPackage=null,byteCache,onRead,beforeGenerationChange,onGenerationChange,prepareRecording,onPlaybackFailure,payloadShards=documentSnapshotPayloadShards()}){
-  const eventPin=packed&&eventPackage?.generation===103&&eventHash(eventPackage.indexSha256)?eventPackage.indexSha256:null;
+  const eventGeneration=eventPackage?.generation;
+  const carried=eventGeneration===104?carriedInterim:null;
+  const eventPin=packed&&eventHash(eventPackage?.indexSha256)&&
+    (eventGeneration===103||carried&&eventPackage.indexSha256===carried.indexSha256)?eventPackage.indexSha256:null;
   let payloadMapping=parseSnapshotPayloadShards(payloadShards);
   const pending=new Map(),saved=new Map(),retryAt=new Map(),payloadPending=new Map();
   const lookupCache=new Map(),lookupPending=new Map(),lookupRetryAt=new Map();let manifestValue=null;
@@ -169,7 +175,7 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
         if(!response.ok){const error=Error('Snapshot index unavailable');error.status=response.status;error.base=requestedBase.href;throw error;}
         // Preserve the exact index bytes for the opt-in trust check. An invalid
         // event pin must not change the normal reader's success or retry policy.
-        const raw=eventPin&&!compact&&/\/public-snapshots103\/$/.test(requestedBase.pathname)?
+        const raw=eventPin&&!compact&&requestedBase.pathname.endsWith('/public-snapshots'+eventGeneration+'/')?
           new Uint8Array(await responseBody(response,'arrayBuffer')):null;
         const text=raw?new TextDecoder().decode(raw):await responseBody(response,'text');
         if(text.length>(compact?2:24)*1024*1024)throw integrityError('Snapshot index too large');
@@ -194,7 +200,7 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
           record.path!==`${record.sha256}.bin`||!Number.isSafeInteger(record.decodedBytes)||record.decodedBytes<1||record.decodedBytes>2*1024*1024))throw integrityError('Invalid snapshot index record');
         if(requestedGeneration===generation)packagePublishedAt=Number.isSafeInteger(index.publishedAt)&&index.publishedAt>0?index.publishedAt:snapshotPublicationTime(publication,requestedBase.href,index,now());
         // Hash lazily, only when an official track actually uses a first-page certificate.
-        const binding=compact&&(index.generation===101||index.generation===103)?{text}:null;
+        const binding=compact&&(index.generation===101||finishPinFor(index.generation))?{text}:null;
         return {index,base:requestedBase,generation:requestedGeneration,binding,eventDigest};
       });
       let tracked;
@@ -820,7 +826,7 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
       const actual=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',payload)),b=>b.toString(16).padStart(2,'0')).join('');
       if(actual!==expected||!packageCurrent(scope))return null;
       const raw=JSON.parse(new TextDecoder().decode(payload));
-      if(raw.generation!==(scope.finishLookup?103:scope.first20?101:99)||raw.bucket!==bucket||raw.compactIndexVersion!==2)return null;
+      if(raw.generation!==(scope.finishLookup?scope.finishGeneration:scope.first20?101:99)||raw.bucket!==bucket||raw.compactIndexVersion!==2)return null;
       if(scope.finishLookup&&raw.files&&!Object.hasOwn(raw.files,logical))return absentFinishProfile;
       const row=raw.files?.[logical];
       if(!Array.isArray(row)||row.length!==2||!Number.isSafeInteger(row[1])||row[1]<1||row[1]>2*1024*1024||
@@ -842,19 +848,20 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
   let finishScope;
   async function finishField(){
     const epoch=generation,baseUrl=packageBase.href;
-    if(!packed||read.packageInfo().generation!==103)return null;
+    const pin=finishPinFor(read.packageInfo().generation);
+    if(!packed||!pin)return null;
     if(packageCurrent(finishScope))return finishScope;
     const pack=await loadPackageIndex(true);
-    if(!pack?.binding||epoch!==generation||pack.generation!==epoch||pack.base.href!==baseUrl||pack.index.generation!==103)return null;
+    if(!pack?.binding||epoch!==generation||pack.generation!==epoch||pack.base.href!==baseUrl||pack.index.generation!==pin.generation)return null;
     const binding=pack.binding;
     if(!binding.digest){
       binding.digest=crypto.subtle.digest('SHA-256',new TextEncoder().encode(binding.text))
         .then(bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join(''));
       binding.text=null;
     }
-    if(!G103_FINISH_PIN.bootstrap.includes(await binding.digest)||epoch!==generation)return null;
+    if(!pin.bootstrap.includes(await binding.digest)||epoch!==generation)return null;
     if(!packageCurrent(finishScope)){
-      finishScope={epoch,baseUrl,files:pack.index.files,finishLookup:atob(G103_FINISH_PIN.lookups),profiles:new Map(),blocks:new Map()};
+      finishScope={epoch,baseUrl,files:pack.index.files,finishGeneration:pin.generation,finishLookup:atob(pin.lookups),profiles:new Map(),blocks:new Map()};
     }
     return finishScope;
   }
@@ -1014,7 +1021,7 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
   read.certifiedNativeTrackWindow=async request=>{
     if(!packed||request?.signal?.aborted||/\/public-snapshots99\/$/.test(packageBase.pathname)&&!officialG99Roots.has(packageBase.href))return null;
     const epoch=generation;
-    if(request?.finishOnly===true&&read.packageInfo().generation===103)return finishWindow(request).catch(()=>null);
+    if(request?.finishOnly===true&&finishPinFor(read.packageInfo().generation))return finishWindow(request).catch(()=>null);
     const reader=await getNativeWindowReader();
     return epoch===generation&&reader?reader(request):null;
   };
@@ -1023,14 +1030,14 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
   read.interimEvent=async(period,wanted=()=>true)=>{
     if(!eventPin||!timedWindow(period))return null;
     const epoch=generation,base=packageBase.href,identity={...period};
-    const valid=()=>epoch===generation&&base===packageBase.href&&read.packageInfo().generation===103&&
+    const valid=()=>epoch===generation&&base===packageBase.href&&read.packageInfo().generation===eventGeneration&&
       period.scheduleOnly===true&&period.archived!==true&&period.enabled!==false&&!period.historyOnly&&
       sameWindow(period,identity)&&now()>=identity.startsAt&&now()<identity.endsAt;
     const current=()=>valid()&&wanted();
     try{
       if(!current())return null;
       const full=await loadPackageIndex(false),index=full.index;
-      if(!current()||full.generation!==epoch||full.base.href!==base||index.generation!==103||
+      if(!current()||full.generation!==epoch||full.base.href!==base||index.generation!==eventGeneration||
          index.partial!==undefined&&index.partial!==false||index.fallbackIndex!==undefined||
          !Number.isSafeInteger(index.publishedAt)||index.publishedAt>now()||
          await full.eventDigest!==eventPin||!current())return null;
@@ -1060,12 +1067,17 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
       if(!record||record.decodedBytes>256*1024)return null;
       const text=await packedTextAtCurrent(interimKey,epoch,{trustedRecord:record,expected:record.sha256});
       if(!current()||!text)return null;
-      const capture=savedField(text,index,identity);
+      // A carried field keeps its original observation time. The package and live visit still gate access.
+      if(carried&&record.sha256!==carried.interimSha256)return null;
+      const source=carried?{generation:carried.sideGeneration,publishedAt:carried.sourcePublishedAt}:index;
+      if(!Number.isSafeInteger(source.publishedAt)||source.publishedAt<=0||
+         source.publishedAt>index.publishedAt||source.publishedAt>now())return null;
+      const capture=savedField(text,index,identity,source);
       if(capture?.scheduledOnly&&identity.entrantLimit===200&&current())return Object.freeze({kind:'scheduled-only',
-        assignment:Object.freeze(identity),publishedAt:index.publishedAt,
+        assignment:Object.freeze(identity),publishedAt:source.publishedAt,
         current:()=>valid()&&now()>=index.publishedAt});
       if(capture?.nextKodub&&current())return Object.freeze({kind:'next-kodub',
-        assignment:Object.freeze(identity),publishedAt:index.publishedAt,
+        assignment:Object.freeze(identity),publishedAt:source.publishedAt,
         current:()=>valid()&&now()>=index.publishedAt});
       if(!capture||!current()||period.entrantLimit!==undefined&&
          (!Number.isSafeInteger(period.entrantLimit)||period.entrantLimit<1||capture.entrants>period.entrantLimit))return null;
