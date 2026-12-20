@@ -2,14 +2,23 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 593,
+    "number": 594,
     "version": "0.6.3",
-    "revision": 498,
+    "revision": 499,
     "notes": [
-      "Watching your own saved event replay keeps the original paint instead of borrowing today's Garage parts."
+      "Daily and Weekly events can recover if a schedule file fails to load the first time."
     ]
   },
   "entries": [
+    {
+      "number": 593,
+      "title": "Keep same-owner event playback faithful to its recorded appearance",
+      "commit": "4c8a4fb4c494312f672fff77fc57a1d081fec444",
+      "committedAt": "2026-12-20T07:37:04.000Z",
+      "notes": [
+        "Watching your own saved event replay keeps the original paint instead of borrowing today's Garage parts."
+      ]
+    },
     {
       "number": 592,
       "title": "Recover a selected personal best from its exact save when the replay cache expires",
@@ -195,15 +204,6 @@ const historyData = {
       "notes": [
         "Play now checks entry for Daily, Weekly and Kodub events before driving, even when saved standings are not published yet.",
         "Timed finishes save a replay and show submission and verification status. Reopening checks missing receipts without sending another run."
-      ]
-    },
-    {
-      "number": 573,
-      "title": "Keep reviewed display names consistent across Ranked views and replay labels",
-      "commit": "089caf87f3cde2442bebd5960723ebd2e6eb5e0b",
-      "committedAt": "2026-12-13T23:31:57.000Z",
-      "notes": [
-        "Reviewed display names now stay consistent on saved leaderboards, profiles and event replay labels. Times and points are unchanged."
       ]
     }
   ],
