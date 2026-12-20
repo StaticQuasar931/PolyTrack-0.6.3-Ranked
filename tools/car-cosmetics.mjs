@@ -222,13 +222,12 @@ export function installCarCosmetics({window,getAccountId,getDensity=()=> 'low',c
   const owner=cap.controlled===true?cap.getDriverId:getAccountId;
   const id=safe(owner),remote=!!cap.replayOwner&&cap.replayOwner!==id;
   if((remote&&[...cars.values()].filter(row=>row.remote).length>=10)||(!remote&&(!validId(id)||[...cars.values()].filter(row=>!row.remote).length>=4)))return;
-  // Only the ranked replay bridge supplies a published selection. Never read local
-  // saved choices or replace recorded native paint for an opponent.
+  // Replay ownership is not evidence of the owner's current Garage selection.
+  // Keep native paint unless the replay has its own bound appearance.
   const published=cap.replayOwner&&!cap.recordedAppearance?cap.publishedReplayStyle:null;
   const selection=published?workshopThumbnailSelection(published?.wire,published?.context):null;
-  if((remote||published)&&!selection)return;
-  if(cap.replayOwner&&!remote&&!selection&&!cap.recordedAppearance){const current=safe(cap.getReplayStyle);if(current)cap.car.setCarStyle(current);}
-  const saved=remote?null:readCarCosmetic(storage,id);
+  if(cap.replayOwner&&!selection&&(remote||!cap.recordedAppearance))return;
+  const saved=cap.replayOwner?null:readCarCosmetic(storage,id);
   const equip=cap.controlled===true&&policy?.forDriver?policy.forDriver(owner):policy;
   const state={owner,equip,selection:selection??cap.recordedAppearance??authorizedStyle(saved,id,equip),
     recorded:!remote&&Boolean(cap.recordedAppearance||selection),controlled:cap.controlled===true};
