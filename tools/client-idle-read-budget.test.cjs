@@ -39,6 +39,7 @@ function harness(){
     Date:{now:()=>at},MODERATION_REFRESH_MS:600000,
     COLLECTIONS:{moderationNames:'moderation',profilesPublic:'profiles'},
     sanitizeDisplayName:value=>String(value||''),noteFirebaseQuota:()=>costs.quota++,
+    selectedRacerVisit:null,
     activeRankedAccountId:()=>active,
     window:{firebase:{auth:()=>({currentUser:user}),firestore:{FieldValue:{serverTimestamp:()=> 'server'}}}},
     assertCloudOwner:(id,uid,data)=>{if(data?.ownerUid&&data.ownerUid!==uid)throw new Error('owner mismatch');},

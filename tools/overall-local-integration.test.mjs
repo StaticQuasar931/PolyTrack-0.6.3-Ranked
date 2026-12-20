@@ -16,9 +16,9 @@ test('packageInfo is read-only, reports the pathname generation, and follows poi
   let calls=0;
   const read=createPublicSnapshotReader({baseUrl:'https://example.test/game/public-snapshots43/',packed:true,
     fetchImpl:async url=>{calls++;assert.equal(String(url),'https://example.test/game/snapshot-current.json');return Response.json({currentdir:'public-snapshots44'});}});
-  const first=read.packageInfo();assert.deepEqual(first,{generation:43,epoch:0,baseUrl:'https://example.test/game/public-snapshots43/'});assert.equal(calls,0);
+  const first=read.packageInfo();assert.deepEqual(first,{generation:43,epoch:0,shardedCdn:false,baseUrl:'https://example.test/game/public-snapshots43/'});assert.equal(calls,0);
   assert.throws(()=>{first.generation=99;},TypeError);assert.throws(()=>{read.packageInfo=()=>({});},TypeError);
-  assert.equal(await read.refresh(),true);assert.deepEqual(read.packageInfo(),{generation:44,epoch:1,baseUrl:'https://example.test/game/public-snapshots44/'});
+  assert.equal(await read.refresh(),true);assert.deepEqual(read.packageInfo(),{generation:44,epoch:1,shardedCdn:false,baseUrl:'https://example.test/game/public-snapshots44/'});
   assert.equal(first.generation,43);assert.equal(calls,1);
 });
 test('unknown package names cannot masquerade as a numbered static generation',()=>{
@@ -58,6 +58,9 @@ function hooksFixture(){
     localStorage:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)},
     renderEntries:()=>{},overallCategory:'overall',overallLoadState:{status:'snapshot',serverUpdatedAt:100000},publicSnapshotCapturedAt:100000,
     rankedManualRefreshFailed:false,rankedFreshnessTimer:0,publicSnapshotReaderPromise:Promise.resolve(reader),guestAccountId:'',
+    selectedRacerVisit:null,observeGhostAccount(){},
+    currentLocalCasualResult:()=>null,trialWindowCurrent:()=>false,trialOverallWindow:null,
+    closeProfilePodiumDetails(){},cleanupCommunityBadgeViews(){},schedulePersistentInfoBranding(){},
     cleanUserId:String,escapeHtml:String,canonicalRaceTimeMs:row=>row.timeMs,readLocalRaceRows:()=>[],formatRp:value=>Number(value).toFixed(3),ageLabel:()=> '1h ago',
     readOverallSnapshotCache:()=>({source:'public-backup'}),applyRankedRefreshCooldown:()=>{},cancelPublishedSnapshotUpdate:()=>{},
     isElementVisible:node=>Boolean(node&&node.style.display!=='none'),

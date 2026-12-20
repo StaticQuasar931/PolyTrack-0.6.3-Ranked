@@ -62,6 +62,7 @@ function mirrorHarness({cloud = null, publicationFails = true, localWritable = t
     sanitizeDisplayName: value => value, enforceSafeDisplayName: async value => value, setLastKnownName: () => {},
     invalidateNativePartialReplayAccount: () => {}, __pt062NormalizeStyle: value => value, __pt062RememberStyle: () => {},
     sha256Hex: async value => sha(value), currentPlaytimeMs: () => 0, deploymentSourceOrigin: () => 'fixture',
+    selectedRacerVisit: null,
     lastMirrorSig: '', lastMirrorAt: 0, nextUploadId: () => 7, readTrackSnapshotCache: () => null,
     localPersonalBestMs: () => 0, recordDailyActivity: () => ({shouldCloudSync: false}), writeRecordingStore: () => {},
     db: async () => database, resolveManualNameOverride: async (db, id, name) => name, readOverallSnapshotCache: () => null,

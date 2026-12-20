@@ -12,6 +12,7 @@ function harness(disk=new Map()){
   const cloud=new Map();let serial=0,user={uid:'uid'};
   const h={disk,cloud,paused:true,account:'acct',uid:'uid',failStorage:false,dbGate:null,retry:false,
     document:{querySelector:()=>null,getElementById:()=>null},isElementVisible:node=>node.visible!==false,
+    selectedRacerVisit:null,
     lastMirrorSig:'',lastMirrorAt:0,guestAccountId:'acct',LAST_ACTIVE_NAME_KEY:'name',
     LOCAL_PB_RECONCILE_STATE_KEY:'receipts',OVERALL_PB_DIRTY_KEY:'dirty',FIREBASE_QUOTA_PAUSE_KEY:'quota',
     COLLECTIONS:{raceResults:'races',profilesPublic:'profiles'},legacyNameTransactions:new WeakSet(),

@@ -143,7 +143,7 @@ function fixture(t,{edge='healthy',registryMode='required'}={}){
     loadScript:async url=>{sdkLoads.push(url);},legacyNameTransactions:new WeakSet(),
     publicNameRegistryMode:registryMode,
     profileNameModulePromise:Promise.resolve({claimProfileNameWithLegacyBridge}),moderationDecision:()=>({blocked:false}),
-    profileIdentityPostSequence:0,profileIdentityPostTail:Promise.resolve(),profileIdentityAcknowledgement:null,
+    selectedRacerVisit:null,profileIdentityPostSequence:0,profileIdentityPostTail:Promise.resolve(),profileIdentityAcknowledgement:null,
     manualModerationCache:new Map(),manualModerationRequests:new Map(),cloudOwnerConflicts:new Map(),
     // The Shop host is outside this PB-cost fixture and adds no cloud I/O.
     noteProfileShopAccountTransition(){},
@@ -278,6 +278,99 @@ async function waitForEventRetry(f){
   assert.deepEqual(f.queue(),pending,'cooldown retains the exact pending PBs');
   f.advance(1);
 }
+
+test('late viewer lookups cannot reselect an old slot, including A to B to A',async t=>{
+  const f=fixture(t),key='polytrack-0.6.2-active-account-id',other='d'.repeat(64);
+  const visits=[];
+  f.c.noteProfileShopAccountTransition=id=>visits.push(id);
+  f.c.selectedRacerVisit={accountId:account};
+  f.disk.set(key,account);
+  const delayed=f.profileGet();
+  f.c.selectedRacerVisit={accountId:other};
+  f.disk.set(key,other);
+  await delayed;
+  assert.equal(f.disk.get(key),other);
+  const pending=f.profileGet();
+  f.c.selectedRacerVisit={accountId:account};
+  f.disk.set(key,account);
+  await pending;
+  assert.deepEqual(visits,[]);
+  const imported=await f.c.mockPayload(new URL(origin+'/user'),'GET',{accountId:other});
+  assert.equal(imported.accountId,other);
+  assert.equal(f.disk.get(key),account);
+  assert.deepEqual(visits,[]);
+  await f.profileGet();
+  assert.deepEqual(visits,[account]);
+  assert.deepEqual(f.totals(),{reads:0,writes:0,deletes:0,failedAttempts:0});
+});
+
+test('a profile switch while a local finish is saving cannot transfer the pending replay to another UID',async t=>{
+  const f=fixture(t),key='polytrack-0.6.2-active-account-id',other='d'.repeat(64);
+  const first={uid:owner},next={uid:'second-synthetic-user'};
+  let active=first;
+  f.c.window.firebase.auth=()=>({currentUser:active});
+  f.c.localPbDrivingActive=()=>true;
+  f.c.selectedRacerVisit={accountId:account};
+  f.disk.set(key,account);
+  const result=f.finish(f.selected[0],22381,{capture:false});
+  f.c.selectedRacerVisit={accountId:other};
+  f.disk.set(key,other);
+  active=next;
+  const saved=await result;
+  assert.equal(f.disk.get(key),other);
+  assert.equal(saved.localSaved,true);
+  assert.equal(saved.deferred,true);
+  assert.equal(f.localRows.length,1);
+  const [row]=f.localRows;
+  assert.equal(row.accountId,account);
+  assert.equal(row.timeMs,22381);
+  assert.equal(row.replayHash,sha(row.replay));
+  assert.equal(row.ownerUid,first.uid);
+  assert.equal(f.recordings.size,1);
+  assert.deepEqual(f.totals(),{reads:0,writes:0,deletes:0,failedAttempts:0});
+});
+
+test('an account change while the database is opening cannot submit a previous slot finish',async t=>{
+  const f=fixture(t),key='polytrack-0.6.2-active-account-id',other='d'.repeat(64);
+  await f.profilePost();
+  await f.settle();
+  const before=f.totals(),open=f.c.db;
+  f.c.selectedRacerVisit={accountId:account};
+  f.c.db=async()=>{
+    const db=await open();
+    f.c.selectedRacerVisit={accountId:other};
+    f.disk.set(key,other);
+    return db;
+  };
+  const saved=await f.finish(f.selected[0],22381,{capture:false});
+  assert.equal(f.disk.get(key),other);
+  assert.equal(f.localRows[0].accountId,account);
+  assert.equal(f.localRows[0].replayHash,sha(f.localRows[0].replay));
+  assert.equal(f.recordings.size,1);
+  assert.equal(saved.cancelled,true);
+  assert.equal(saved.saved,false);
+  assert.equal(f.totals().writes,before.writes);
+});
+
+test('changing slots and returning to the same ID while an identity save is in flight retires its intent',async t=>{
+  const f=fixture(t);
+  await f.profilePost();
+  await f.settle();
+  const before=f.totals(),transaction=f.c.runFirebaseTransaction;
+  f.c.profileIdentityAcknowledgement=null;
+  f.c.selectedRacerVisit={accountId:account};
+  let reached=false;
+  f.c.runFirebaseTransaction=async(...args)=>{
+    reached=true;
+    ++f.c.profileIdentityPostSequence;
+    f.c.selectedRacerVisit={accountId:account};
+    return transaction(...args);
+  };
+  await f.c.mockPayload(new URL(origin+'/user'),'POST',{accountId:account,nickname:'Journey Racer',carStyle:'updated-style'});
+  assert.equal(reached,true);
+  assert.equal(f.c.profileIdentityAcknowledgement,null);
+  assert.equal(f.totals().writes,before.writes);
+});
 
 test('EXACT fresh first five successful finishes: one PB per role, no extra finishes or mocked verdicts',async t=>{
   const f=fixture(t);

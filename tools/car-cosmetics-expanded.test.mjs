@@ -142,7 +142,7 @@ test('stock Watch binds a saved PB to the matching active profile only during it
  class Recording{static deserialize(bytes){return {bytes};}}
  class Renderer{addMaterial(){}}
  class Car{setCarStyle(){}setVisible(){}addFinishCallback(){}dispose(){}getChassisMatrix(){return this.matrix;}getRecording(){return this.recording;}}
- class Profile{profileSlot=2;getCurrentUserProfile(){return {token:'active',tokenHash:'f'.repeat(64)};}setCarStyle(){}}
+ class Profile{profileSlot=2;getCurrentUserProfile(){return {token:'active',tokenHash:account};}setCarStyle(){}}
  const document={body:{},getElementById:()=>canvas,querySelector:()=>null,addEventListener(k,fn){(listeners.get(k)||listeners.set(k,[]).get(k)).push(fn);},removeEventListener(){}};
  const window={document,localStorage:{getItem:key=>storage.get(key)||null},queueMicrotask,setTimeout,MutationObserver:class{observe(){}disconnect(){}}};
  const modules={1312:{sha256:s=>createHash('sha256').update(s).digest('hex')},641:{A:Car},1507:{A:Renderer},2522:{A:Profile},4922:{},1754:{A:Recording}};
@@ -154,7 +154,7 @@ test('stock Watch binds a saved PB to the matching active profile only during it
    const profile=new Profile(), key='polytrack_v5_prod_record_2_default_'+trackId;
    storage.set(key,JSON.stringify({tokenHash:'different-profile',recording:'same'}));
    click();profile.getCurrentUserProfile();spawn(Recording.deserialize('same'));assert.equal(seen.length,0);
-   const tokenHash='f'.repeat(64);
+   const tokenHash=account;
    storage.set(key,JSON.stringify({tokenHash,recording:'same',frames:17}));
    storage.set('polytrack-workshop-pb-appearance-v1:'+key,JSON.stringify({key,accountId:account,tokenHash,frames:17,
      digest:createHash('sha256').update('same').digest('hex'),selection:{sticker:'roundel'}}));

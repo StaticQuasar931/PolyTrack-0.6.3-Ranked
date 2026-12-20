@@ -214,7 +214,7 @@ for(const kind of ['daily','weekly','kodub'])test(kind+' profile restoration wak
   assert.deepEqual(s.calls,['entry','post']);
   assert.equal(s.comp.delivery().list()[0].attemptId,attempt);
   assert.equal(s.rows().length,0);
-  assert.match(source,/accountVisitChanged\(\)\{\s*competition\.profileReady\(\);/);
+  assert.match(source,/accountVisitChanged\(\)\{\s*syncKodubRecord\(\);\s*competition\.profileReady\(\);/);
   assert.match(bridgeSource,/nativeProfile&&nativeEventAccount!==cleanUserId\(accountId\)[^}]*eventUi\?\.accountVisitChanged/);
 });
 test('interrupted unsigned saves remain local and cannot exhaust the signed queue',async()=>{

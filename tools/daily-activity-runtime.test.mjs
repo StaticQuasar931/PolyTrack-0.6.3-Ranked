@@ -54,6 +54,7 @@ function harness(){
     invalidateNativePartialReplayAccount:()=>{},__pt062NormalizeStyle:value=>value,__pt062RememberStyle:()=>{},
     safePositiveInt:value=>Number(value)||0,normalizeReplayPayloadString:value=>value,
     sha256Hex:async()=> 'a'.repeat(64),currentPlaytimeMs:()=>0,deploymentSourceOrigin:()=> 'fixture',
+    selectedRacerVisit:null,
     lastMirrorSig:'',lastMirrorAt:0,nextUploadId:()=>++upload,readLocalRaceRows:()=>[],readTrackSnapshotCache:()=>null,
     canonicalRaceTimeMs:row=>row?.timeMs||0,localPersonalBestMs:()=>best,addLocalRaceRow:()=>true,
     writeRecordingStore:()=>{stats.replays++;},resolveManualNameOverride:async(_db,_id,name)=>name,readOverallSnapshotCache:()=>null,

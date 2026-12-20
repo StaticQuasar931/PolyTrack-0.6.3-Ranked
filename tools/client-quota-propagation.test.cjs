@@ -61,6 +61,7 @@ function harness(){
     COLLECTIONS:{profilesPublic:'profiles',moderationNames:'moderation',multiplayerMessages:'messages',multiplayerSessions:'sessions'},
     manualModerationCache:new Map(),manualModerationRequests:new Map(),MODERATION_REFRESH_MS:600000,sanitizeDisplayName:value=>value,
     activeRankedAccountId:()=>localStorage.getItem('polytrack-0.6.2-active-account-id'),
+    selectedRacerVisit:null,
     LAST_ACTIVE_NAME_KEY:'name',guestAccountId:'acct',parsePayload:value=>value,
     accountIdFromPayload:async()=> 'acct',getOrCreateDefaultDisplayName:()=> 'Racer',
     enforceSafeDisplayName:async value=>value,__pt062NormalizeStyle:value=>value,getDefaultCarStyle:()=> 'style',

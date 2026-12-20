@@ -13,7 +13,7 @@ export function replayOwnerScope(rows){
  return owners;
 }
 // External visual hooks only. The stock game and verifier-pinned bundles stay unchanged.
-export function installNativeCarHooks({window,require:load,runtime,getAccountId}={}){
+export function installNativeCarHooks({window,require:load,runtime,getAccountId,onProfileReady,onProfileSwitch}={}){
   if(window?.__polytrackNativeCarVisualHooks)return window.__polytrackNativeCarVisualHooks;
   if(!window?.document||typeof load!=='function'||!runtime)throw TypeError('Native visual host required');
   const document=window.document,Car=load(641).A,Renderer=load(1507).A,Profile=load(2522).A,threeModule=load(4922);
@@ -25,6 +25,7 @@ export function installNativeCarHooks({window,require:load,runtime,getAccountId}
   const matrixOwners=new WeakMap(),renderers=new WeakSet(),parked=new WeakSet(),candidates=new Map(),restores=[];
   const replayVisits=new WeakMap(),replayOwners=new WeakMap(),replayStyles=new WeakMap(),replayCars=new WeakMap(),finishedReplays=new WeakMap(),savedReplays=new WeakMap();let responseOwners=null,responseStyle=null,responseVisit=null,localReplay=null;
   let saveIntent=null,profileStore=null,boundRoot=null,queued=false,dead=false,lastToken=null,identityChanged=false;
+  let driver=null,driverRead=false,selection=null;
   const safe=fn=>{try{return fn();}catch{return null;}};
   const wrap=(target,key,after)=>{
     const descriptor=Object.getOwnPropertyDescriptor(target,key);if(typeof descriptor?.value!=='function')throw Error('Native interface unavailable: '+key);
@@ -75,10 +76,10 @@ export function installNativeCarHooks({window,require:load,runtime,getAccountId}
     return {key:eventAppearanceKey(sha256,row,capture.selection),selection:capture.selection};
   }
   function nativeIdentity(key,tokenHash){
-    const slot=pbKey.exec(key)?.[1],accountId=safe(getAccountId);
-    if(!slot||!accountHash.test(accountId||'')||!accountHash.test(tokenHash||'')||
+    const slot=pbKey.exec(key)?.[1];
+    if(!slot||!accountHash.test(tokenHash||'')||
       String(profileStore?.profileSlot)!==slot||safe(()=>profileStore.getCurrentUserProfile().tokenHash)!==tokenHash)return null;
-    return accountId;
+    return tokenHash;
   }
   function savePbAppearance(key,row,recording){
     const capture=finishedReplays.get(recording);
@@ -86,7 +87,7 @@ export function installNativeCarHooks({window,require:load,runtime,getAccountId}
       !Number.isSafeInteger(row.frames)||row.frames<1)return;
     window.localStorage.setItem(appearanceKey(key),JSON.stringify({
       key,accountId:capture.accountId,tokenHash:row.tokenHash,frames:row.frames,
-      digest:sha256(row.recording),selection:capture.selection
+      digest:sha256(row.recording),selection:capture.selection,paint:capture.paint
     }));
   }
   function loadPbAppearance(key,row,recording){
@@ -97,7 +98,7 @@ export function installNativeCarHooks({window,require:load,runtime,getAccountId}
     if(stored?.key!==key||!accountHash.test(stored.accountId||'')||stored.tokenHash!==row.tokenHash||stored.frames!==row.frames||
       stored.digest!==sha256(row.recording)||!stored.selection||typeof stored.selection!=='object'||
       Array.isArray(stored.selection))return;
-    savedReplays.set(recording,{key,accountId:stored.accountId,tokenHash:row.tokenHash,selection:stored.selection});
+    savedReplays.set(recording,{key,accountId:stored.accountId,tokenHash:row.tokenHash,selection:stored.selection,paint:stored.paint});
   }
   function bindLocalReplay(bytes,recording,scope=localReplay) {
     if (!scope || !profileStore) return null;
@@ -137,7 +138,7 @@ export function installNativeCarHooks({window,require:load,runtime,getAccountId}
     const recording=car.getRecording(),confirmedOwner=preparedEventReplayOwner(recording)??replayOwners.get(recording);
     const saved=savedReplays.get(recording),captured=saved??finishedReplays.get(recording);
     const finished=captured?.accountId&&(!confirmedOwner||confirmedOwner===captured.accountId)&&
-      captured.accountId===(saved?nativeIdentity(saved.key,saved.tokenHash):safe(getAccountId))?captured:null;
+      captured.accountId===safe(getAccountId)&&(!saved||captured.accountId===nativeIdentity(saved.key,saved.tokenHash))?captured:null;
 
     const previous=replayCars.get(car);
     // Device event replays already carry their native paint. Missing Workshop
@@ -160,6 +161,14 @@ export function installNativeCarHooks({window,require:load,runtime,getAccountId}
     if(expired)return;
     if(entry&&previous!==recording){
       replayCars.set(car,recording);parked.add(car);
+      // Unselected native Watch supplies today's Garage paint. Only restore
+      // the exact device PB here; selected, published and event replays own their paint.
+      if(finished&&saved&&!confirmedOwner&&!visit&&!device&&typeof saved.paint==='string'&&saved.paint.length<=256){
+        safe(()=>{
+          const paint=load(8724).A.deserializeSafe(saved.paint);
+          if(paint.serialize()===saved.paint&&car.getCarStyle().serialize()!==saved.paint)car.setCarStyle(paint);
+        });
+      }
       runtime.created({car,chassis:entry.node,renderer:entry.renderer,three,replayOwner:owner,publishedReplayStyle:appearance,isReplayCurrent:visit?.isCurrent,recordedAppearance:selection,getReplayStyle:()=>profileStore?.getCurrentUserProfile()?.carStyle});
     }
     const root=document.querySelector('.customization-ui');if(root){let list=candidates.get(root);if(!list)candidates.set(root,list=new Set());list.add(car);schedule();}
@@ -172,17 +181,43 @@ export function installNativeCarHooks({window,require:load,runtime,getAccountId}
       safe(()=>{
         const visual=runtime.captureFinishedAppearance?.(car),recording=car.getRecording();
         const tokenHash=profileStore?.getCurrentUserProfile()?.tokenHash;
-        if(visual&&recording&&typeof recording==='object')finishedReplays.set(recording,{...visual,tokenHash});
+        if(visual&&recording&&typeof recording==='object'){
+          const paint=safe(()=>car.getCarStyle().serialize());
+          finishedReplays.set(recording,{...visual,tokenHash,paint:typeof paint==='string'&&paint.length<=256?paint:undefined});
+        }
       });
       return callback.apply(this,args);
     },...rest);
-    if(entry)runtime.created({car,chassis:entry.node,renderer:entry.renderer,three,controlled:true});
+    if(entry){
+      // Native construction reads the profile and registers finish in the same turn.
+      const owner=driverRead&&driver;
+      const getDriverId=()=>owner&&owner===driver&&owner.store===profileStore&&owner.slot===profileStore.profileSlot?owner.id:null;
+      runtime.created({car,chassis:entry.node,renderer:entry.renderer,three,controlled:true,getDriverId});
+    }
     return result;
   };
   Object.defineProperty(Car.prototype,'addFinishCallback',{...finishDescriptor,value:bindNativeFinish});
   restores.push(()=>{if(Car.prototype.addFinishCallback===bindNativeFinish)Object.defineProperty(Car.prototype,'addFinishCallback',finishDescriptor);});
   wrap(Car.prototype,'dispose',car=>{replayCars.delete(car);runtime.carDisposed(car);for(const list of candidates.values())list.delete(car);});
-  wrap(Profile.prototype,'getCurrentUserProfile',(store,args,result)=>{profileStore=store;if(result?.token!==lastToken){if(lastToken!==null)runtime.accountChanged?.();lastToken=result?.token;identityChanged=true;schedule();}});
+  wrap(Profile.prototype,'getCurrentUserProfile',(store,args,result)=>{
+    profileStore=store;
+    const slot=store.profileSlot;
+    if(result?.token!==lastToken||driver?.store!==store||driver.slot!==slot||driver.id!==result?.tokenHash){
+      driver=null;
+      if(lastToken!==null)runtime.accountChanged?.();
+      lastToken=result?.token;
+      const id=result?.tokenHash;
+      if(Number.isSafeInteger(slot)&&slot>=0&&accountHash.test(id||''))driver={store,slot,id};
+      // Ignore reads from a second manager. A real slot switch needs no edit or Save click.
+      if(driver&&(!selection||selection.store===store&&(selection.id!==id||selection.slot!==slot))){
+        const notify=selection?onProfileSwitch:onProfileReady;
+        selection=driver;
+        safe(()=>notify?.(id));
+      }
+      identityChanged=true;schedule();
+    }
+    if(!driverRead){driverRead=true;window.queueMicrotask(()=>{driverRead=false;});}
+  });
   wrap(Profile.prototype,'setCarStyle',store=>{metrics.styleWrites++;profileStore=store;const intent=saveIntent;saveIntent=null;if(intent&&boundRoot===intent.root&&boundRoot?.isConnected&&store.getCurrentUserProfile()?.token===intent.token&&window.performance.now()<=intent.until){metrics.authorizedSaves++;runtime.saved(boundRoot);}});
   function isExplicitSave(event){
     if(!event)return false;

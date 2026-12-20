@@ -22,6 +22,8 @@ export function createCarEquipPolicy({getAccountId,getPublishedProfile,getPublis
   return false;
  };
  equip.podiumTier=id=>tier(profile(id));
+ // Controlled cars use the native slot, with the same ownership and progress requirements.
+ equip.forDriver=getDriverId=>createCarEquipPolicy({getAccountId:getDriverId,getPublishedProfile,getPublishedRank,isFree,ownsForUi});
  equip.overallRank=id=>{if(!profile(id))return null;const rank=getPublishedRank?.(id);return Number.isSafeInteger(rank)&&rank>0?rank:null;};
  return equip;
 }

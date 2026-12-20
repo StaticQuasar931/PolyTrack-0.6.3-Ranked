@@ -1,12 +1,14 @@
 const releaseInfo = {
-  "number": 586,
+  "number": 587,
   "version": "0.6.3",
-  "revision": 491,
+  "revision": 492,
   "notes": [
-    "The Track of the Week card now shows your best time for this event instead of your all-time track record."
+    "Switching Garage profiles keeps new results and replays with the right driver.",
+    "Your car keeps its Workshop parts on Retry and Next Track, even with another profile open in a second tab.",
+    "Watch keeps the original paint on new personal bests after you change cars."
   ],
-  "preparedAt": "2026-12-19T23:03:28.001Z",
-  "committedAt": "2026-12-19T23:03:29.000Z"
+  "preparedAt": "2026-12-20T00:57:19.982Z",
+  "committedAt": "2026-12-20T00:57:21.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
