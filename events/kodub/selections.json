@@ -152,5 +152,16 @@
     "trackUrl": "assets/5d8a279545b6f609e00c4770d6d1f73e2badc6ed3a0804d77bd192b6e5256468.track",
     "thumbnailUrl": "assets/3c0308ac85dcf47ac779f971f0434ffa8f2c9f0684ac17f83a986fd43d0c92fa.webp",
     "coverUrl": "assets/1eb0cfd440f5811172160c2353e1ff409d78f9edeb6dce9fe5b74b10f88d7d6d.webp"
+  },
+  {
+    "trackId": "95f193de903b4d1a64e9911b63d85b8ab10a3a50be5f0db7195ae479b0ec038c",
+    "name": "Jolly Hollydays!",
+    "author": "An Avalugg",
+    "lastModified": "2026-12-18T21:34:27.000Z",
+    "environment": 0,
+    "endTime": "2026-12-27T20:00:00.000Z",
+    "trackUrl": "assets/05cac36830985693f9f666f26babcc41b7493ad54a2242197cd46db7b319a8fb.track",
+    "thumbnailUrl": "assets/260c4380b8619e7def617a55d4839231133e912a5180d8cea114c23319cb2a7c.webp",
+    "coverUrl": "assets/a61885841243053526eead5eb366b27a6a72e0a0a0e512378d30085ff963b07d.webp"
   }
 ]
