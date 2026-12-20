@@ -6133,5 +6133,29 @@
     "codeModifiedAt": "2026-12-08T22:04:27.000Z",
     "sizeBytes": 99035,
     "category": "Kodub weekly"
+  },
+  {
+    "id": "kodub-95f193de903b4d1a64e9911b63d85b8ab10a3a50be5f0db7195ae479b0ec038c",
+    "trackId": "95f193de903b4d1a64e9911b63d85b8ab10a3a50be5f0db7195ae479b0ec038c",
+    "name": "Jolly Hollydays!",
+    "author": "An Avalugg",
+    "source": "Kodub weekly",
+    "sourceUrl": "https://www.kodub.com/apps/polytrack",
+    "tags": [
+      "kodub-weekly"
+    ],
+    "tier": "Community",
+    "archiveImport": true,
+    "trackPath": "events/kodub/assets/05cac36830985693f9f666f26babcc41b7493ad54a2242197cd46db7b319a8fb.track",
+    "thumbnailUrl": "events/kodub/assets/260c4380b8619e7def617a55d4839231133e912a5180d8cea114c23319cb2a7c.webp",
+    "description": "Official Kodub weekly selection. Captured weekly end: 2026-12-27T20:00:00.000Z. Start date not asserted.",
+    "weeklyEndsAt": "2026-12-27T20:00:00.000Z",
+    "dateProvenance": "events/kodub/selections.json",
+    "codeHash": "05cac36830985693f9f666f26babcc41b7493ad54a2242197cd46db7b319a8fb",
+    "codeName": "Jolly Hollydays!",
+    "codeAuthor": "An Avalugg",
+    "codeModifiedAt": "2026-12-18T21:34:27.000Z",
+    "sizeBytes": 27923,
+    "category": "Kodub weekly"
   }
 ]
