@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 593,
+  "number": 594,
   "version": "0.6.3",
-  "revision": 498,
+  "revision": 499,
   "notes": [
-    "Watching your own saved event replay keeps the original paint instead of borrowing today's Garage parts."
+    "Daily and Weekly events can recover if a schedule file fails to load the first time."
   ],
-  "preparedAt": "2026-12-20T07:37:02.391Z",
-  "committedAt": "2026-12-20T07:37:04.000Z"
+  "preparedAt": "2026-12-20T08:51:49.585Z",
+  "committedAt": "2026-12-20T08:51:51.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

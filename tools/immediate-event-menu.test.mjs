@@ -63,6 +63,72 @@ function catalogFixture({ load, importWeekly } = {}) {
     drain: async () => { for (const callback of timers.splice(0)) callback(); await turn(); } };
 }
 
+test('an interrupted static event file recovers once for concurrent readers without refetching the other file', async () => {
+  for (const filename of ['rotation.json', 'public-catalog.json']) {
+    for (const fault of ['AbortError', 'TimeoutError', 'TypeError', 'NetworkError', 502, 503, 504]) {
+      const { context, read } = catalogFixture();
+      const fetch = context.fetch, calls = [], signals = new Set();
+      context.fetch = async (url, options) => {
+        assert.equal(url.origin, 'https://game.test');
+        const file = url.pathname.split('/').pop();
+        assert.ok(options.signal && !signals.has(options.signal));
+        signals.add(options.signal);
+        calls.push(file);
+        if (file !== filename || calls.indexOf(file) !== calls.length - 1) return fetch(url);
+        if (typeof fault === 'number') return new Response(null, { status: fault });
+        if (fault === 'TimeoutError') return { ok: true, json: async () => { throw new DOMException('late body', fault); } };
+        throw Object.assign(new Error('interruption'), { name: fault });
+      };
+      const results = await Promise.all([read(), ...Array.from({length: 12}, () => context.localEventCatalog(true))]);
+      for (const s of results) {
+        assert.deepEqual(Array.from(s.periods, p => p.kind).sort(), ['daily','weekly']);
+        assert.ok(s.periods.every(p => p.scheduleOnly && p.startsAt <= at && at < p.endsAt));
+      }
+      await read();
+      assert.equal(calls.length, 3);
+      assert.equal(calls.filter(file => file === filename).length, 2);
+      assert.equal(context.eventCloudRetryAt.size, 0);
+    }
+  }
+});
+
+test('event file retries are bounded and do not retry a policy refusal, offline state or malformed JSON', async () => {
+  for (const [fault, expected] of [[503, 2], [401, 1], [403, 1], [404, 1], [429, 1], ['offline', 1], ['syntax', 1]]) {
+    const { context } = catalogFixture();
+    const fetch = context.fetch;
+    let calls = 0;
+    if (fault === 'offline') context.navigator = { onLine: false };
+    context.fetch = async url => {
+      if (!url.pathname.endsWith('/rotation.json')) return fetch(url);
+      calls++;
+      if (fault === 'offline') throw new TypeError('offline');
+      if (fault === 'syntax') return new Response('{');
+      return new Response(null, { status: fault });
+    };
+    await assert.rejects(context.localEventCatalog(true));
+    assert.equal(calls, expected, String(fault));
+    context.fetch = fetch;
+    assert.equal((await context.localEventCatalog(true)).periods.length, 2);
+  }
+});
+
+test('an interrupted schedule from an old generation cannot retry into the new one', async () => {
+  const { context } = catalogFixture();
+  const pending = deferred(), fetch = context.fetch;
+  let calls = 0;
+  context.fetch = async url => {
+    if (!url.pathname.endsWith('/rotation.json')) return fetch(url);
+    calls++;
+    return pending.promise;
+  };
+  const request = context.localEventCatalog(true);
+  await turn();
+  context.localEventCatalog.snapshotEpoch = 1;
+  pending.reject(new TypeError('connection lost'));
+  await assert.rejects(request);
+  assert.equal(calls, 1);
+});
+
 test('daily/weekly catalog returns while Kodub is blocked, then enriches once without recursion', async () => {
   const gate = deferred(), f = catalogFixture({ load: () => gate.promise });
   let ready = false;
