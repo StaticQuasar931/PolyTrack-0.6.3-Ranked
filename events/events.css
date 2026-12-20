@@ -82,8 +82,8 @@
 .track-info-ui>.leaderboard-ui.sq-active-preview>.container>button.main:disabled p{color:inherit;opacity:1}
 .sq-event-board .main.pending-selection .image-container:after{content:"";position:absolute;top:5px;left:5px;width:14px;height:14px;border:2px solid #d7f6ff;border-right-color:transparent;border-radius:50%;z-index:3;pointer-events:none;animation:sq-event-pending-spin .7s linear infinite}
 @keyframes sq-event-pending-spin{to{transform:rotate(360deg)}}
-html.sq-track-leaderboard-loading body.sq-event-active .sq-event-board>.container>button.main{visibility:visible!important}
-html.sq-track-leaderboard-loading body.sq-event-active .sq-event-board>.container::after{display:none!important;content:none!important}
+html.sq-track-leaderboard-loading .leaderboard-ui.sq-event-board>.container>button.main{visibility:visible!important}
+html.sq-track-leaderboard-loading .leaderboard-ui.sq-event-board>.container::after{display:none!important;content:none!important}
 .sq-event-track-group>.track>button[data-native-weekly-event]{position:relative}
 .sq-event-native-label{position:absolute;left:4px;right:4px;bottom:3px;padding:3px;background:#13234c;color:#b7edff;font-size:12px;line-height:1.1;text-align:center;pointer-events:none}
 .sq-event-board .image-container img[hidden],.sq-event-board .sq-event-car-unavailable[hidden]{display:none!important}
@@ -1836,3 +1836,8 @@ body.sq-event-active .sq-event-personal,body.sq-event-active .sq-event-personal>
 #ui .track-info-ui.sq-event-timed-panel .side-panel>.sq-event-personal-title{text-align:center}
 #ui .track-info-ui.sq-event-timed-panel .side-panel>.sq-event-personal{display:flex!important;justify-content:center!important;align-items:center;flex-wrap:wrap;gap:4px 12px;max-width:100%}
 #ui .track-info-ui.sq-event-timed-panel .sq-event-personal>div{display:flex;align-items:center;justify-content:center!important;white-space:nowrap}
+/* Balance the stopwatch with an equal empty column so the digits sit under the heading. */
+#ui .track-info-ui.sq-event-timed-panel .sq-event-personal>div:first-child{
+  display:grid;grid-template-columns:1fr auto 1fr;flex-basis:100%
+}
+#ui .track-info-ui.sq-event-timed-panel .sq-event-personal>div:first-child>img{justify-self:end}
