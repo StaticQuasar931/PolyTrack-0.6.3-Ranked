@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 590,
+  "number": 591,
   "version": "0.6.3",
-  "revision": 495,
+  "revision": 496,
   "notes": [
-    "What's New moves out of the way for the tutorial and races. If you haven't dismissed it, it returns on the main menu."
+    "In Community Tracks, Random Track and ? pick from the current list. Number keys now skip unrelated pinned tracks when you search. Back returns focus to your track."
   ],
-  "preparedAt": "2026-12-20T05:21:07.504Z",
-  "committedAt": "2026-12-20T05:21:09.000Z"
+  "preparedAt": "2026-12-20T06:11:09.561Z",
+  "committedAt": "2026-12-20T06:11:13.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
