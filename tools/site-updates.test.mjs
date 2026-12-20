@@ -389,6 +389,60 @@ test('installed notice waits for UI, blocked menu and race, then acknowledges on
   const next = noticeHarness({storage, revision: 206}); assert.ok(next.document.notice); next.handle.dispose();
 });
 
+test('installed release follows the player back to the main menu without obscuring a run', () => {
+  const storage = memoryStorage(), document = new FakeDocument();
+  let screen = 'loading';
+  const ui = {
+    querySelector: selectors => selectors.split(',').includes('.' + screen) ? {} : null,
+    querySelectorAll: () => ['track-selection-ui', 'track-info-ui'].map(name => ({
+      getClientRects: () => screen === name ? [{}] : []
+    }))
+  };
+  document.getElementById = id => id === 'ui' ? ui : null;
+  const h = noticeHarness({document, storage, isReady: () => screen === 'main-buttons-container',
+    isInitialLoading: () => screen === 'loading', isIdle: () => true});
+  const first = document.notice;
+  assert.ok(first);
+  for (screen of ['game-ui', 'pause-screen-ui', 'session-end-ui', 'loading', 'track-selection-ui', 'track-info-ui']) {
+    h.handle.resume();
+    assert.equal(document.notice, undefined, screen);
+    assert.equal(storage.getItem('polytrack-site-update-ack-v1:205'), null);
+  }
+  screen = 'main-buttons-container'; h.handle.resume();
+  const menu = document.notice;
+  assert.ok(menu);
+  first.children.at(-1).listeners.click();
+  h.handle.resume();
+  assert.equal(document.notice, menu, 'a stale button cannot acknowledge the returned notice');
+  assert.equal(storage.getItem('polytrack-site-update-ack-v1:205'), null);
+  menu.children.at(-1).listeners.click();
+  for (screen of ['track-selection-ui', 'game-ui', 'main-buttons-container']) {
+    h.handle.resume();
+    assert.equal(document.notice, undefined, screen);
+  }
+  assert.equal(storage.getItem('polytrack-site-update-ack-v1:205'), 'acknowledged');
+  h.handle.dispose();
+});
+
+test('restoring an active track defers early release notes even when boot readiness is stale', () => {
+  const document = new FakeDocument();
+  let track = true, menu = false;
+  document.getElementById = id => id === 'ui' ? {querySelector: selectors =>
+    selectors.includes('.game-ui') ? track : selectors === '.main-buttons-container' && menu} : null;
+  const h = noticeHarness({document, isReady: () => menu, isIdle: () => true, isInitialLoading: () => true});
+  assert.equal(document.notice, undefined);
+  document.defaultView.dispatchEvent(new Event('pageshow'));
+  assert.equal(document.notice, undefined);
+  track = false; h.handle.resume();
+  assert.equal(document.notice, undefined, 'intermediate loading is not the main menu');
+  menu = true; h.handle.resume();
+  const shown = document.notice;
+  assert.ok(shown);
+  document.defaultView.dispatchEvent(new Event('pageshow'));
+  assert.equal(document.notice, shown);
+  h.handle.dispose();
+});
+
 test('hidden, removed and disposed notices remain pending until explicit acknowledgement', () => {
   const storage = memoryStorage(), document = new FakeDocument();
   document.visibilityState = 'hidden';

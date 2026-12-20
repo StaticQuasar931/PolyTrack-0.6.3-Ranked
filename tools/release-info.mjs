@@ -1,13 +1,12 @@
 const releaseInfo = {
-  "number": 589,
+  "number": 590,
   "version": "0.6.3",
-  "revision": 494,
+  "revision": 495,
   "notes": [
-    "Weekly event times line up under Personal Best and stay visible even if an older replay is no longer on this device.",
-    "Opening an event no longer hides its rows while another track loads. Track leaderboards also show the player count just once."
+    "What's New moves out of the way for the tutorial and races. If you haven't dismissed it, it returns on the main menu."
   ],
-  "preparedAt": "2026-12-20T04:26:32.655Z",
-  "committedAt": "2026-12-20T04:26:35.000Z"
+  "preparedAt": "2026-12-20T05:21:07.504Z",
+  "committedAt": "2026-12-20T05:21:09.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

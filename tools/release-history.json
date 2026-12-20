@@ -1,15 +1,24 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 589,
+    "number": 590,
     "version": "0.6.3",
-    "revision": 494,
+    "revision": 495,
     "notes": [
-      "Weekly event times line up under Personal Best and stay visible even if an older replay is no longer on this device.",
-      "Opening an event no longer hides its rows while another track loads. Track leaderboards also show the player count just once."
+      "What's New moves out of the way for the tutorial and races. If you haven't dismissed it, it returns on the main menu."
     ]
   },
   "entries": [
+    {
+      "number": 589,
+      "title": "Keep weekly times and event rows visible and show one track count",
+      "commit": "664424170b3bee0e560cee9984b9fd5d15b41069",
+      "committedAt": "2026-12-20T04:26:35.000Z",
+      "notes": [
+        "Weekly event times line up under Personal Best and stay visible even if an older replay is no longer on this device.",
+        "Opening an event no longer hides its rows while another track loads. Track leaderboards also show the player count just once."
+      ]
+    },
     {
       "number": 588,
       "title": "Retry a briefly unavailable Event RP or track leaderboard file once",
@@ -195,16 +204,6 @@
       "notes": [
         "When the leaderboard is unavailable, your saved best now shows PB instead of a false first place.",
         "Select your saved replay to Watch or Race without waiting for standings."
-      ]
-    },
-    {
-      "number": 568,
-      "title": "Load visible event cars first and clarify unavailable archive awards",
-      "commit": "f5e01037fa1bc7abe6da756dd0b917003b8f7fc9",
-      "committedAt": "2026-12-13T10:33:35.000Z",
-      "notes": [
-        "Saved event standings now load visible car previews first, including when you switch pages quickly.",
-        "Archived results say when Event RP is unavailable instead of leaving the award blank."
       ]
     }
   ],
