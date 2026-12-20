@@ -212,3 +212,103 @@ test('retiring the certified package while preparing blocks that playback withou
   assert.equal((await pending)[0], null);
   assert.equal(f.boardReads(), 0);
 });
+
+// Exercise the placed (ordinary ID) path, not the private unplaced-PB reservation.
+function placedPB() {
+  const f = fixture({publicEntry: null}), c = f.context;
+  const selection = c.opponentShortcutBoard().__pt062OpponentSelection;
+  const field = {trackId, complete: true, entries: [], totalEntries: 0};
+  const reader = async (kind, id) => {
+    assert.deepEqual([kind, id], ['track', trackId]);
+    return field;
+  };
+  reader.packageInfo = () => ({epoch: 1, generation: 99, baseUrl: 'https://fixture.invalid/snap/'});
+  Object.assign(c, {
+    publicSnapshotReaderPromise: Promise.resolve(reader),
+    ghostAccountVisit: 0, ghostAuthVisit: 0, trackLoadGeneration: 0,
+    window: {}, sha256Hex: hash, canonicalRaceTimeMs: row => row.timeMs
+  });
+  c.localStorage.setItem('fixture', '{}');
+  selection.get = () => [f.selection];
+  vm.runInContext(source.match(/^  let armedNativePb=[^\r\n]+;$/m)[0] +
+    block('  function withNativePbLaunch(', '  let previewPlaybackTools;'), c);
+  const read = async () => (await c.readNativeRecordings([uploadId], f.binding))[0];
+  async function launch() {
+    const payload = await read();
+    assert.ok(payload);
+    assert.equal(await f.validate(payload), true);
+    const button = {classList: {contains: () => false}, closest: () => ({querySelector: c.opponentShortcutBoard})};
+    const request = new URL('https://vps.kodub.com/v6/recordings?version=0.6.3&ids=' + uploadId);
+    return c.withNativePbLaunch([{row: f.selection, payload}], f.binding, {selection, isCurrent: () => true}, button, () => {
+      const claim = c.claimNativePbXHR(request, 'GET');
+      assert.ok(claim);
+      assert.equal(c.claimNativePbXHR(request, 'GET'), null);
+      c.nativePartialReplayRevision++; // The game removes the menu immediately after send().
+      return claim;
+    });
+  }
+  return {f, c, read, launch, field, reader};
+}
+
+test('placed PB outlives eviction, without exposing the private bytes to an ID-only read', async () => {
+  const {f, c, launch} = placedPB();
+  assert.equal((await f.read())[0], null);
+  const claim = await launch();
+  const [result] = await claim.response;
+  assert.equal(claim.guard(), true);
+  assert.equal(result.recording, recording);
+  assert.equal(result.frames, frames);
+  assert.equal(result.carStyle, carStyle);
+  assert.equal(result.verifiedState, 0);
+  assert.equal(result[vm.runInContext('nativeReplayOwner', c)], accountId);
+  assert.equal(c.memory.has(uploadId), false);
+  assert.equal((await f.read())[0], null);
+});
+
+test('evicted self PB cannot replace ambiguous, foreign, changed or incomplete evidence', async () => {
+  for (const change of [
+    ({f}) => { f.selection.isSelf = false; },
+    ({f}) => { f.selection.recordingId++; },
+    ({f}) => { f.changeAccount(); },
+    ({f}) => { f.binding.trackId = 'another'; },
+    ({c}) => { c.nativePartialReplayRevision++; },
+    ({c}) => { c.readLocalRaceRows = () => [own, own]; },
+    ({c}) => { c.readLocalRaceRows = () => [{...own, carStyle: undefined}]; },
+    ({c}) => { c.readLocalRaceRows = () => [{...own, raceTimeFrames: frames + 1}]; },
+    ({c}) => { c.readLocalRaceRows = () => [{...own, userId: opponent.accountId}]; },
+    ({c}) => { c.readLocalRaceRows = () => [{...own, replayHash: '0'.repeat(64)}]; },
+    ({field}) => { field.complete = false; },
+    ({field}) => { field.totalEntries = 10; },
+    ({field}) => { field.entries = [opponent]; field.totalEntries = 1; }
+  ]) {
+    const x = placedPB();
+    change(x);
+    assert.equal(await x.read(), null, String(change));
+  }
+});
+
+test('conflicting secondary bytes cannot be replaced or played as the self PB', async () => {
+  const {c, read, f} = placedPB();
+  c.localStorage.setItem('fixture', JSON.stringify({[uploadId]: {recording: 'other'}}));
+  const conflict = await read();
+  assert.equal(conflict.recording, 'other');
+  await assert.rejects(f.validate(conflict), /no exact public board binding/);
+  assert.equal(f.disk().recording, 'other');
+});
+
+test('claimed recovery remains bound to the visit, package and exact PB after menu removal', async () => {
+  for (const change of [
+    c => { c.ghostAccountVisit += 3; },
+    c => { c.ghostAuthVisit++; },
+    c => { c.rankedTrackNavigationEpoch++; },
+    c => { c.trackLoadGeneration++; },
+    c => { c.publicSnapshotReaderPromise = null; },
+    c => { c.readLocalRaceRows = () => [{...own, replay: 'changed'}]; },
+    c => { c.readLocalRaceRows = () => [{...own, carStyle: 'changed'}]; }
+  ]) {
+    const {launch, c} = placedPB(), claim = await launch();
+    await claim.response;
+    change(c);
+    assert.throws(() => claim.guard(), /changed/);
+  }
+});

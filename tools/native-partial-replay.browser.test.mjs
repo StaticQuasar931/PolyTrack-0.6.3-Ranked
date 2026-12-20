@@ -89,11 +89,13 @@ async function fixture(t, options = {}) {
       const personalSelections=new WeakMap(),exactSelfBoards=new WeakMap(),exactSelfIds=new Map(),replayWindows=new WeakMap();
       const eventsModuleUrl=new URL('/events/client.mjs',location.href).href;
       let nativePartialReplaySelection=null,nativePartialReplayRevision=0,trackLoadGeneration=0,rankedTrackNavigationEpoch=0;
+      let ghostAccountVisit=0,ghostAuthVisit=0;
       let currentTrackLoadState={trackId:entries[0].trackId};
       const TRACK_CACHE_KEY='track-cache',RECORDING_STORE_KEY='recording-cache',TRACK_REFRESH_MS=60000;
       let eventPending=options.eventPending===true,engineFailed=false;
       const eventUi={isEntered:()=>eventPending,isTrackNavigationCurrent:()=>eventPending};
-      const readLocalRaceRows=()=>[];const noteProfileShopAccountTransition=()=>{};const safeRecordingId=value=>Number.isSafeInteger(Number(value))&&Number(value)>0?Number(value):null;const cleanUserId=value=>value;
+      const readLocalRaceRows=()=>[];const noteProfileShopAccountTransition=()=>{ghostAccountVisit++;};const safeRecordingId=value=>Number.isSafeInteger(Number(value))&&Number(value)>0?Number(value):null;
+      const cleanUserId=value=>value;
       const activeRankedAccountId=()=>localStorage.getItem('polytrack-0.6.2-active-account-id');
       const isElementVisible=node=>!!node?.isConnected&&!node.hidden&&!node.classList.contains('hidden');
       const opponentShortcutBoard=()=>isElementVisible(board)?board:null;
@@ -167,7 +169,9 @@ test('patch wiring uses the current cache version and only the existing native r
   assert.ok(helpers.includes('const user='+auth+';')&&helpers.includes(auth+'!==user||'));
   assert.equal(helpers.split(auth).length, 3);
   assert.doesNotMatch(helpers.replaceAll(auth, 'localViewer'), /firebase|\bfetch\(/i);
-  assert.equal((patch.match(/invalidateNativePartialReplayAccount\(accountId\);/g) || []).length, 3);
+  assert.equal((patch.match(/invalidateNativePartialReplayAccount\(accountId\);\s*noteProfileShopAccountTransition\(accountId(?:,true)?\);\s*localStorage\.setItem\('polytrack-0\.6\.2-active-account-id',\s*accountId\)/g) || []).length, 3);
+  assert.match(patch, /invalidateNativePartialReplayAccount\(accountId\);\s*selectedRacerVisit=\{accountId,first\}/);
+  assert.equal((patch.match(/invalidateNativePartialReplayAccount\(accountId\);/g) || []).length, 4);
   assert.match(patch, /if\(id===currentTrackLoadState\?\.trackId\)invalidateNativePartialReplay\(true\)/);
   const shortcut = block('  async function applyOpponentShortcut(', '  async function openOpponentShortcutMenu(');
   const awaited = shortcut.indexOf('await ');
