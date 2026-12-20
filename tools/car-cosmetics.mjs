@@ -164,10 +164,10 @@ export function installCarCosmetics({window,getAccountId,getDensity=()=> 'low',c
   s.status.textContent=message;
   s.status.parentElement.scrollTop=0;
  }
- const overallRank=id=>safe(()=>policy?.overallRank?.(id));
- const decorateRank=(selection,id)=>{if(selection.sticker==='rank-number'||selection.extraSticker?.id==='rank-number'){const rank=overallRank(id);if(Number.isSafeInteger(rank)&&rank>0)selection.overallRank=rank;}return selection;};
- const podiumTier=id=>safe(()=>policy?.podiumTier?.(id));
- function authorizedStyle(value,id){const selection=authorizeCarSelection(value,id,policy);if(selection.accessory==='crown')selection.crownTier=podiumTier(id)||'gold';return decorateRank(selection,id);}
+ const overallRank=(id,equip=policy)=>safe(()=>equip?.overallRank?.(id));
+ const decorateRank=(selection,id,equip=policy)=>{if(selection.sticker==='rank-number'||selection.extraSticker?.id==='rank-number'){const rank=overallRank(id,equip);if(Number.isSafeInteger(rank)&&rank>0)selection.overallRank=rank;}return selection;};
+ const podiumTier=(id,equip=policy)=>safe(()=>equip?.podiumTier?.(id));
+ function authorizedStyle(value,id,equip=policy){const selection=authorizeCarSelection(value,id,equip);if(selection.accessory==='crown')selection.crownTier=podiumTier(id,equip)||'gold';return decorateRank(selection,id,equip);}
  function renderSelection(s){const allowed=authorizedStyle(s.selection,s.accountId);for(const key of s.touchedKeys)allowed[key]=s.selection[key];if(s.selection.stickerLayout)allowed.stickerLayout=s.selection.stickerLayout;if(s.touchedKeys.has('sticker'))allowed.extraSticker=normalizeExtraSticker(s.selection.extraSticker)||undefined;if(allowed.accessory==='crown')allowed.crownTier=podiumTier(s.accountId)||'gold';return decorateRank(allowed,s.accountId);}
  function refresh(s){const ok=s.controller.refresh();for(const select of s.panel.querySelectorAll('select[data-category]'))select.value=optionId(s,select.dataset.category);const sticker=stickerDraft(s),layout=sticker.layout;const rank=overallRank(s.accountId),number=normalizeRaceNumber(layout.number),numberEditor=s.panel.querySelector('[data-number-editor]'),numberInput=numberEditor.querySelector('input');numberEditor.hidden=sticker.id!=='race-number';const rankNote=s.panel.querySelector('[data-rank-note]');rankNote.hidden=sticker.id!=='rank-number';rankNote.textContent=rank?'Total RP rank #'+rank.toLocaleString()+' · Published standings':'No published Total RP rank yet';if(numberEditor.hidden||numberInput!==document.activeElement||numberInput.value!=='')numberInput.value=String(number);for(const tab of s.panel.querySelectorAll('[data-sticker-slot]')){const second=tab.dataset.stickerSlot==='2',id=second?s.selection.extraSticker?.id:s.selection.sticker;tab.setAttribute('aria-pressed',String(second===!!s.secondSticker));const caption=tab.querySelector('small'),label=C.stickers.find(item=>item.id===id&&id!=='none')?.label||'Empty';const number=id==='race-number'?normalizeRaceNumber((second?s.selection.extraSticker?.layout:s.selection.stickerLayout)?.number):null;if(number!==null){const captionText='#'+number;if(caption.textContent!==captionText)caption.textContent=captionText;continue;}if(caption.textContent!==label)caption.textContent=label;}for(const el of s.panel.querySelectorAll('[data-sticker-layout]')){el.value=layout[el.dataset.stickerLayout];el.disabled=sticker.id==='none';}for(const el of s.panel.querySelectorAll('[data-workshop-option]')){const {optionCategory:category,workshopOption:id}=el.dataset;if(id==='race-number'||id==='rank-number'){const shown=id==='rank-number'?rank:number;if(el.dataset.number!==String(shown)){el.querySelector('svg').outerHTML=workshopOptionArt(category,id,shown);el.dataset.number=shown;}}if(id==='crown'){const tier=podiumTier(s.accountId)||'';el.dataset.tier=tier;el.querySelector('span').textContent=tier?tier[0].toUpperCase()+tier.slice(1)+' podium crown':'Podium crown';}const info=carItemFeedback({category,id},s.accountId,policy);el.dataset.locked=String(!info.allowed);el.setAttribute('aria-pressed',String(optionId(s,category)===id));const caption=el.querySelector('small');caption.hidden=info.allowed;const offer=workshopStickerOffer({category,id});caption.textContent=info.allowed?'':offer?'Buy for '+offer.price+' coins':info.requirement?.label||'Locked';el.title=offer&&!info.allowed?'Preview here. Buy for '+offer.price+' Style Coins in Style Shop.':info.reason;}s.renderThumbnails?.();for(const button of s.panel.querySelectorAll('[data-layout-key]')){button.disabled=sticker.id==='none';button.setAttribute('aria-pressed',String(layout[button.dataset.layoutKey]===button.dataset.layoutValue));}const dirty=updateSavedState(s);s.use.disabled=!s.accountId||!ok||!carChangedSelectionAllowed(s.selection,s.touchedKeys,s.accountId,policy)||!dirty;selectedFeedback(s);return ok;}
  async function identify(s){
@@ -219,7 +219,8 @@ export function installCarCosmetics({window,getAccountId,getDensity=()=> 'low',c
  function created(cap){
   if(disposed||(cap?.controlled!==true&&!cap?.replayOwner)||!cap.car||!cap.chassis)return;
   carDisposed(cap.car);
-  const id=safe(getAccountId),remote=!!cap.replayOwner&&cap.replayOwner!==id;
+  const owner=cap.controlled===true?cap.getDriverId:getAccountId;
+  const id=safe(owner),remote=!!cap.replayOwner&&cap.replayOwner!==id;
   if((remote&&[...cars.values()].filter(row=>row.remote).length>=10)||(!remote&&(!validId(id)||[...cars.values()].filter(row=>!row.remote).length>=4)))return;
   // Only the ranked replay bridge supplies a published selection. Never read local
   // saved choices or replace recorded native paint for an opponent.
@@ -228,7 +229,8 @@ export function installCarCosmetics({window,getAccountId,getDensity=()=> 'low',c
   if((remote||published)&&!selection)return;
   if(cap.replayOwner&&!remote&&!selection&&!cap.recordedAppearance){const current=safe(cap.getReplayStyle);if(current)cap.car.setCarStyle(current);}
   const saved=remote?null:readCarCosmetic(storage,id);
-  const state={selection:selection??cap.recordedAppearance??authorizedStyle(saved,id),
+  const equip=cap.controlled===true&&policy?.forDriver?policy.forDriver(owner):policy;
+  const state={owner,equip,selection:selection??cap.recordedAppearance??authorizedStyle(saved,id,equip),
     recorded:!remote&&Boolean(cap.recordedAppearance||selection),controlled:cap.controlled===true};
   const controller=appearanceController(cap,()=>state.selection,density,onAppearance);
   if(!controller.refresh()){controller.dispose();return;}
@@ -236,8 +238,12 @@ export function installCarCosmetics({window,getAccountId,getDensity=()=> 'low',c
  }
  function refreshEntitlements(){
   for(const s of garages.values())refresh(s);
-  const id=safe(getAccountId);
-  for(const [car,r] of cars){if(r.id!==id){carDisposed(car);continue;}if(!r.remote&&!r.recorded)r.selection=authorizedStyle(r.saved,id);r.controller.refresh();}
+  const viewer=safe(getAccountId);
+  for(const [car,r] of cars){
+    if(r.id!==(r.controlled?safe(r.owner):viewer)){carDisposed(car);continue;}
+    if(!r.remote&&!r.recorded)r.selection=authorizedStyle(r.saved,r.id,r.equip);
+    r.controller.refresh();
+  }
  }
  let lastDensity=density();const qualityObserver=new window.MutationObserver(()=>{const next=density();if(next===lastDensity)return;lastDensity=next;for(const s of garages.values())refresh(s);for(const r of cars.values())r.controller.refresh();});qualityObserver.observe(document.documentElement,{attributes:true,attributeFilter:['class']});
  const undo=e=>{if(!(e.ctrlKey||e.metaKey)||e.shiftKey||e.altKey||e.key.toLowerCase()!=='z'||e.target?.closest?.('input,textarea,[contenteditable=true]'))return;const s=[...garages.values()].find(s=>s.expanded&&s.undo.length);if(!s)return;e.preventDefault();e.stopImmediatePropagation();s.selection=s.undo.pop();refresh(s);s.status.textContent='Preview undone. Saved selection is unchanged.';};document.addEventListener('keydown',undo,true);
@@ -254,7 +260,7 @@ export function installCarCosmetics({window,getAccountId,getDensity=()=> 'low',c
  };
  const api=Object.freeze({savedThumbnail,requestOpen:()=>{requestedUntil=Date.now()+5000;},open:guard(open),close:guard(close),created:guard(created),carDisposed:guard(carDisposed),captureFinishedAppearance:car=>{
   const entry=cars.get(car);
-  return entry?.controlled&&entry.id===safe(getAccountId)?
+  return entry?.controlled&&entry.id===safe(entry.owner)?
     {accountId:entry.id,selection:structuredClone(entry.selection)}:null;
  },tick:guard(owner=>{const s=garages.get(owner);if(s&&safe(s.cap.getProfileToken)!==s.token)void identify(s);}),saved:guard(owner=>{const s=garages.get(owner);if(!s?.accountId||safe(s.cap.getProfileToken)!==s.token)return;const p=s.cap.getDraft();if(carChangedSelectionAllowed(s.selection,s.touchedKeys,s.accountId,policy)&&persistSelection(s)){s.savedSelection={...s.selection};updateSavedState(s);s.use.disabled=true;}return saveCarCosmetic(storage,s.accountId,readCarCosmetic(storage,s.accountId).accessory,[p.primaryHex,p.secondaryHex,p.frameHex,p.rimsHex]);}),accountChanged:guard(()=>{thumbnailSaved=null;for(const car of [...cars.keys()])carDisposed(car);}),refreshEntitlements:guard(refreshEntitlements),setEquipPolicy:guard(fn=>{if(fn!==undefined&&typeof fn!=='function')return false;policy=fn;for(const s of garages.values())refresh(s);for(const car of [...cars.keys()])carDisposed(car);return true;}),inspect:()=>({garages:[...garages.values()].map(s=>({...s.controller.inspect(),draft:{...s.selection}})),cars:[...cars.values()].map(r=>r.controller.inspect())}),stats:()=>({garageViews:garages.size,garageAccessories:[...garages.values()].filter(s=>s.selection.accessory!=='none').length,controlledCars:cars.size,controlledAccessories:[...cars.values()].filter(r=>r.selection.accessory!=='none').length}),dispose(){if(disposed)return;disposed=true;qualityObserver.disconnect();document.removeEventListener('keydown',undo,true);for(const owner of [...garages.keys()])close(owner);for(const car of [...cars.keys()])carDisposed(car);link.remove();if(window.__polytrackCarCosmetics===api)delete window.__polytrackCarCosmetics;}});
  window.__polytrackCarCosmetics=api;return api;

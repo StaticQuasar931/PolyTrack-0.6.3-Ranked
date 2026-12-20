@@ -2,14 +2,25 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 586,
+    "number": 587,
     "version": "0.6.3",
-    "revision": 491,
+    "revision": 492,
     "notes": [
-      "The Track of the Week card now shows your best time for this event instead of your all-time track record."
+      "Switching Garage profiles keeps new results and replays with the right driver.",
+      "Your car keeps its Workshop parts on Retry and Next Track, even with another profile open in a second tab.",
+      "Watch keeps the original paint on new personal bests after you change cars."
     ]
   },
   "entries": [
+    {
+      "number": 586,
+      "title": "Show the current event best on the Kodub weekly card",
+      "commit": "03f8f3c7a262ddcd08f89aa77f9d9c70bbf3b09a",
+      "committedAt": "2026-12-19T23:03:29.000Z",
+      "notes": [
+        "The Track of the Week card now shows your best time for this event instead of your all-time track record."
+      ]
+    },
     {
       "number": 585,
       "title": "Match event ghost ranges to visible leaderboard rows",
@@ -196,16 +207,6 @@ const historyData = {
       "notes": [
         "Press Space on a saved Daily, Weekly or Kodub Weekly preview to start practice. Opening the leaderboard no longer puts the shortcut on Back.",
         "Holding Space starts one race. Back and the other buttons still work when you focus them yourself."
-      ]
-    },
-    {
-      "number": 565,
-      "title": "Open the saved weekly standings on first click and narrow CDN checkout",
-      "commit": "a35456b1e558107a87e606afe012ce6149c13530",
-      "committedAt": "2026-12-13T07:13:24.000Z",
-      "notes": [
-        "Open the featured Kodub track as soon as it appears. Saved standings no longer need a second visit to Community Tracks while the weekly selection is loading.",
-        "If saved standings are unavailable, select the track again to retry. A successful preview clears the old warning. Practice and waiting times stay separate from verified results."
       ]
     }
   ],
