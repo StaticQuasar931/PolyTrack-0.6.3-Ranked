@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 591,
+  "number": 592,
   "version": "0.6.3",
-  "revision": 496,
+  "revision": 497,
   "notes": [
-    "In Community Tracks, Random Track and ? pick from the current list. Number keys now skip unrelated pinned tracks when you search. Back returns focus to your track."
+    "Watch and Race can use your exact saved personal best even after its temporary replay copy is gone."
   ],
-  "preparedAt": "2026-12-20T06:11:09.561Z",
-  "committedAt": "2026-12-20T06:11:13.000Z"
+  "preparedAt": "2026-12-20T06:56:05.575Z",
+  "committedAt": "2026-12-20T06:56:08.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

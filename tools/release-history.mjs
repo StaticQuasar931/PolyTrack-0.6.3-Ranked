@@ -2,14 +2,23 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 591,
+    "number": 592,
     "version": "0.6.3",
-    "revision": 496,
+    "revision": 497,
     "notes": [
-      "In Community Tracks, Random Track and ? pick from the current list. Number keys now skip unrelated pinned tracks when you search. Back returns focus to your track."
+      "Watch and Race can use your exact saved personal best even after its temporary replay copy is gone."
     ]
   },
   "entries": [
+    {
+      "number": 591,
+      "title": "Keep Community Track shortcuts in the filtered list and restore focus on Back",
+      "commit": "935028b94dcf4b39fe3eb6ec9d7974cc265585e0",
+      "committedAt": "2026-12-20T06:11:13.000Z",
+      "notes": [
+        "In Community Tracks, Random Track and ? pick from the current list. Number keys now skip unrelated pinned tracks when you search. Back returns focus to your track."
+      ]
+    },
     {
       "number": 590,
       "title": "Keep unread update notes off the track and bring them back at the menu",
@@ -195,15 +204,6 @@ const historyData = {
       "committedAt": "2026-12-13T20:42:05.000Z",
       "notes": [
         "Open Mount Eridanus from the featured tile or Event Standings before its first standings arrive. Practice runs are not submitted."
-      ]
-    },
-    {
-      "number": 570,
-      "title": "Restore indexed Watch and Race for long verified recordings",
-      "commit": "33dac5243e54aa97b3d24e3a08617836b40810bd",
-      "committedAt": "2026-12-13T14:50:47.000Z",
-      "notes": [
-        "Longer saved replays that passed verification can now start in Watch and Race again."
       ]
     }
   ],
