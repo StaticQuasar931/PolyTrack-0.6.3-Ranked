@@ -76,6 +76,7 @@ export function enhanceNativeTrackSearch({document,metadata=[]}={}){
       group.style.display=[...group.querySelectorAll('.track')].some(tile=>tile.style.display!=='none')?'':'none';
     }
     if(restorePane&&previousPane?.isConnected&&previousTab?.isConnected&&!previousPane.classList.contains('open'))previousTab.click();
+    syncRandom();
   };
   const bubble=event=>{if(event.target.matches?.(selector))apply(event.target,{nativeFiltered:true,restorePane:true});};
   const tabClick=event=>{
@@ -100,7 +101,7 @@ export function enhanceNativeTrackSearch({document,metadata=[]}={}){
     if(!button||!pane?.contains(button)||button.closest('.sq-featured-events'))return;
     const menu=pane.closest('.track-selection-ui');
     const tabs=[...menu.querySelectorAll('.image-button-container:not(.community-track-versions)>button')];
-    returnState={menu,tab:tabs.findIndex(button=>button.classList.contains('selected')),
+    returnState={menu,button,track:button.getAttribute('aria-label'),tab:tabs.findIndex(button=>button.classList.contains('selected')),
       query:menu.querySelector('.search-bar-container input')?.value||'',version:readVersion(pane),
       scroll:scrollHosts(pane).map(node=>node.scrollTop),departed:false};
   };
@@ -127,6 +128,11 @@ export function enhanceNativeTrackSearch({document,metadata=[]}={}){
       const current=activeCommunity();
       if(current&&current.closest('.track-selection-ui')===menu&&!blocked()){
         scrollHosts(current).forEach((node,i)=>{node.scrollTop=state.scroll[i]||0;});
+        if(document.activeElement===document.body&&readVersion(current)===state.version){
+          const same=current.contains(state.button)&&visible(state.button);
+          const matches=same?[state.button]:[...choices(current)].filter(b=>state.track&&b.getAttribute('aria-label')===state.track);
+          if(matches.length===1)matches[0].focus({preventScroll:true});
+        }
       }
     });
   }
@@ -154,10 +160,40 @@ export function enhanceNativeTrackSearch({document,metadata=[]}={}){
     for(const label of controls.values())label.querySelector('input').checked=keepReturn;
   };
   const onStorage=event=>{if(event.key===preference||event.key===null)refreshPreference();};
-  const trackButtons=(root,visible)=>[...root.querySelectorAll('.track')]
-    .filter(tile=>!tile.closest('[hidden],[inert],.sq-kodub-weekly')&&(!visible||tile.getClientRects().length))
-    .map(tile=>tile.querySelector(':scope > button:not(:disabled)'))
-    .filter(button=>button&&(!visible||button.getClientRects().length));
+  function* choices(pane,all=false){
+    const menu=pane.closest('.track-selection-ui'),query=all?'':menu.querySelector('.search-bar-container input')?.value.trim();
+    for(const tile of (all?menu:pane).querySelectorAll('.track')){
+      if(tile.closest('[hidden],[inert],.sq-kodub-weekly')||!all&&!tile.getClientRects().length)continue;
+      // The event strip remains visible even when a search excludes its permanent track.
+      if(query&&tile.classList.contains('sq-permanent-track')){
+        const {name,row,aliases}=describe(tile);
+        if(!searchMatches(query,name,row?.plainName,row?.name,row?.author,...aliases))continue;
+      }
+      const button=tile.querySelector(':scope > button:not(:disabled)');
+      if(button&&(all||button.getClientRects().length))yield button;
+    }
+  }
+  const pickTrack=(pane,slot=null,all=false)=>{
+    const list=[...choices(pane,all)];
+    return list[slot??Math.floor(Math.random()*list.length)];
+  };
+  let randomButton=null;
+  function syncRandom(){
+    const pane=activeCommunity(),field=pane?.closest('.track-selection-ui')?.querySelector('.bar > .search-bar-container');
+    if(!field){randomButton?.remove();return;}
+    if(!randomButton){
+      randomButton=document.createElement('button');
+      randomButton.type='button';randomButton.className='button';
+      randomButton.textContent='Random Track';randomButton.title='Pick from this list (?)';
+      randomButton.setAttribute('aria-keyshortcuts','?');
+      randomButton.addEventListener('click',()=>{
+        const current=activeCommunity();
+        if(current&&!blocked()&&current.closest('.track-selection-ui').contains(randomButton))pickTrack(current)?.click();
+      });
+    }
+    if(field.nextElementSibling!==randomButton)field.after(randomButton);
+    randomButton.disabled=choices(pane).next().done;
+  }
   const watchTutorial=name=>{
     tutorialCleanup?.();
     const expected=normalizeSearchText(name),view=document.defaultView;
@@ -202,8 +238,7 @@ export function enhanceNativeTrackSearch({document,metadata=[]}={}){
     const randomHere=event.key==='?',randomAll=event.key==='!';
     if(inSearch?!enter:slot===null&&!randomHere&&!randomAll&&!/^\p{L}$/u.test(event.key)&&event.key!=='/')return;
     if(!inSearch&&(slot!==null||randomHere||randomAll)){
-      const choices=trackButtons(randomAll?pane.closest('.track-selection-ui'):pane,!randomAll);
-      const button=slot!==null?choices[slot]:choices[Math.floor(Math.random()*choices.length)];
+      const button=pickTrack(pane,slot,randomAll);
       if(!button)return;
       event.preventDefault();event.stopPropagation();
       button.click();
@@ -263,11 +298,11 @@ export function enhanceNativeTrackSearch({document,metadata=[]}={}){
     refresh();
   }):null;
   observer?.observe(document.body,{childList:true,subtree:true});
-  decorate();syncReturnSetting();document.addEventListener('input',capture,true);document.addEventListener('input',bubble);document.addEventListener('click',tabClick);
+  decorate();syncRandom();syncReturnSetting();document.addEventListener('input',capture,true);document.addEventListener('input',bubble);document.addEventListener('click',tabClick);
   document.addEventListener('click',rememberReturn,true);
   document.addEventListener(preferenceEvent,refreshPreference);
   view.addEventListener('storage',onStorage);
   document.addEventListener('keydown',communitySearchKeys,true);
   document.addEventListener('keydown',communityVersionKeys,true);
-  return {apply,dispose(){tutorialCleanup?.();document.removeEventListener('keydown',communitySearchKeys,true);document.removeEventListener('keydown',communityVersionKeys,true);document.removeEventListener(preferenceEvent,refreshPreference);view.removeEventListener('storage',onStorage);observer?.disconnect();paneObserver?.disconnect();if(frame)view.cancelAnimationFrame(frame);document.removeEventListener('input',capture,true);document.removeEventListener('input',bubble);document.removeEventListener('click',tabClick);document.removeEventListener('click',rememberReturn,true);for(const label of controls.values())label.remove();controls.clear();}};
+  return {apply,dispose(){randomButton?.remove();tutorialCleanup?.();document.removeEventListener('keydown',communitySearchKeys,true);document.removeEventListener('keydown',communityVersionKeys,true);document.removeEventListener(preferenceEvent,refreshPreference);view.removeEventListener('storage',onStorage);observer?.disconnect();paneObserver?.disconnect();if(frame)view.cancelAnimationFrame(frame);document.removeEventListener('input',capture,true);document.removeEventListener('input',bubble);document.removeEventListener('click',tabClick);document.removeEventListener('click',rememberReturn,true);for(const label of controls.values())label.remove();controls.clear();}};
 }

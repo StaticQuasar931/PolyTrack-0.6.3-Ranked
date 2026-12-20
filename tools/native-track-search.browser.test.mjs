@@ -111,6 +111,59 @@ test('Community type-to-find opens only exact matches and knows the RHR alias',a
   }finally{await browser.close();await server.close();}
 });
 
+test('a pinned permanent event cannot steal a filtered Community track shortcut or Random Track',async()=>{
+  const server=await startResponsiveServer(),browser=await chromium.launch({headless:true});
+  try{
+    const page=await browser.newPage();
+    await page.route('**/*',route=>new URL(route.request().url()).origin===server.url?route.continue():route.abort());
+    await page.goto(server.url+'/tools/search-text.mjs');
+    await page.setContent(`<div class="track-selection-ui">
+      <div class="bar"><button>Back</button><div class="search-bar-container"><input></div><button>Import</button></div>
+      <div class="tracks-container" hidden></div>
+      <div class="tracks-container open">
+        <div class="community-track-versions"><button class="selected">Current</button></div>
+        <div class="sq-featured-events" style="display:block!important">
+          <div class="track sq-permanent-track" style="display:block!important"><button class="track-title">Rolling Hills Racer</button></div>
+        </div>
+        <div class="wrapper"><div class="track"><button class="track-title">Zenith</button></div></div>
+      </div></div>`);
+    await page.evaluate(async origin=>{
+      window.chosen=[];
+      // The game filters the list first. Pinned event cards remain outside its filter.
+      document.querySelector('.bar input').addEventListener('input',event=>{
+        for(const tile of document.querySelectorAll('.wrapper .track')){
+          tile.style.display=tile.textContent.toLowerCase().includes(event.target.value.toLowerCase())?'':'none';
+        }
+      });
+      Math.random=()=>0;
+      for(const b of document.querySelectorAll('.track button'))b.onclick=()=>window.chosen.push(b.textContent);
+      const {enhanceNativeTrackSearch}=await import(origin+'/tools/native-track-search.mjs');
+      window.search=enhanceNativeTrackSearch({document});
+    },server.url);
+    const input=page.locator('.search-bar-container input'),current=page.getByRole('button',{name:'Current'});
+    const random=page.getByRole('button',{name:'Random Track',exact:true});
+    await input.fill('Zenith');
+    await current.focus();
+    await page.keyboard.press('1');
+    await page.keyboard.press('Shift+Slash');
+    assert.deepEqual(await page.evaluate(()=>window.chosen),['Zenith','Zenith']);
+    assert.equal(await random.count(),1);
+    await random.click();
+    await input.fill('not a track');
+    assert.equal(await random.isDisabled(),true);
+    await current.focus();
+    await page.keyboard.press('Shift+Slash');
+    await input.fill('RHR');
+    await random.focus();
+    await page.keyboard.press('Enter');
+    assert.deepEqual(await page.evaluate(()=>window.chosen),['Zenith','Zenith','Zenith','Rolling Hills Racer']);
+    await page.evaluate(()=>document.querySelector('.tracks-container.open').classList.remove('open'));
+    await random.waitFor({state:'hidden'});
+    await page.evaluate(()=>window.search.dispose());
+    assert.equal(await random.count(),0);
+  }finally{await browser.close();await server.close();}
+});
+
 test('numbers and random shortcuts use the right list and do not override text entry',async()=>{
   const server=await startResponsiveServer(),browser=await chromium.launch({headless:true});
   try{

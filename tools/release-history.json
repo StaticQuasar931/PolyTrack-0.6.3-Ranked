@@ -1,14 +1,23 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 590,
+    "number": 591,
     "version": "0.6.3",
-    "revision": 495,
+    "revision": 496,
     "notes": [
-      "What's New moves out of the way for the tutorial and races. If you haven't dismissed it, it returns on the main menu."
+      "In Community Tracks, Random Track and ? pick from the current list. Number keys now skip unrelated pinned tracks when you search. Back returns focus to your track."
     ]
   },
   "entries": [
+    {
+      "number": 590,
+      "title": "Keep unread update notes off the track and bring them back at the menu",
+      "commit": "758f047c506227f2d5bd08bc946eb95c07cb9520",
+      "committedAt": "2026-12-20T05:21:09.000Z",
+      "notes": [
+        "What's New moves out of the way for the tutorial and races. If you haven't dismissed it, it returns on the main menu."
+      ]
+    },
     {
       "number": 589,
       "title": "Keep weekly times and event rows visible and show one track count",
@@ -194,16 +203,6 @@
       "committedAt": "2026-12-13T14:50:47.000Z",
       "notes": [
         "Longer saved replays that passed verification can now start in Watch and Race again."
-      ]
-    },
-    {
-      "number": 569,
-      "title": "Keep saved personal replays playable without a false first place",
-      "commit": "4f31a4e58ead3e0713feb40afff89753a0c3dd2f",
-      "committedAt": "2026-12-13T12:00:16.000Z",
-      "notes": [
-        "When the leaderboard is unavailable, your saved best now shows PB instead of a false first place.",
-        "Select your saved replay to Watch or Race without waiting for standings."
       ]
     }
   ],
