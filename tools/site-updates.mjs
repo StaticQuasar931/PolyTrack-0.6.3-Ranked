@@ -378,6 +378,7 @@ export function installInstalledRevisionNotice({revision, release = {}, document
   };
   let previousAcknowledgement;
   let disposed = false, shown = false, dialog = null, ageBinding = null, historyBinding = null;
+  let returnToMenu = false;
   const close = () => {
     ageBinding?.dispose(); ageBinding = null;
     historyBinding?.dispose(); historyBinding = null;
@@ -398,8 +399,19 @@ export function installInstalledRevisionNotice({revision, release = {}, document
     close();
   };
   const resume = () => {
-    if (disposed) return;
-    // Menu changes and a cached-page restore must not dismiss an open release.
+    if (disposed || (shown && !returnToMenu && !dialog?.isConnected)) return;
+    // A restored controller can own the track even before the boot check settles.
+    const ui = document.getElementById?.('ui');
+    // Back keeps the track picker mounted but hidden under the main menu.
+    const choosing = ui?.querySelectorAll?.('.track-info-ui,.track-selection-ui');
+    if (ui?.querySelector?.('.game-ui,.pause-screen-ui,.session-end-ui,.editor-ui,.editor-side-toolbar-ui,.editor-height-selector-ui') ||
+        choosing && [...choosing].some(node => node.getClientRects().length)) {
+      returnToMenu = true;
+      if (dialog) close();
+      return;
+    }
+    if (returnToMenu && !ui?.querySelector?.('.main-buttons-container')) return;
+    // Focus and visibility changes alone must not dismiss an open release.
     if (dialog?.isConnected && dialog.dataset.siteManualNotes === 'true') {
       ageBinding?.refresh();
       return;
@@ -409,16 +421,17 @@ export function installInstalledRevisionNotice({revision, release = {}, document
     let safe = false;
     try {
       const boot = initialNoticeReadiness.get(document);
-      const loading = boot?.revision === revision && boot.number === release.number && boot.check(document);
+      const loading = !returnToMenu && boot?.revision === revision && boot.number === release.number && boot.check(document);
       safe = !!document.body && isVisible(document) && (loading || isReady(document) && isIdle(document));
     } catch { /* Defer. */ }
     if (!safe) { close(); return; }
     if (dialog?.isConnected) { ageBinding?.refresh(); return; }
-    if (shown) return;
+    const firstNotice = !shown;
     shown = true;
+    returnToMenu = false;
     const node = document.createElement('aside');
     dialog = node;
-    if(manual)void requestSiteUpdateCheck(document);
+    if (manual && firstNotice) void requestSiteUpdateCheck(document);
     node.dataset.siteInstalledRevision = String(revision);
     if (manual) {
       node.dataset.siteManualNotes = 'true';
@@ -474,7 +487,7 @@ export function installInstalledRevisionNotice({revision, release = {}, document
     const ok = document.createElement('button'); ok.type = 'button'; ok.textContent = 'OK'; themeControl(ok);
     Object.assign(ok.style, {display: 'block', marginLeft: 'auto', minWidth: '88px'});
     ok.setAttribute('aria-label','Dismiss update notice');
-    ok.addEventListener('click', acknowledge);
+    ok.addEventListener('click', () => { if (dialog === node) acknowledge(); });
     if (manual) {
       node.append(title, description, notes);
       if (archive) node.append(archive);
