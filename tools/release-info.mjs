@@ -1,13 +1,13 @@
 const releaseInfo = {
-  "number": 595,
+  "number": 597,
   "version": "0.6.3",
-  "revision": 500,
+  "revision": 501,
   "notes": [
-    "Past Events now includes six verified personal bests and their replays for the December 7 Planet 97 Daily.",
-    "Event RP includes 301 points from those results. Other event boards and track rankings are unchanged."
+    "Replay checks now recognize the archived Pickle Virus and Phantom Imperium courses without changing times or Event RP.",
+    "If Summer 1 results go missing during a scheduled update, an encrypted comparison can help trace the gap without another scan."
   ],
-  "preparedAt": "2026-12-20T22:46:24.204Z",
-  "committedAt": "2026-12-20T22:46:25.000Z"
+  "preparedAt": "2026-12-21T01:18:20.805Z",
+  "committedAt": "2026-12-21T01:26:21.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
