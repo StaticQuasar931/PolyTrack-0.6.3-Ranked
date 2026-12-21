@@ -23,7 +23,7 @@ test('Uplink exception is exact, engine-pinned and leaves general bounds unchang
  assert.equal(decoder.partitionTrustedTracks([{trackId:'f'.repeat(64),codeHash,code}],new Set(['f'.repeat(64)])).accepted.length,0);
 });
 
-test('pinned native decoder independently confirms Uplink identity, bounds and start',()=>{
+function nativeGeometry(code){
  const source=fs.readFileSync(path.join(root,'main.bundle.js'),'utf8').replace(/\r\n?/g,'\n');
  assert.equal(sha256(source),engine.files['main.bundle.js']);
  const marker=',n={};function i(e){var r=n[e]',position=source.indexOf(marker);
@@ -36,5 +36,45 @@ test('pinned native decoder independently confirms Uplink identity, bounds and s
  req.r=x=>Object.defineProperty(x,'__esModule',{value:true});req.n=x=>{const get=x?.__esModule?()=>x.default:()=>x;req.d(get,{a:get});return get;};
  req.o=(o,k)=>Object.hasOwn(o,k);req.p='';req.g=c;c.Track=req(9117).A;c.reviewCode=code;
  new vm.Script('const data=Track.fromExportString(reviewCode).trackData,b=data.getBounds();globalThis.geometry={id:data.getId(),parts:data.numberOfParts,spanX:b.max.x-b.min.x,spanZ:b.max.y-b.min.y,hasStart:!!data.getStartTransform()};').runInContext(c,{timeout:5000});
- assert.deepEqual(JSON.parse(JSON.stringify(c.geometry)),{id:trackId,parts:50193,spanX:604,spanZ:604,hasStart:true});
+ return JSON.parse(JSON.stringify(c.geometry));
+}
+
+test('pinned native decoder independently confirms Uplink identity, bounds and start',()=>{
+ assert.deepEqual(nativeGeometry(code),{id:trackId,parts:50193,spanX:604,spanZ:604,hasStart:true});
+});
+
+const reviewedWeeklies=[
+ {id:'01c22a52c55af8b7efc1a72583d8fe6220dc7800d32518be04f11f8ea565a3ca',
+  hash:'f84a3a7a5ba31a2b98befbab73ea13c86069fcee9dba17c183a2faac3da2756b',
+  parts:41272,spanX:696,spanZ:1004,displayName:'Phantom Imperium'},
+ {id:'b001c197c264cec633dc4a88705ab0f6c1eaaba718da43e7adfe12177c7d35b5',
+  hash:'f167ae2f45818095d3950feac1632ecb9990e20226aa06d35db9fb65d9ec4582',
+  parts:32830,spanX:234,spanZ:508,displayName:'Pickle Virus'}
+];
+for(const expected of reviewedWeeklies)test(expected.displayName+' requires exact bytes, ID, native shape and engine',()=>{
+ const {id,hash,parts,spanX,spanZ}=expected;
+ const pin=policy.tracks.find(t=>t.id===id);
+ assert.deepEqual(pin,{...expected,name:'trusted/'+id+'.track'});
+ const text=fs.readFileSync(path.join(root,'events/kodub/assets',hash+'.track'),'utf8');
+ assert.equal(sha256(text),hash);
+ assert.deepEqual(nativeGeometry(text),{id,parts,spanX,spanZ,hasStart:true});
+ assert.equal(policy.engineDigest,engine.engineDigest);
+ assert.equal(LIMITS.trackParts,20000);
+ assert.equal(LIMITS.trackSpan,2048);
+ const descriptor={trackId:id,code:text,codeHash:hash};
+ const partition=item=>decoder.partitionTrustedTracks([item],[item.trackId]);
+ const accepted=partition(descriptor);
+ assert.equal(accepted.accepted.length,1);
+ assert.equal(accepted.rejected.size,0);
+ assert.equal(decoder._internals.preflightTrackCode(text,pin).parts,parts);
+ assert.throws(()=>decoder._internals.preflightTrackCode(text),{reason:'trusted_track_part_limit'});
+ const wrong=reviewedWeeklies.find(t=>t.id!==id);
+ assert.equal(partition({...descriptor,trackId:wrong.id}).rejected.get(wrong.id),'trusted_track_part_limit');
+ assert.equal(partition({...descriptor,code:text+'a'}).rejected.get(id),'trusted_track_hash_mismatch');
+ const geometry={parts,spanX,spanZ},track={...pin,trusted:true,geometry};
+ assert.equal(geometryDecision(track,engine.engineDigest).geometryPolicy,'reviewed-pinned');
+ for(const patch of [{id:wrong.id},{hash:wrong.hash},{name:'trusted/unknown.track'},
+    ...Object.keys(geometry).map(key=>({geometry:{...geometry,[key]:geometry[key]+1}}))])
+  assert.equal(geometryDecision({...track,...patch},engine.engineDigest).reason,'track_geometry_limit');
+ assert.equal(geometryDecision(track,'e'.repeat(64)).reason,'track_geometry_limit');
 });

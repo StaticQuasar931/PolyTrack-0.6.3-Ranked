@@ -7,12 +7,14 @@ const manifest=JSON.parse(readFileSync(new URL('./engine-manifest.json',import.m
 const clone=()=>structuredClone(geometry);
 
 const extensionIds = [
+  '01c22a52c55af8b7efc1a72583d8fe6220dc7800d32518be04f11f8ea565a3ca',
+  'b001c197c264cec633dc4a88705ab0f6c1eaaba718da43e7adfe12177c7d35b5',
   '99fe53184c661a29a6b9125af16897c54c6ce228df05b22b8f3cd504ff9e8b37',
   'b978a8ebb3d822bfcafa592234bfe65d6f09181038a07230ef9acfc17151a22f'
 ];
-test('restores the historical geometry without mutating either live extension',()=>{
+test('restores the historical geometry without mutating any reviewed extension',()=>{
   const original=JSON.stringify(geometry),{geometry:historical}=reviewedWatchUiBaseline(manifest);
-  assert.equal(historical.tracks.length,geometry.tracks.length-2);
+  assert.equal(historical.tracks.length,geometry.tracks.length-extensionIds.length);
   for(const id of extensionIds) {
     assert.equal(geometry.tracks.filter(row=>row.id===id).length,1);
     assert.ok(!historical.tracks.some(row=>row.id===id));

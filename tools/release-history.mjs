@@ -2,15 +2,25 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 595,
+    "number": 597,
     "version": "0.6.3",
-    "revision": 500,
+    "revision": 501,
     "notes": [
-      "Past Events now includes six verified personal bests and their replays for the December 7 Planet 97 Daily.",
-      "Event RP includes 301 points from those results. Other event boards and track rankings are unchanged."
+      "Replay checks now recognize the archived Pickle Virus and Phantom Imperium courses without changing times or Event RP.",
+      "If Summer 1 results go missing during a scheduled update, an encrypted comparison can help trace the gap without another scan."
     ]
   },
   "entries": [
+    {
+      "number": 595,
+      "title": "Publish Planet 97 Daily standings, replays and final Event RP",
+      "commit": "2b8d5c461f4a1ffc2961a3387af5357493e97634",
+      "committedAt": "2026-12-20T22:46:25.000Z",
+      "notes": [
+        "Past Events now includes six verified personal bests and their replays for the December 7 Planet 97 Daily.",
+        "Event RP includes 301 points from those results. Other event boards and track rankings are unchanged."
+      ]
+    },
     {
       "number": 594,
       "title": "Recover a missed timed-event menu load without polling or losing a good file",
@@ -194,16 +204,6 @@ const historyData = {
         "Start a timed race with Play or Space even when standings or uploads are unavailable.",
         "Event finishes keep their replay and retry interrupted delivery. Set up your racer if prompted. The server must receive your run before the event ends.",
         "Race track opens Rolling Hills directly from Event Standings."
-      ]
-    },
-    {
-      "number": 575,
-      "title": "Set up or restore racers from timed events before competitive entry",
-      "commit": "7cb3ffcf2a7a622a0d2f30e8b7e1f19b2614ca81",
-      "committedAt": "2026-12-16T03:36:56.000Z",
-      "notes": [
-        "New racers can set up Ranked from a timed event. Linked racers can restore their existing sign-in there.",
-        "Play checks the current racer and event before starting. If another tab changes profiles, reopen the game with the right racer."
       ]
     }
   ],

@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const {verifyBatch} = require('./verify.cjs');
-const {sha256} = require('./replay.cjs');
+const {sha256, LIMITS} = require('./replay.cjs');
 const policy = require('./track-geometry.json');
 const root = path.resolve(__dirname, '../..');
 
@@ -23,7 +23,16 @@ test('official weekly, all captured weekly assets and reviewed static event code
   const replay = zlib.deflateSync(Buffer.alloc(15)).toString('base64url');
   const jobs = descriptors.map(row => ({resultId: `offline-${row.trackId}`, trackId: row.trackId,
     replay, replayHash: sha256(replay), timeMs: 1000}));
-  const results = await verifyBatch(root, jobs, descriptors);
+  // The weekly registry now exceeds a single native batch. Each batch receives
+  // only its own required track assets; every result must still bind in order.
+  const results = [];
+  for (let i = 0; i < jobs.length; i += LIMITS.jobs) {
+    const batch = jobs.slice(i, i + LIMITS.jobs);
+    const verdicts = await verifyBatch(root, batch, descriptors.slice(i, i + LIMITS.jobs));
+    assert.deepEqual(verdicts.map(row => row.trackId), batch.map(row => row.trackId));
+    results.push(...verdicts);
+  }
+  assert.equal(results.length, registry.length + 2);
   for (const result of results) {
     assert.equal(result.reason, 'native_finish_mismatch', JSON.stringify(result));
     assert.equal(result.status, 'mismatch');

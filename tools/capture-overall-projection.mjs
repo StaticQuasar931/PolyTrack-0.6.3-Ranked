@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 import {decode} from './verifier/firestore.mjs';
+import {observeCoverageStop} from './coverage-stop.mjs';
 import {publicOverallBackup, authenticatedOverallTrackBackup, publicTrackConfirmationDigest} from './public-snapshot-backup.mjs';
 import {PublicBackupDeferredError} from './public-backup-fetch.mjs';
 import {assemblePublishedSnapshotPages} from './published-snapshot-pages.mjs';
@@ -127,7 +128,7 @@ export function createOverallCaptureFetch({fetchImpl = fetch, oauthFetch = fetch
 
 
 export async function frozenOverallSource({meta, overall, results, documents, now = Date.now(),
-  confirmationAt = null, confirmedTracks = null}) {
+  confirmationAt = null, confirmedTracks = null, coverageObservation = null}) {
   const marker = meta?.sourceBundle;
   if (!Number.isSafeInteger(overall?.builtRevision) || overall.builtRevision < 1 ||
       overall.sourceRevision !== overall.builtRevision || meta.builtRevision !== overall.builtRevision ||
@@ -173,13 +174,23 @@ export async function frozenOverallSource({meta, overall, results, documents, no
           updatedAt: board.updatedAt, checkedAt: confirmationAt});
     }
   }
+  if (coverageObservation) {
+    for (let i = 0; i < normalized.length; i++) {
+      const board = normalized[i];
+      observeCoverageStop(coverageObservation.token, boards[i][0], board, {
+        readTime: coverageObservation.readTime, reads: coverageObservation.reads, revision: meta.builtRevision,
+        markerDigest: marker.digest, catalogDigest: marker.catalogHash, createdAt: marker.createdAt,
+        confirmed: confirmedTracks?.has(board.trackId) === true, dirty: meta.dirty === true
+      });
+    }
+  }
   return normalized;
 }
 
 // Public files and separate in-memory digest confirmations; private bindings never
 // leave this capture. The caller publishes files, not the confirmation Map.
 export async function captureOverallProjection({fetchImpl, auth = {}, minimumCommitTime,
-  maxReads = 107, now = Date.now, buildBundle = createOverallProjectionBundle, onRead = () => {}} = {}) {
+  maxReads = 107, now = Date.now, buildBundle = createOverallProjectionBundle, onRead = () => {}, coverageToken = null} = {}) {
   if (!Number.isSafeInteger(maxReads) || maxReads < 3 || maxReads > 107) throw Error('Invalid Overall capture read budget');
   const transport = fetchImpl || createOverallCaptureFetch(auth);
   let readTime, reads = 0, halted = false;
@@ -244,7 +255,8 @@ export async function captureOverallProjection({fetchImpl, auth = {}, minimumCom
   try {
     projectionFailureStage = 'frozen-source';
     const tracks = validatedTracks = await frozenOverallSource({meta, overall, results, documents: parts, now: now(),
-      confirmationAt: Date.parse(readTime), confirmedTracks});
+      confirmationAt: Date.parse(readTime), confirmedTracks,
+      coverageObservation: coverageToken && {token:coverageToken, readTime, reads}});
     projectionFailureStage = 'baseline';
     const bundle = await buildBundle({overall: projected.snapshot, results: projected.planner.document, tracks});
     files.set('projection-source.json', bundle); projectionReady = true; projectionFailureStage = null;

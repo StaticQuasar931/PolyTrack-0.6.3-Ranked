@@ -2,14 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {CAPTURE_REPAIR as R,CAPTURE_REPAIR_SECOND as R2,captureRepairPolicy,assertCaptureRepair} from './capture-repair-plan.mjs';
-import {OVERNIGHT_SNAPSHOT as N} from './overnight-snapshot-plan.mjs';
+import {OVERNIGHT_SNAPSHOT as N,ORIGINAL_OVERNIGHT_SNAPSHOT as original} from './overnight-snapshot-plan.mjs';
 import {overnightClaimRef,acquireOvernightCaptureClaim} from './overnight-capture-claim.mjs';
 test('replacement is manual, first-attempt, time-bounded and cannot repeat a recorded capture',()=>{
  const args={eventName:'workflow_dispatch',now:R.start,runAttempt:1};
  const plan=assertCaptureRepair(args);assert.equal(plan.mode,'snapshot-native');
  assert.equal(plan.maxJobs,N.maxJobs);assert.equal(plan.maxRuntimeMs,N.maxRuntimeMs);assert.equal(plan.replayDocumentLimit,R.replayDocumentLimit);
  for(const patch of [{eventName:'schedule'},{runAttempt:2},{now:R.start-1},{now:R.latestStart},{now:NaN},{previousCaptureStartedAt:N.reset}])assert.throws(()=>assertCaptureRepair({...args,...patch}));
- assert.equal(overnightClaimRef(),'refs/tags/polytrack-oneoff-'+N.date);
+ assert.equal(original.claimTag,'polytrack-oneoff-'+N.date);
+ assert.equal(N.claimTag,original.claimTag+'-frozen-continuation');
+ assert.equal(overnightClaimRef(),'refs/tags/'+N.claimTag);
+ assert.notEqual(overnightClaimRef(),R.claimRef);
  assert.equal(overnightClaimRef({replacement:true}),R.claimRef);
 });
 

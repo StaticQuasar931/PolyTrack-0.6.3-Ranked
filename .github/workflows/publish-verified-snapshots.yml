@@ -298,6 +298,7 @@ jobs:
           import fs from 'node:fs/promises';
           import {CAPTURE_REPAIR_SECOND} from './tools/capture-repair-plan.mjs';
           import {encryptCaptureRecovery} from './tools/capture-recovery.mjs';
+          import {matchedCoverageStop, retainCoverageStop} from './tools/coverage-stop.mjs';
           const oneOff=process.env.ONE_OFF_NATIVE==='true',recovery=oneOff&&process.env.REPAIR_ATTEMPT==='repair-2';
           const replayLimit=Number(process.env.REPLAY_DOCUMENT_LIMIT||100);
           if(![100,1000].includes(replayLimit))throw Error('Invalid bounded manual replay-document limit');
@@ -316,11 +317,25 @@ jobs:
               outputFile:path.join(process.env.RUNNER_TEMP,'polytrack-native-proofs.ptenc')})}))};
           // Pin the checkpoint to the tested checkout, not a caller-supplied alternate source.
           if(!/^[a-f0-9]{40}$/.test(sourceCommit||''))throw Error('Missing recovery source commit');
+          const coverageToken=!oneOff&&process.env.GITHUB_EVENT_NAME==='schedule'&&process.env.GITHUB_RUN_ATTEMPT==='1'?{}:null;
           let result;
           try{
             result=await updatePublicSnapshot({refreshReplays:true,
+              ...(coverageToken?{overallCaptureOptions:{coverageToken}}:{}),
               ...(oneOff?{replayDocumentLimit:recovery?CAPTURE_REPAIR_SECOND.replayDocumentLimit:OVERNIGHT_SNAPSHOT.replayDocumentLimit}:process.env.VERIFICATION_AUTHORITY==='snapshot-native'?{replayDocumentLimit:replayLimit}:{}),
               verificationAuthority:process.env.VERIFICATION_AUTHORITY,nativePhaseOptions,captureCheckpoint});
+            // Retain the exact refusal before the independent full-tree recovery attempt.
+            if(coverageToken&&matchedCoverageStop(result)){
+              await fs.appendFile(process.env.GITHUB_OUTPUT,'coverage_required=true\n');
+              if(sourceCommit!==process.env.GITHUB_SHA){
+                console.log('::warning::Scheduled source changed before checkout; withholding coverage evidence');
+              }else try{
+                const digest=await retainCoverageStop(coverageToken,result);
+                if(!digest)throw Error();
+                await fs.appendFile(process.env.GITHUB_OUTPUT,'coverage_sha256='+digest+'\n');
+                console.log('Encrypted refusal evidence SHA-256: '+digest);
+              }catch{console.log('::warning::No authenticated coverage diagnostic retained');}
+            }
           }finally{
             // Includes early strict-gate failures and legacy Firestore paths without a native hook.
             if(!await fs.stat(outputFile).then(()=>true,error=>{if(error.code==='ENOENT')return false;throw error;})){
@@ -431,6 +446,32 @@ jobs:
         with:
           name: polytrack-recovery-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/polytrack-recovery.ptenc
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error
+      - name: Check Summer 1 refusal ciphertext
+        id: coverage_receipt
+        if: always() && !cancelled() && github.event_name == 'schedule' && github.run_attempt == '1' && steps.snapshot.outputs.coverage_required == 'true'
+        env:
+          COVERAGE_SHA256: ${{ steps.snapshot.outputs.coverage_sha256 }}
+        run: |
+          node --input-type=module <<'EVIDENCE'
+          import fs from 'node:fs/promises';
+          import path from 'node:path';
+          import {createHash} from 'node:crypto';
+          const file=path.join(process.env.RUNNER_TEMP,'polytrack-coverage-stop.ptenc');
+          const stat=await fs.lstat(file).catch(()=>null);
+          if(!stat?.isFile()||stat.nlink!==1||stat.size<512||stat.size>32768)throw Error('Required encrypted refusal evidence missing');
+          const bytes=await fs.readFile(file);
+          if(!bytes.subarray(0,8).equals(Buffer.from('PTREC01\n'))||
+             createHash('sha256').update(bytes).digest('hex')!==process.env.COVERAGE_SHA256)throw Error('Refusal evidence mismatch');
+          EVIDENCE
+      - name: Retain encrypted Summer 1 refusal evidence
+        if: always() && !cancelled() && github.event_name == 'schedule' && github.run_attempt == '1' && steps.coverage_receipt.outcome == 'success' && steps.authority.outputs.recovery_enabled == 'true' && steps.snapshot.outputs.coverage_sha256 != '' && (steps.snapshot.outcome == 'failure' || steps.snapshot.outputs.capture_status == 'deferred')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: polytrack-coverage-stop-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/polytrack-coverage-stop.ptenc
           retention-days: 3
           compression-level: 0
           if-no-files-found: error

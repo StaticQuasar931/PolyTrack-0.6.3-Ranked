@@ -8,8 +8,12 @@ const sha = value => createHash('sha256').update(value).digest('hex');
 const before = '!ghosts.length||ghosts.length>2)throw Error("Event replay context changed")';
 const after = before.replace('>2', '>10');
 
-// Releases 394 and 414 added these exact source-bound rows without changing physics.
+// Only these exact source-bound additions postdate the immutable Watch UI review.
 const reviewedExtensions = [
+  ['01c22a52c55af8b7efc1a72583d8fe6220dc7800d32518be04f11f8ea565a3ca',
+    'f84a3a7a5ba31a2b98befbab73ea13c86069fcee9dba17c183a2faac3da2756b', 41272, 696, 1004, "Phantom Imperium"],
+  ['b001c197c264cec633dc4a88705ab0f6c1eaaba718da43e7adfe12177c7d35b5',
+    'f167ae2f45818095d3950feac1632ecb9990e20226aa06d35db9fb65d9ec4582', 32830, 234, 508, "Pickle Virus"],
   ['99fe53184c661a29a6b9125af16897c54c6ce228df05b22b8f3cd504ff9e8b37',
     '9a4fbc02e4cf8416fc7fd6fc6691072b8b349be5f7f02aab5a7b2990ada6019a', 50193, 604, 604, "Uplink\u26d0Error"],
   ['b978a8ebb3d822bfcafa592234bfe65d6f09181038a07230ef9acfc17151a22f',

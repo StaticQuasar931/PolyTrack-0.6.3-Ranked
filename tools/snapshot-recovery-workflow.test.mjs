@@ -7,6 +7,8 @@ import vm from 'node:vm';
 import {generateKeyPairSync,createHash,privateDecrypt,createDecipheriv,constants} from 'node:crypto';
 import {gunzipSync} from 'node:zlib';
 import {validateRecoveryRecipient,encryptCaptureRecovery} from './capture-recovery.mjs';
+import {measureOmissions,matchedCoverageStop,retainCoverageStop} from './coverage-stop.mjs';
+const course='5803f9e963625804e3de3246d043dc7dde847aa32e991f7f7326b0453f1fa038';
 import {pushPublicCapture} from './push-public-capture.mjs';
 const workflow=(await fs.readFile(new URL('../.github/workflows/publish-verified-snapshots.yml',import.meta.url),'utf8')).replace(/\r\n/g,'\n');
 const step=name=>{const value=workflow.split(/(?=^      - )/m).find(block=>block.startsWith('      - name: '+name+'\n'));assert.ok(value,name);return value;};
@@ -57,7 +59,7 @@ test('workflow binds fallback keys and source pins, and uploads only explicit ci
   assert.ok(workflow.indexOf(pin)<workflow.indexOf(step('Capture public event assignments')));
   const capture=step('Capture bounded public snapshots');assert.match(capture,/sourceCommit=process.env.SNAPSHOT_NATIVE_SOURCE_COMMIT/);
   assert.match(capture,/else\n            node tools\/update-public-snapshot.mjs --refresh-replays\n          fi/);
-  for(const [name,file] of [['Retain encrypted recovery checkpoint','polytrack-recovery.ptenc'],['Retain encrypted private proof checkpoint','polytrack-native-proofs.ptenc']]){
+  for(const [name,file] of [['Retain encrypted recovery checkpoint','polytrack-recovery.ptenc'],['Retain encrypted Summer 1 refusal evidence','polytrack-coverage-stop.ptenc'],['Retain encrypted private proof checkpoint','polytrack-native-proofs.ptenc']]){
     const upload=step(name);assert.match(upload,/actions\/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02/);
     assert(upload.includes('path: ${{ runner.temp }}/'+file));assert.match(upload,/retention-days: 3/);assert.match(upload,/if-no-files-found: error/);
     assert.doesNotMatch(upload,/snapshot-staging|local-reports|PRIVATE_KEY|SERVICE_ACCOUNT|\*\.ptenc/);
@@ -69,6 +71,86 @@ test('workflow binds fallback keys and source pins, and uploads only explicit ci
   assert.match(step('Test offline native authority contracts'),/tools\/native-snapshot-phase.test.mjs/);
   assert.match(step('Test conflict-safe publishing'),/tools\/snapshot-recovery-workflow.test.mjs/);
   assert.match(step('Test snapshot integrity and resumable capture'),/tools\/snapshot-replay-completeness.test.mjs/);
+});
+
+test('coverage comparison uses the exact retained roster, not totals or order',()=>{
+  const board=ids=>({trackId:course,totalEntries:ids.length,complete:true,
+    entries:ids.map(i=>({accountId:String(i).padStart(64,'0'),timeMs:12345}))});
+  const before=board([9,8,7,6,5,4,3,2,1,0]);
+  const a=measureOmissions(before,board([10,2,3,4,5,6,7,8,11,1]));
+  const b=measureOmissions(before,board([10,1,3,4,5,6,7,8,11,0]));
+  assert.equal(a.summary.count,10);assert.equal(a.summary.intersect,8);assert.equal(a.summary.newOnly,2);
+  assert.deepEqual([...a.bits],[1,2]);assert.deepEqual([...b.bits],[4,2]);
+  assert.equal(b.summary.missing,a.summary.missing);
+  assert.notEqual(a.summary.missingDigest,b.summary.missingDigest);
+  assert.doesNotMatch(JSON.stringify(a),/accountId|timeMs|userId/);
+  assert.throws(()=>measureOmissions(before,board([1,1])));
+  for(const change of [{complete:false},{totalEntries:0},{ranksExact:false},{sourceComplete:false},
+    {trackId:'a'.repeat(64)},{entries:[{accountId:'a'.repeat(64),userId:'b'.repeat(64),timeMs:1}]}])
+    assert.throws(()=>measureOmissions(before,{...board([0]),...change}));
+});
+
+test('only the precise scheduled Summer 1 recheck stop can emit the extra ciphertext',async t=>{
+  t.mock.method(globalThis,'fetch',()=>assert.fail('unexpected network'));
+  const blocked={deferred:true,published:false,phase:'snapshots',previousPackagePreserved:true,
+    reason:'Track account coverage regressed for '+course+': 4503 prior accounts missing; reviewed removal or replacement evidence required (source recheck budget exceeded)'};
+  assert.equal(matchedCoverageStop(blocked),true);
+  for(const other of [{phase:'overall-source'},{deferred:false},{published:true},{previousPackagePreserved:false},
+    ...[blocked.reason.replace('4503','4502'),blocked.reason.replace(course,'b'.repeat(64)),
+     blocked.reason.replace('source recheck budget exceeded','direct recheck incomplete')].map(reason=>({reason}))])
+    assert.equal(matchedCoverageStop({...blocked,...other}),false);
+  assert.equal(await retainCoverageStop({},blocked,{}),null);
+  const upload=step('Retain encrypted Summer 1 refusal evidence');
+  assert.match(upload,/if: always\(\) && !cancelled\(\) && github.event_name == 'schedule' && github.run_attempt == '1'/);
+  const gate=step('Check Summer 1 refusal ciphertext');
+  assert.match(gate,/steps.snapshot.outputs.coverage_required == 'true'/);
+  assert.match(upload,/steps.coverage_receipt.outcome == 'success'/);
+  const check=new AsyncFunction('fs','path','createHash','process',heredoc('Check Summer 1 refusal ciphertext','EVIDENCE'));
+  const sealed=Buffer.concat([Buffer.from('PTREC01\n'),Buffer.alloc(900)]);
+  const ready=(bytes,tag,nlink=1)=>check({
+    lstat:async()=>({isFile:()=>true,nlink,size:bytes.length}),readFile:async()=>bytes
+  },path,createHash,{env:{COVERAGE_SHA256:tag,RUNNER_TEMP:os.tmpdir()}});
+  await ready(sealed,hash(sealed));
+  await assert.rejects(ready(sealed,undefined));
+  await assert.rejects(ready(sealed,hash(sealed),2));
+  await assert.rejects(ready(Buffer.alloc(900),hash(Buffer.alloc(900))));
+  await assert.rejects(ready(sealed.subarray(0,800),hash(sealed)));
+  await assert.rejects(ready(Buffer.alloc(0),hash(sealed)));
+  assert.match(upload,/steps.authority.outputs.recovery_enabled == 'true' && steps.snapshot.outputs.coverage_sha256 != ''/);
+  assert.match(upload,/steps.snapshot.outcome == 'failure' \|\| steps.snapshot.outputs.capture_status == 'deferred'/);
+  const run=new AsyncFunction('updatePublicSnapshot','reportCaptureOutcome','OVERNIGHT_SNAPSHOT','path','fs','CAPTURE_REPAIR_SECOND',
+    'encryptCaptureRecovery','process','console','matchedCoverageStop','retainCoverageStop',heredoc('Capture bounded public snapshots','ONEOFF'));
+  for(const mode of ['matching','recovery fault','other','manual','success','write failure','no observation','seal failure','source fault']){
+    const calls=[],lines=[],logs=[];
+    const data=mode==='success'?{deferred:false}:mode==='other'?{...blocked,reason:'another guard'}:blocked;
+    const env={GITHUB_RUN_ATTEMPT:'1',GITHUB_SHA:sourceCommit,GITHUB_EVENT_NAME:mode==='manual'?'workflow_dispatch':'schedule',RUNNER_TEMP:os.tmpdir(),
+      GITHUB_OUTPUT:'isolated-output',RECOVERY_PUBLIC_KEY:publicKey,SNAPSHOT_NATIVE_SOURCE_COMMIT:sourceCommit};
+    const stub={stat:async file=>{
+      if(file.endsWith('polytrack-recovery.ptenc'))throw Object.assign(Error(),{code:'ENOENT'});
+      return {};
+    },appendFile:async(file,line)=>{
+      assert.equal(file,env.GITHUB_OUTPUT);if(mode==='write failure'&&line.startsWith('coverage_sha256='))throw Error('sensitive');lines.push(line);
+    }};
+    let token;
+    const task=run(async options=>{
+      token=options.overallCaptureOptions?.coverageToken;calls.push('acquire');
+      if(mode==='source fault')throw Error('primary refusal');return data;
+    },async observed=>{assert.equal(observed,data);calls.push('report');},{},path,stub,{},
+      async ()=>{calls.push('recovery');if(mode==='recovery fault')throw Error('full checkpoint too large');},
+      {env},{log:s=>logs.push(s)},matchedCoverageStop,async (got,result)=>{
+        assert.ok(got);assert.equal(got,token);assert.equal(result,blocked);calls.push('diagnostic');
+        if(mode==='seal failure')throw Error('sensitive');return mode==='no observation'?null:'e'.repeat(64);
+      });
+    if(mode==='recovery fault')await assert.rejects(task,/full checkpoint too large/);
+    else if(mode==='source fault')await assert.rejects(task,/primary refusal/);
+    else await task;
+    const diagnostic=!['manual','success','other','source fault'].includes(mode);
+    assert.deepEqual(calls,['acquire',...(diagnostic?['diagnostic']:[]),'recovery',
+      ...(['recovery fault','source fault'].includes(mode)?[]:['report'])]);
+    assert.deepEqual(lines,[...(diagnostic?['coverage_required=true\n']:[]),
+      ...(['matching','recovery fault'].includes(mode)?['coverage_sha256='+'e'.repeat(64)+'\n']:[])]);
+    assert.doesNotMatch(JSON.stringify(logs),/sensitive|capture_status|private|4503|accountId/);
+  }
 });
 
 async function captureFixture(t){

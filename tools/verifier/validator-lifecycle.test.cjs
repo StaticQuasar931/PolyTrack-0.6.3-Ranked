@@ -59,15 +59,31 @@ test('render suspension follows trusted Init and remains outside the native work
   assert(ready>=0&&pause>ready&&pause<start);assert(!source.slice(start,end).includes('requestAnimationFrame'));
   assert(source.includes('await terminate(session, { graceful: !session.dead });'));
 });
-test('the lifecycle audit pins the actual code and leaves the seven other verifier inputs unchanged',()=>{
- const crypto=require('node:crypto'),audit=JSON.parse(fs.readFileSync(path.join(__dirname,'validator-lifecycle-audit.json')));
- assert.equal(require('./verify.cjs').verifierFingerprint,audit.currentFingerprint);
+test('only the two reviewed course records separate this verifier from the lifecycle audit',()=>{
+ const crypto=require('node:crypto'),audit=require('./validator-lifecycle-audit.json');
+ const sha=s=>crypto.createHash('sha256').update(s).digest('hex');
+ assert.equal(require('./verify.cjs').verifierFingerprint,'c388431995ea5bea893c6042aab7bcec5c9d0ea4a10954e37b02e70c0e0a487d');
+ assert.equal(audit.currentFingerprint,'c4afb33f1a05816cfd54cd45a19094925f75a10daa393bc9945fcc31e1708375');
  assert.equal(audit.previousFingerprint,'3fd07e5bdf54fec2e699e88e6e507c9cff77eb4f152ce4afd429e0e728625553');
  assert.deepEqual(audit.changedInputs,['verify.cjs']);
- for(const [file,hash]of Object.entries(audit.after)){
-  const actual=crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname,file),'utf8').replace(/\r\n?/g,'\n')).digest('hex');
-  assert.equal(actual,hash);if(file!=='verify.cjs')assert.equal(hash,audit.before[file]);
- }
+ const inputs=['verify.cjs','engine-pin.cjs','assets.cjs','replay.cjs','geometry.cjs','kodub-track.cjs','track-geometry.json','track-selection.cjs'];
+ assert.deepEqual(Object.keys(audit.after).sort(),[...inputs].sort());
+ const before=inputs.map(file=>{
+  let body=fs.readFileSync(path.join(__dirname,file),'utf8').replace(/\r\n?/g,'\n');
+  if(file==='track-geometry.json'){
+   assert.equal(sha(body),'94c15786fc5fa2b12725479b9b30e5d8535ac75c8410d669ac0acb05b03add09');
+   const geometry=JSON.parse(body);
+   assert.deepEqual(geometry.tracks.splice(0,2).map(t=>t.id),[
+    '01c22a52c55af8b7efc1a72583d8fe6220dc7800d32518be04f11f8ea565a3ca',
+    'b001c197c264cec633dc4a88705ab0f6c1eaaba718da43e7adfe12177c7d35b5'
+   ]);
+   body=JSON.stringify(geometry,null,2)+'\n';
+  }
+  assert.equal(sha(body),audit.after[file],file);
+  if(file!=='verify.cjs')assert.equal(audit.after[file],audit.before[file]);
+  return file+'\n'+body;
+ });
+ assert.equal(sha(before.join('\n')),audit.currentFingerprint);
 });
 
 
