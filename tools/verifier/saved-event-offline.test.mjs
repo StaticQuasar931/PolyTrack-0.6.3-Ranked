@@ -4,10 +4,53 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
-import {savedEventDispatchPlan} from './saved-event-offline-plan.mjs';
+import {inspectSavedEventPackage,savedEventDispatchPlan} from './saved-event-offline-plan.mjs';
+import {encodeSnapshot,decodeSnapshot} from '../snapshot-package.mjs';
+import {writeLedger} from '../native-verification-ledger.mjs';
+import {VERIFIER_ENGINE_DIGEST} from '../../workers/ranked/src/verification.js';
 import {savedEventWorkflowConfig,runSavedEventVerification} from './verify-saved-events.mjs';
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const pins={sourceCommit:'a'.repeat(40),generation:84,indexSha256:sha('index'),ledgerManifestHash:sha('ledger'),ledgerEntries:19391};
+test('event inventory expands only a pinned full index and keeps unavailable replays unresolved',async t=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'saved-event-index-'));
+ t.after(()=>fs.rm(root,{recursive:true,force:true}));
+ const put=async(name,value)=>{
+  const file=path.join(root,name);
+  await fs.mkdir(path.dirname(file),{recursive:true});
+  const bytes=Buffer.from(JSON.stringify(value));
+  await fs.writeFile(file,bytes);
+  return sha(bytes);
+ };
+ const folder='public-snapshots84',id='d_20261207';
+ await put('snapshot-current.json',{currentdir:folder});
+ await put('tools/verifier/engine-manifest.json',{engineDigest:VERIFIER_ENGINE_DIGEST,tracks:{}});
+ await put('tools/verifier/track-geometry.json',{tracks:[]});
+ await put('extra-tracks/catalog.json',[]);
+ const ledger=path.join(root,'verification-ledger');
+ writeLedger({root:ledger,entries:[],expectedManifestHash:null});
+ const manifestHash=sha(await fs.readFile(path.join(ledger,'manifest.json')));
+ await put('verification-ledger-current.json',{manifestHash});
+ const board={id,period:{id,trackId:sha('course'),kind:'daily'},entries:[{accountId:sha('racer')}]};
+ const payload=await encodeSnapshot(board),digest=sha(payload),size=(await decodeSnapshot(payload)).length;
+ const file=path.join(root,folder,digest+'.bin'),key='events/'+id+'.json';
+ const legacy={generation:84,encoding:'gzip-xor-a7-v1',files:{[key]:{sha256:digest,path:digest+'.bin',decodedBytes:size}}};
+ const compact={...legacy,compactIndexVersion:1,partial:false,files:{[key]:[digest,size]}};
+ const inspect=async(index,override={})=>{
+  const indexSha256=await put(folder+'/index.json',index);
+  return inspectSavedEventPackage({root,pins:{...pins,indexSha256,ledgerManifestHash:manifestHash,ledgerEntries:0,...override},now:1});
+ };
+ await fs.mkdir(path.dirname(file));await fs.writeFile(file,payload);
+ const a=await inspect(legacy),b=await inspect(compact);
+ assert.deepEqual(a.periods,b.periods);assert.deepEqual(a.jobs,b.jobs);
+ assert.equal(b.totals.visible,1);assert.equal(b.totals.missing,1);assert.equal(b.totals.available,0);
+ assert.equal(b.authority,false);assert.equal(b.nativeDispatched,0);
+ await assert.rejects(inspect(compact,{indexSha256:a.source.indexSha256}),/index pin mismatch/);
+ await assert.rejects(inspect({...compact,partial:true}),/Invalid compact full snapshot index/);
+ await assert.rejects(inspect({...compact,files:{[key]:[digest,0]}}),/Invalid compact full snapshot record/);
+ await assert.rejects(inspect({...compact,files:{[key]:[digest,size+1]}}),/decoded size mismatch/);
+ await fs.writeFile(file,Buffer.from('bad'));
+ await assert.rejects(inspect(compact),/payload hash mismatch/);
+});
 const environment=()=>({SNAPSHOT_SOURCE_COMMIT:pins.sourceCommit,SNAPSHOT_GENERATION:'84',SNAPSHOT_INDEX_SHA256:pins.indexSha256,
  LEDGER_MANIFEST_SHA256:pins.ledgerManifestHash,LEDGER_ENTRIES:'19391',NATIVE_JOB_LIMIT:'64',GITHUB_RUN_ATTEMPT:'1',EXPECTED_SOURCE_COMMIT:'b'.repeat(40)});
 test('saved dispatch plan pins existing public artifacts and never creates an unbounded or repeated budget',()=>{

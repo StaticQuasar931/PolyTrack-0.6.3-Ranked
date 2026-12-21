@@ -1,15 +1,25 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 597,
+    "number": 598,
     "version": "0.6.3",
-    "revision": 501,
+    "revision": 502,
     "notes": [
-      "Replay checks now recognize the archived Pickle Virus and Phantom Imperium courses without changing times or Event RP.",
-      "If Summer 1 results go missing during a scheduled update, an encrypted comparison can help trace the gap without another scan."
+      "The offline event checker can read compact standings and recognize compatible replay checks from earlier releases.",
+      "Missing replays remain flagged. No times, placements or Event RP changed."
     ]
   },
   "entries": [
+    {
+      "number": 597,
+      "title": "Review two archived courses and retain encrypted Summer 1 coverage evidence",
+      "commit": "0330a9e1a0ec5ce69dfecede92ef82d0250085e1",
+      "committedAt": "2026-12-21T01:26:21.000Z",
+      "notes": [
+        "Replay checks now recognize the archived Pickle Virus and Phantom Imperium courses without changing times or Event RP.",
+        "If Summer 1 results go missing during a scheduled update, an encrypted comparison can help trace the gap without another scan."
+      ]
+    },
     {
       "number": 595,
       "title": "Publish Planet 97 Daily standings, replays and final Event RP",
@@ -192,17 +202,6 @@
       "notes": [
         "An unavailable track leaderboard no longer reports a broken player count. Your saved replay stays accessible without a guessed place.",
         "Switching profiles or refreshing a board no longer mixes an old comparison with new standings."
-      ]
-    },
-    {
-      "number": 576,
-      "title": "Start timed races without waiting for standings or uploads",
-      "commit": "631ac43a3ba848644bde356d2f9d7f81631913aa",
-      "committedAt": "2026-12-16T05:35:57.000Z",
-      "notes": [
-        "Start a timed race with Play or Space even when standings or uploads are unavailable.",
-        "Event finishes keep their replay and retry interrupted delivery. Set up your racer if prompted. The server must receive your run before the event ends.",
-        "Race track opens Rolling Hills directly from Event Standings."
       ]
     }
   ],

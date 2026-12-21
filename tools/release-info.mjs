@@ -1,13 +1,13 @@
 const releaseInfo = {
-  "number": 597,
+  "number": 598,
   "version": "0.6.3",
-  "revision": 501,
+  "revision": 502,
   "notes": [
-    "Replay checks now recognize the archived Pickle Virus and Phantom Imperium courses without changing times or Event RP.",
-    "If Summer 1 results go missing during a scheduled update, an encrypted comparison can help trace the gap without another scan."
+    "The offline event checker can read compact standings and recognize compatible replay checks from earlier releases.",
+    "Missing replays remain flagged. No times, placements or Event RP changed."
   ],
-  "preparedAt": "2026-12-21T01:18:20.805Z",
-  "committedAt": "2026-12-21T01:26:21.000Z"
+  "preparedAt": "2026-12-21T05:27:28.769Z",
+  "committedAt": "2026-12-21T05:29:33.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

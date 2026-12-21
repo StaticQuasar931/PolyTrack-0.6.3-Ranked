@@ -5,6 +5,8 @@ import {createHash} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {decodeSnapshot} from '../snapshot-package.mjs';
+import {expandFullSnapshotIndex,readPrivateSnapshotIndex} from '../private-snapshot-index.mjs';
+import compatibility from '../audited-verifier-compatibility.cjs';
 import {readLedger,ledgerBinding,ledgerKey,ledgerDisposition} from '../native-verification-ledger.mjs';
 import {buildNativeVerificationPolicy} from '../native-verification-policy.mjs';
 
@@ -38,8 +40,10 @@ export async function inspectSavedEventPackage({root,pins,now=Date.now()}={}){
  demand(path.isAbsolute(root||''),'absolute root required');
  const plan=savedEventDispatchPlan(pins),pointerBytes=await fs.readFile(path.join(root,'snapshot-current.json'));
  const pointer=JSON.parse(pointerBytes);demand(pointer.currentdir==='public-snapshots'+pins.generation,'generation changed');
- const directory=path.join(root,pointer.currentdir),indexBytes=await fs.readFile(path.join(directory,'index.json'));
- demand(sha(indexBytes)===pins.indexSha256,'index pin mismatch');const index=JSON.parse(indexBytes);
+ const directory=path.join(root,pointer.currentdir),indexFile=path.join(directory,'index.json');
+ const indexBytes=await readPrivateSnapshotIndex(indexFile);
+ demand(sha(indexBytes)===pins.indexSha256,'index pin mismatch');
+ const index=expandFullSnapshotIndex(JSON.parse(indexBytes));
  demand(index.generation===pins.generation&&index.encoding==='gzip-xor-a7-v1','package schema');
  const pointerLedger=JSON.parse(await fs.readFile(path.join(root,'verification-ledger-current.json')));
  demand(pointerLedger.manifestHash===pins.ledgerManifestHash,'ledger pointer changed');
@@ -84,7 +88,10 @@ export async function inspectSavedEventPackage({root,pins,now=Date.now()}={}){
    else{
     if(ledgerDisposition(proof)==='verified')row.exactPriorApproved++;
     const match=proof.witnesses.some(w=>w.engineDigest===policy.engineDigest&&w.verifierVersion===policy.verifierVersion&&
-     w.verifierFingerprint===policy.verifierFingerprint&&w.resourceProfile===(job.resourceProfile||'standard')&&
+     compatibility.verifierFingerprintsCompatible(w.verifierFingerprint,policy.verifierFingerprint,{
+      witnessEngineDigest:w.engineDigest,currentEngineDigest:policy.engineDigest,trackId:job.trackId,
+      witnessVerifierVersion:w.verifierVersion,currentVerifierVersion:policy.verifierVersion})&&
+     w.resourceProfile===(job.resourceProfile||'standard')&&
      policy.resourceProfiles.includes(w.resourceProfile)&&policy.trackContentHashes[job.trackId]===w.trackContentHash&&
      same(policy.trackGeometries[job.trackId],{geometryPolicy:w.geometryPolicy,trackGeometry:w.trackGeometry}));
     if(match&&!held)row.compatiblePhysicsCandidate++;else row.stalePhysics++;
@@ -102,7 +109,7 @@ export async function inspectSavedEventPackage({root,pins,now=Date.now()}={}){
   if(Number.isFinite(profile.totalPlaytimeMs)&&profile.totalPlaytimeMs>0)positivePlaytime++;
  }
  const coverage=await read('coverage.json'),summary=await read('public-export-summary.json');
- demand((await fs.readFile(path.join(root,'snapshot-current.json'))).equals(pointerBytes)&&sha(await fs.readFile(path.join(directory,'index.json')))===pins.indexSha256,'source changed during audit');
+ demand((await fs.readFile(path.join(root,'snapshot-current.json'))).equals(pointerBytes)&&sha(await readPrivateSnapshotIndex(indexFile))===pins.indexSha256,'source changed during audit');
  return {schemaVersion:1,kind:'saved-event-offline-inventory',authority:false,sourceCommit:pins.sourceCommit,source:plan.publishedBaseline,
   auditAt:now,dispatchPlan:plan,periods,jobs,issues,totals:{periods:periods.length,...Object.fromEntries(['visible','pending','available','missing','invalid','held','compatiblePhysicsCandidate','stalePhysics','noProof','unsupportedInput','replayBytes'].map(k=>[k,periods.reduce((sum,p)=>sum+p[k],0)]))},
   profileAudit:{profiles,positivePlaytime,fields:profileCoverage,sourceFieldName:'totalPlaytimeMs',freshCapturePerformed:false,
