@@ -56,7 +56,12 @@ const states = [
   { name: 'error-empty', fieldSize: 0, weight: 0, sourceHtml: 'Saved on this device - live refresh unavailable', pbStatusHtml: '', updateLine: 'No published standings change recorded', policy: '' },
 ];
 const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-const bannerHtml = state => vm.runInNewContext(bannerExpression, { ...state, escapeHtml }, { timeout: 100 });
+const populationExpression = patch.match(/const population=([^;\n]*track-data-players[^;\n]*);/)?.[1];
+const countSource = patch.slice(patch.indexOf('  function trackVisiblePopulation('), patch.indexOf('  function trackFreshnessPresentation('));
+const bannerHtml = state => vm.runInNewContext(
+  countSource + '\nconst {countLabel}=trackVisiblePopulation(null,{complete:true,totalEntries:fieldSize});\n' +
+  'const population=' + populationExpression + ';\n' + bannerExpression,
+  { ...state, escapeHtml }, { timeout: 100 });
 const asset = name => `data:image/svg+xml;base64,${fs.readFileSync(new URL(`../images/${name}.svg`, import.meta.url)).toString('base64')}`;
 const fixture = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>${homeCss}\n${nativeCss}\n${injectedCss}\n${responsiveCss}
@@ -85,7 +90,7 @@ test('responsive card harness uses production CSS, font, markup and placement', 
   assert.match(nativeCss, /\.leaderboard-ui > \.button-wrapper > \.back/);
   assert.match(nativeCss, /#ui \{/);
   assert.ok(helper && viewportRuntime.includes('function installResponsiveViewport('), 'load production placement helper and viewport installer');
-  assert.match(bannerHtml(states[1]), /<strong><b class="track-data-weight">9\.99x Weight<\/b><b class="track-data-players">12345 Players/);
+  assert.match(bannerHtml(states[1]), /<strong><b class="track-data-weight">9\.99x Weight<\/b><b class="track-data-players">12345 players/);
   assert.match(bannerHtml(states[1]), /track-data-pb-status/);
   assert.match(homeCss, /font-size:\s*1\.2em\s*!important/);
   assert.match(homeCss, /font-size:\s*1\.05em\s*!important/);
