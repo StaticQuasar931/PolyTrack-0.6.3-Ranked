@@ -7,7 +7,7 @@ import vm from 'node:vm';
 import {generateKeyPairSync,createHash,privateDecrypt,createDecipheriv,constants} from 'node:crypto';
 import {gunzipSync} from 'node:zlib';
 import {validateRecoveryRecipient,encryptCaptureRecovery} from './capture-recovery.mjs';
-import {measureOmissions,matchedCoverageStop,retainCoverageStop} from './coverage-stop.mjs';
+import {coverageOrigin,measureOmissions,matchedCoverageStop,retainCoverageStop} from './coverage-stop.mjs';
 const course='5803f9e963625804e3de3246d043dc7dde847aa32e991f7f7326b0453f1fa038';
 import {pushPublicCapture} from './push-public-capture.mjs';
 const workflow=(await fs.readFile(new URL('../.github/workflows/publish-verified-snapshots.yml',import.meta.url),'utf8')).replace(/\r\n/g,'\n');
@@ -71,6 +71,23 @@ test('workflow binds fallback keys and source pins, and uploads only explicit ci
   assert.match(step('Test offline native authority contracts'),/tools\/native-snapshot-phase.test.mjs/);
   assert.match(step('Test conflict-safe publishing'),/tools\/snapshot-recovery-workflow.test.mjs/);
   assert.match(step('Test snapshot integrity and resumable capture'),/tools\/snapshot-replay-completeness.test.mjs/);
+});
+
+test('failure-only origin binds the source point without copying rows or credentials', () => {
+  const readTime='2026-12-22T19:45:30.000004Z', at=Date.parse(readTime);
+  const binding={readTime, revision:5, markerDigest:'a'.repeat(64), catalogDigest:'b'.repeat(64),
+    createdAt:at-500, confirmed:false, dirty:true, reads:12};
+  const board={revision:2, updatedAt:at-1000, sourceReadTime:readTime, totalEntries:1136, canonicalCount:1200};
+  const details=coverageOrigin({...board, entries:[{accountId:'private'}]}, {...binding, secret:'private'});
+  assert.deepEqual(details, {...binding, updatedAt:board.updatedAt, trackRevision:2,
+    totalEntries:1136, canonicalCount:1200, sourceReadTime:readTime});
+  const minimal=coverageOrigin({totalEntries:1}, binding);
+  for (const key of ['sourceReadTime','canonicalCount','updatedAt','trackRevision']) assert.equal(minimal[key], null);
+  for (const bad of [{sourceReadTime:'2026-12-22T19:45:30.000005Z'}, {sourceReadTime:'invalid'},
+    {revision:0}, {totalEntries:10001}, {updatedAt:at+1}, {canonicalCount:-1}])
+    assert.throws(()=>coverageOrigin({...board,...bad},binding), /diagnostic refused/);
+  for (const bad of [{readTime:'2026-02-30T01:02:03Z'}, {reads:108}, {markerDigest:'x'}, {confirmed:1}, {dirty:null}])
+    assert.throws(()=>coverageOrigin(board,{...binding,...bad}), /diagnostic refused/);
 });
 
 test('coverage comparison uses the exact retained roster, not totals or order',()=>{

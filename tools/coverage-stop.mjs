@@ -73,6 +73,32 @@ async function exact(file, cap, expected) {
   return bytes;
 }
 
+// Explicit allowlist for the encrypted diagnostic only. Never copy a source row.
+export function coverageOrigin(raw, binding) {
+  const {readTime, revision, markerDigest, catalogDigest, createdAt, confirmed, dirty, reads} = binding;
+  const micros = value => {
+    requireEvidence(typeof value === 'string' &&
+      /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?Z$/.test(value));
+    const whole = value.slice(0, 19), ms = Date.parse(whole + 'Z');
+    requireEvidence(Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 19) === whole);
+    return BigInt(ms) * 1000n + BigInt((value.split('.')[1]?.slice(0, -1) ?? '').padEnd(6, '0'));
+  };
+  const stamp = micros(readTime);
+  const at = Date.parse(readTime);
+  requireEvidence(positive(revision) && sha(markerDigest) && sha(catalogDigest) &&
+    positive(createdAt) && createdAt <= at && typeof confirmed === 'boolean' &&
+    typeof dirty === 'boolean' && positive(reads) && reads <= 107);
+  const sourceReadTime = raw.sourceReadTime ?? null, canonicalCount = raw.canonicalCount ?? null;
+  const updatedAt = raw.updatedAt ?? null, trackRevision = raw.revision ?? null;
+  if (sourceReadTime !== null) requireEvidence(micros(sourceReadTime) <= stamp);
+  requireEvidence((canonicalCount === null || Number.isSafeInteger(canonicalCount) && canonicalCount >= 0) &&
+    (updatedAt === null || positive(updatedAt) && updatedAt <= at) &&
+    (trackRevision === null || positive(trackRevision)) &&
+    Number.isSafeInteger(raw.totalEntries) && raw.totalEntries >= 0 && raw.totalEntries <= 10000);
+  return {readTime, revision, markerDigest, catalogDigest, createdAt, confirmed, dirty, reads,
+    updatedAt, trackRevision, totalEntries:raw.totalEntries, canonicalCount, sourceReadTime};
+}
+
 export async function retainCoverageStop(token, result, env = process.env) {
   const observation = pending.get(token);
   pending.delete(token);
@@ -110,6 +136,13 @@ export async function retainCoverageStop(token, result, env = process.env) {
     observation:digest([readTime,revision,markerDigest,catalogDigest,createdAt,confirmed,dirty,binding.reads]),
     raw:proof(source), normalized:proof(compared)
   };
+  // A legacy board may lack usable provenance. Keep its original proof in that case.
+  try {
+    metadata.origin = coverageOrigin(raw, binding);
+    metadata.originDigest = digest([metadata.context, metadata.observation, metadata.raw, metadata.normalized, metadata.origin]);
+  } catch (error) {
+    if (error?.message !== 'Coverage diagnostic refused') throw error;
+  }
   const root = await fs.mkdtemp(path.join(temp, 'coverage-stop-'));
   const files = [['comparison.json', Buffer.from(JSON.stringify(metadata)+'\n')],
     ['raw.bin', source.bits], ['normalized.bin', compared.bits]];

@@ -1,15 +1,25 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 599,
+    "number": 600,
     "version": "0.6.3",
-    "revision": 503,
+    "revision": 504,
     "notes": [
-      "Weekly cards now show only your time for that course and week.",
-      "Kodub Weekly distinguishes an older snapshot from a leaderboard that failed to load."
+      "If the Summer 1 snapshot is missing racers, the encrypted diagnostic now records which source was used.",
+      "No changes to times, standings or points."
     ]
   },
   "entries": [
+    {
+      "number": 599,
+      "title": "Fix weekly bests and check snapshot coverage before paging",
+      "commit": "12addaed97fa4ab4dc15d67d59b3ebe1ba5c9de7",
+      "committedAt": "2026-12-22T22:15:19.000Z",
+      "notes": [
+        "Weekly cards now show only your time for that course and week.",
+        "Kodub Weekly distinguishes an older snapshot from a leaderboard that failed to load."
+      ]
+    },
     {
       "number": 598,
       "title": "Fix offline checks for compact event standings and compatible replay proofs",
@@ -192,16 +202,6 @@
       "notes": [
         "Your saved track PB stays selectable for Watch when there are no published results. It no longer shows a first place just for being the only time on this device.",
         "Racer Profiles now wait for a comparable field before placing a new local PB."
-      ]
-    },
-    {
-      "number": 578,
-      "title": "Keep timed event results and local Watch with their owner and period",
-      "commit": "2cbfac65d03133298a887d4d0488549c2e12c987",
-      "committedAt": "2026-12-16T07:37:16.000Z",
-      "notes": [
-        "Daily, Weekly and Kodub Weekly show your event time and replay, not the all-time track position. Select your local PB to Watch it while standings catch up.",
-        "Queued event submissions retry automatically when the connection returns. Race Retry is unchanged."
       ]
     }
   ],

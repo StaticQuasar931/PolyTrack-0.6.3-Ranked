@@ -1,13 +1,13 @@
 const releaseInfo = {
-  "number": 599,
+  "number": 600,
   "version": "0.6.3",
-  "revision": 503,
+  "revision": 504,
   "notes": [
-    "Weekly cards now show only your time for that course and week.",
-    "Kodub Weekly distinguishes an older snapshot from a leaderboard that failed to load."
+    "If the Summer 1 snapshot is missing racers, the encrypted diagnostic now records which source was used.",
+    "No changes to times, standings or points."
   ],
-  "preparedAt": "2026-12-22T22:14:49.050Z",
-  "committedAt": "2026-12-22T22:15:19.000Z"
+  "preparedAt": "2026-12-22T22:47:09.334Z",
+  "committedAt": "2026-12-22T22:47:35.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
