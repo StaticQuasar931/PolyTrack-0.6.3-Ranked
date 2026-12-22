@@ -1,13 +1,13 @@
 const releaseInfo = {
-  "number": 600,
+  "number": 601,
   "version": "0.6.3",
-  "revision": 504,
+  "revision": 505,
   "notes": [
-    "If the Summer 1 snapshot is missing racers, the encrypted diagnostic now records which source was used.",
-    "No changes to times, standings or points."
+    "The bottom-left track panel shows the player count again, next to Ranked weight.",
+    "Filtered leaderboards keep their own total when it differs."
   ],
-  "preparedAt": "2026-12-22T22:47:09.334Z",
-  "committedAt": "2026-12-22T22:47:35.000Z"
+  "preparedAt": "2026-12-22T23:42:23.832Z",
+  "committedAt": "2026-12-22T23:42:34.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

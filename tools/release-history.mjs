@@ -2,15 +2,25 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 600,
+    "number": 601,
     "version": "0.6.3",
-    "revision": 504,
+    "revision": 505,
     "notes": [
-      "If the Summer 1 snapshot is missing racers, the encrypted diagnostic now records which source was used.",
-      "No changes to times, standings or points."
+      "The bottom-left track panel shows the player count again, next to Ranked weight.",
+      "Filtered leaderboards keep their own total when it differs."
     ]
   },
   "entries": [
+    {
+      "number": 600,
+      "title": "Bind encrypted Summer 1 failure evidence to its source",
+      "commit": "898cf840439edee7fc26ea8f1a89c6713b6c43a8",
+      "committedAt": "2026-12-22T22:47:35.000Z",
+      "notes": [
+        "If the Summer 1 snapshot is missing racers, the encrypted diagnostic now records which source was used.",
+        "No changes to times, standings or points."
+      ]
+    },
     {
       "number": 599,
       "title": "Fix weekly bests and check snapshot coverage before paging",
@@ -193,16 +203,6 @@ const historyData = {
         "A saved event recording can show your racer name even when the profile cache is unavailable.",
         "Your fastest saved event replay stays available for Watch after Retry and reload. When several new runs reconnect together, your best gets priority.",
         "New timed PB recordings keep the car parts you used, even after you edit your car."
-      ]
-    },
-    {
-      "number": 579,
-      "title": "Keep unplaced track PBs watchable without inventing first place",
-      "commit": "6834fb8c5015ca7175da1b08c845780ea2d876a4",
-      "committedAt": "2026-12-16T09:20:56.000Z",
-      "notes": [
-        "Your saved track PB stays selectable for Watch when there are no published results. It no longer shows a first place just for being the only time on this device.",
-        "Racer Profiles now wait for a comparable field before placing a new local PB."
       ]
     }
   ],
