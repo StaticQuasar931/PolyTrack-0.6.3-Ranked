@@ -516,6 +516,13 @@ test('a verified immediately preceding Kodub week is a boundary only, never a cu
     const f=fixture(),p=next(f);change(f);assert.equal(await pack(f).reader.interimEvent(p),null);
   }
   const skipped=fixture();assert.equal(await pack(skipped).reader.interimEvent(next(skipped,2)),null);
+  const hint=await pack(skipped).reader.interimEvent(next(skipped,2),()=>true,true);
+  assert.equal(hint?.kind,'older-package');assert.ok(hint.current());
+  assert.deepEqual(Object.keys(hint).sort(),['current','kind','publishedAt']);
+  const damaged=fixture();damaged.boards[1].entries[0].rank=2;
+  assert.equal(await pack(damaged).reader.interimEvent(next(damaged,2),()=>true,true),null);
+  const canceled=fixture();
+  assert.equal(await pack(canceled).reader.interimEvent(next(canceled,2),()=>false,true),null);
   const aborted=fixture();assert.equal(await pack(aborted).reader.interimEvent(next(aborted),()=>false),null);
 });
 

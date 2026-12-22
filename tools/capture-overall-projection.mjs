@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 import {decode} from './verifier/firestore.mjs';
-import {observeCoverageStop} from './coverage-stop.mjs';
+import {measureOmissions, observeCoverageStop} from './coverage-stop.mjs';
 import {publicOverallBackup, authenticatedOverallTrackBackup, publicTrackConfirmationDigest} from './public-snapshot-backup.mjs';
 import {PublicBackupDeferredError} from './public-backup-fetch.mjs';
 import {assemblePublishedSnapshotPages} from './published-snapshot-pages.mjs';
@@ -127,7 +127,11 @@ export function createOverallCaptureFetch({fetchImpl = fetch, oauthFetch = fetch
 }
 
 
-export async function frozenOverallSource({meta, overall, results, documents, now = Date.now(),
+export async function frozenOverallSource(options) {
+  return (await validatedFrozenSource(options)).normalized;
+}
+
+async function validatedFrozenSource({meta, overall, results, documents, now = Date.now(),
   confirmationAt = null, confirmedTracks = null, coverageObservation = null}) {
   const marker = meta?.sourceBundle;
   if (!Number.isSafeInteger(overall?.builtRevision) || overall.builtRevision < 1 ||
@@ -184,13 +188,30 @@ export async function frozenOverallSource({meta, overall, results, documents, no
       });
     }
   }
-  return normalized;
+  return {normalized, rawBoards: payload.boards};
+}
+
+// Diagnostic only. The caller must supply its admitted read transport and
+// charge each attempt. No automatic retries or path to publisher inputs.
+export async function preflightFrozenCoverage({fetchImpl, onRead, minimumCommitTime, prior, priorSha256, maxReads = 7, now} = {}) {
+  if (typeof fetchImpl !== 'function' || typeof onRead !== 'function' ||
+      !Number.isSafeInteger(maxReads) || maxReads < 3 || maxReads > 7 ||
+      !Buffer.isBuffer(prior) || prior.length > 16 * 1024 * 1024 || sha256(prior) !== priorSha256)
+    throw Error('Invalid frozen coverage preflight');
+  micros(minimumCommitTime);
+  const baseline = JSON.parse(prior);
+  measureOmissions(baseline, baseline);
+  return captureProjection({fetchImpl, onRead, minimumCommitTime, maxReads, now}, {baseline, priorSha256});
 }
 
 // Public files and separate in-memory digest confirmations; private bindings never
 // leave this capture. The caller publishes files, not the confirmation Map.
-export async function captureOverallProjection({fetchImpl, auth = {}, minimumCommitTime,
-  maxReads = 107, now = Date.now, buildBundle = createOverallProjectionBundle, onRead = () => {}, coverageToken = null} = {}) {
+export async function captureOverallProjection(options) {
+  return captureProjection(options);
+}
+
+async function captureProjection({fetchImpl, auth = {}, minimumCommitTime,
+  maxReads = 107, now = Date.now, buildBundle = createOverallProjectionBundle, onRead = () => {}, coverageToken = null} = {}, probe = null) {
   if (!Number.isSafeInteger(maxReads) || maxReads < 3 || maxReads > 107) throw Error('Invalid Overall capture read budget');
   const transport = fetchImpl || createOverallCaptureFetch(auth);
   let readTime, reads = 0, halted = false;
@@ -239,6 +260,37 @@ export async function captureOverallProjection({fetchImpl, auth = {}, minimumCom
   for (const id of partIds) {
     const data = await read('0.6.2_s1_overall_sources/' + id, {optional: true});
     if (data) parts.set(id, {data});
+  }
+  if (probe) {
+    // This validates the full source envelope and track catalog, not the
+    // independently paged Overall standings. No recording or ID leaves here.
+    const confirmations = new Map();
+    const {normalized: boards, rawBoards} = await validatedFrozenSource({meta, overall, results, documents:parts, now:now(),
+      confirmationAt:Date.parse(readTime), confirmedTracks:confirmations});
+    const normalized = boards.find(board => board.trackId === probe.baseline.trackId);
+    if (!normalized) throw Error('Required coverage board absent');
+    const raw = rawBoards[normalized.trackId];
+    const before = measureOmissions(probe.baseline, raw).summary;
+    const after = measureOmissions(probe.baseline, normalized).summary;
+    if (before.membersDigest !== after.membersDigest) throw Error('Track normalization changed membership');
+    // An equal catalog binding is not proof of canonical coverage. Report
+    // what the producer actually attested, keeping missing evidence null.
+    const usableCatalog = sourceCatalogIsReady(meta.sourceCatalog) && meta.sourceCatalog.scannedAt <= Date.parse(readTime);
+    const binding = usableCatalog ? meta.sourceCatalog.tracks[normalized.trackId] : null;
+    const catalogState = !usableCatalog ? 'unavailable' : !binding ? 'unlisted' :
+      confirmations.has(normalized.trackId) ? 'matching' : 'unconfirmed';
+    if (meta.sourceBundle.createdAt > Date.parse(readTime) || raw.updatedAt > Date.parse(readTime) ||
+        (raw.sourceReadTime != null && (typeof raw.sourceReadTime !== 'string' || micros(raw.sourceReadTime) > micros(readTime))))
+      throw Error('Coverage source exceeds read point');
+    return {authority:false, publication:false, readTime, reads, priorSha256:probe.priorSha256,
+      catalogState, catalogScannedAt:usableCatalog ? meta.sourceCatalog.scannedAt : null,
+      trackRevision:Number.isSafeInteger(raw.revision) ? raw.revision : null,
+      trackUpdatedAt:Number.isSafeInteger(raw.updatedAt) ? raw.updatedAt : null,
+      canonicalReadTime:raw.sourceReadTime ?? null,
+      canonicalCount:Number.isSafeInteger(raw.canonicalCount) && raw.canonicalCount >= 0 ? raw.canonicalCount : null,
+      trackId:normalized.trackId, revision:meta.builtRevision, sourceDigest:meta.sourceBundle.digest,
+      createdAt:meta.sourceBundle.createdAt, dirty:meta.dirty === true, confirmed:confirmations.has(normalized.trackId),
+      raw:before, normalized:after, disposition:after.missing ? 'coverage-regression' : 'no-prior-loss'};
   }
   overall = await assemblePublishedSnapshotPages(overall, {maxPages: MAX_PAGES, fetchPage: async (page, generation) =>
     decodePublicationPage(await read('0.6.2_s1_public_pages/' + publicationPageId('overall', 'main', generation, page)))});

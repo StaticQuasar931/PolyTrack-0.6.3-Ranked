@@ -1,5 +1,5 @@
-import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=502';
-import {readSavedArchiveTrack} from './archive-track.mjs?v=502';
+import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=503';
+import {readSavedArchiveTrack} from './archive-track.mjs?v=503';
 import {preparePublishedEventGhost} from './public-replay.mjs?v=485';
 import {getPlaybackWorkerBridge} from '../tools/playback-worker-bridge.mjs';
 const {connectSavedPlayback,createSavedPractice,decoratePracticeRow}=(()=>{
@@ -311,9 +311,9 @@ import {createEventSession,keepEventBest,matchingEventRuns} from './session.mjs'
 import {installNativeLocalBinding} from './native-binding.mjs?v=153';
 import {installFinishCapture} from './native-finish.mjs?v=485';
 import {prepareOwnEventGhost} from './native-replay.mjs?v=485';
-import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=502';
-import {finishOrdinal} from '../tools/finish-presentation.mjs?v=502';
-import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=502';
+import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=503';
+import {finishOrdinal} from '../tools/finish-presentation.mjs?v=503';
+import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=503';
 const eventAwardRowRestricted=row=>publishedEventAwardPresentation(row).status==='held';
 const STORE='polytrack-062-events-v1',QUEUE=STORE+'-queue',BEST=STORE+'-best';
 const SUBMISSION_RETRY=STORE+'-submission-retry-v1';
@@ -1326,7 +1326,7 @@ export function renderInterimStandings(view,bridge,title,redraw){
     view.refreshPractice=()=>{
       if(view.practice!==practice||!access.current())return;
       personal?.();
-      message.textContent=practice.status||(interim.result.kind==='unavailable'?'Couldn’t load leaderboard. Try again.':'Leaderboard updates with the next snapshot.');
+      message.textContent=practice.status||(interim.result.kind==='unavailable'&&!interim.result.predatesPeriod?'Couldn’t load leaderboard. Try again.':'Leaderboard updates with the next snapshot.');
     };
     view.refreshPractice();
     return;
@@ -2943,7 +2943,7 @@ export function installEvents(bridge){
     if(owner&&!featuredCurrent)message('Checking saved event standings...');
     let result=null;
     if(!owner)pendingPreview=attempt;
-    const unavailableField=Object.freeze({kind:'unavailable',current:()=>true});
+
     let deadline;
     try{
       // A snapshot proves standings, not driving rights. Only the exact
@@ -2952,6 +2952,12 @@ export function installEvents(bridge){
       result=await Promise.race([lookup,new Promise(resolve=>{deadline=setTimeout(resolve,1200);})]);
     }catch{}
     finally{clearTimeout(deadline);}
+    // A skipped Kodub week is a display hint only. The schedule still has
+    // to confirm the current assignment, exactly as on a failed lookup.
+    const predatesPeriod=original.kind==='kodub'&&result?.kind==='older-package'&&
+      Number.isSafeInteger(result.publishedAt)&&result.publishedAt>0&&result.publishedAt<original.startsAt;
+    if(predatesPeriod)result=null;
+    const unavailableField=Object.freeze({kind:'unavailable',predatesPeriod,current:()=>true});
     if(!result&&eligible()&&wanted()&&!hasBoard()&&typeof bridge.eventScheduled==='function'){
       const known=await bridge.eventScheduled(original).catch(()=>false);
       if(known===true&&eligible()&&wanted())result=unavailableField;
@@ -3121,7 +3127,11 @@ export function installEvents(bridge){
       policy:settings.policy,visibleField:!preview,originalRank:mine.originalRank}:null;
   }
   function recordMarkup(period){
-    if(period?.scheduleOnly){const own=localBest(period);return own?'<time>'+time(own.timeMs)+'</time><small>Personal best</small>':'<span class="sq-event-empty">No event time</span>';}
+    if(period?.scheduleOnly){
+      const owner=bridge.accountId();
+      const own=bridge.eventTabMatches?.(owner)!==false&&timedDeviceBest(period,owner);
+      return own?'<time>'+time(own.timeMs)+'</time><small>Personal best</small>':'<span class="sq-event-empty">No event time</span>';
+    }
     const {rows,board,filterResult,sourceOwn,previewOwn}=eventDisplayRows(period),shown=rows.find(row=>row.accountId===bridge.accountId()),own=shown||sourceOwn||previewOwn;
     if(!own)return '<span class="sq-event-empty">No event time</span>';
     const presentation=own.previewOnly?eventPreviewPlacementPresentation(own):shown?eventOwnPlacementPresentation(displayedRecordPlacement(period,own,board,filterResult,true)):null;

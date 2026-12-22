@@ -696,6 +696,21 @@ function upcomingKodub(){
   f.bridge.readInterimEvent=async()=>Object.freeze(f.answer);
   return f;
 }
+test('scheduled cards reject stale, mismatched and cross-tab event times',async()=>{
+  const viewer=hash(35);
+  for(const kind of ['weekly','kodub']){
+    const best={accountId:viewer,periodId:kind+'-fixture',trackId:hash(999),at:clock-1,timeMs:30302};
+    for(const [change,tab,show] of [[{},true,true],[{trackId:hash(4)},true,false],
+      [{at:clock-3600001},true,false],[{at:clock+1},true,false],[{},false,false]]){
+      const f=fixture(kind,{viewer,saved:{...best,...change},recording:false});
+      f.bridge.eventTabMatches=()=>tab;
+      await f.ui.open();
+      assert.equal(f.query('main').html.includes('<time>30302</time>'),show);
+      f.clean();
+    }
+  }
+});
+
 test('featured Kodub timer shows the event PB only for its tab, course and exact week',async()=>{
   const endsAt=Date.UTC(2026,11,13,20),accountId=hash(77),trackId=hash(999);
   const run={accountId,periodId:'kodub_'+endsAt,trackId,attemptId:'weekly',at:clock-2000,

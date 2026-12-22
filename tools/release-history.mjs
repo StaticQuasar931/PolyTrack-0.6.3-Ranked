@@ -2,15 +2,25 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 598,
+    "number": 599,
     "version": "0.6.3",
-    "revision": 502,
+    "revision": 503,
     "notes": [
-      "The offline event checker can read compact standings and recognize compatible replay checks from earlier releases.",
-      "Missing replays remain flagged. No times, placements or Event RP changed."
+      "Weekly cards now show only your time for that course and week.",
+      "Kodub Weekly distinguishes an older snapshot from a leaderboard that failed to load."
     ]
   },
   "entries": [
+    {
+      "number": 598,
+      "title": "Fix offline checks for compact event standings and compatible replay proofs",
+      "commit": "d5c41c37cbababec4b0c5ec0329590ee550e0cb6",
+      "committedAt": "2026-12-21T05:29:33.000Z",
+      "notes": [
+        "The offline event checker can read compact standings and recognize compatible replay checks from earlier releases.",
+        "Missing replays remain flagged. No times, placements or Event RP changed."
+      ]
+    },
     {
       "number": 597,
       "title": "Review two archived courses and retain encrypted Summer 1 coverage evidence",
@@ -193,16 +203,6 @@ const historyData = {
       "notes": [
         "Daily, Weekly and Kodub Weekly show your event time and replay, not the all-time track position. Select your local PB to Watch it while standings catch up.",
         "Queued event submissions retry automatically when the connection returns. Race Retry is unchanged."
-      ]
-    },
-    {
-      "number": 577,
-      "title": "Keep leaderboard totals, local replays and personal comparisons consistent",
-      "commit": "36ffb545dc0afd3dcc27dad22550b382c1dd1a07",
-      "committedAt": "2026-12-16T06:29:57.000Z",
-      "notes": [
-        "An unavailable track leaderboard no longer reports a broken player count. Your saved replay stays accessible without a guessed place.",
-        "Switching profiles or refreshing a board no longer mixes an old comparison with new standings."
       ]
     }
   ],

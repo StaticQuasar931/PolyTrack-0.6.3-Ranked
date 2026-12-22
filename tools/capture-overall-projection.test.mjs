@@ -5,7 +5,7 @@ import {gzipSync} from 'node:zlib';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {captureOverallProjection, applyCapturedOverallProjection, createOverallCaptureFetch, overallCaptureForBackup, frozenOverallSource} from './capture-overall-projection.mjs';
+import {preflightFrozenCoverage, captureOverallProjection, applyCapturedOverallProjection, createOverallCaptureFetch, overallCaptureForBackup, frozenOverallSource} from './capture-overall-projection.mjs';
 import {encode} from './verifier/firestore.mjs';
 import {runPublicSnapshotBackup,publicTrackBackup,authenticatedOverallTrackBackup,publicTrackConfirmationDigest} from './public-snapshot-backup.mjs';
 import {prepareSourcePublication,decodeSourcePublication} from '../workers/ranked/src/overall-source-publication.js';
@@ -64,6 +64,64 @@ async function fixture({paged = false, inline = false} = {}) {
   };
   return {documents,requests,fetchImpl,catalog,board};
 }
+
+test('bounded preflight compares identities before Overall pages; no authority on a successful comparison',async()=>{
+  const f=await fixture({paged:true});
+  const prior=Buffer.from(JSON.stringify(f.board)),priorSha256=createHash('sha256').update(prior).digest('hex');
+  const charges=[],opts={prior,priorSha256,minimumCommitTime:point,onRead:x=>charges.push(x),fetchImpl:f.fetchImpl};
+  const a=await preflightFrozenCoverage(opts);
+  assert.equal(a.reads,4);assert.equal(charges.length,4);assert.equal(f.requests.length,4);
+  assert.equal(a.raw.membersDigest,a.normalized.membersDigest);
+  assert.equal(a.catalogState,'unavailable');
+  assert.equal(a.trackRevision,1);assert.equal(a.trackUpdatedAt,1000);
+  assert.equal(a.canonicalReadTime,null);assert.equal(a.canonicalCount,null);
+  assert.equal(a.raw.intersect,2);assert.equal(a.disposition,'no-prior-loss');
+  assert.equal(a.publication,false);assert.equal(a.authority,false);
+  assert.equal(JSON.stringify(a).includes('PRIVATE_'),false);
+  const old=structuredClone(f.board);
+  old.entries[0].accountId='c'.repeat(64);
+  const bytes=Buffer.from(JSON.stringify(old)),fresh=await fixture({paged:true});
+  fresh.documents.get('0.6.2_s1_release_meta/current').sourceCatalog=fresh.catalog;
+  const b=await preflightFrozenCoverage({...opts,prior:bytes,priorSha256:createHash('sha256').update(bytes).digest('hex'),fetchImpl:fresh.fetchImpl});
+  assert.equal(b.catalogState,'matching','a matching catalog cannot override missing identities');
+  const newer=await fixture();
+  newer.catalog.tracks[track].revision++;
+  newer.documents.get('0.6.2_s1_release_meta/current').sourceCatalog=newer.catalog;
+  const c=await preflightFrozenCoverage({...opts,fetchImpl:newer.fetchImpl});
+  assert.equal(c.catalogState,'unconfirmed');assert.equal(c.publication,false);
+  assert.equal(b.normalized.previous,b.normalized.count);
+  assert.equal(b.raw.missing,1);assert.equal(b.raw.newOnly,1);assert.equal(b.disposition,'coverage-regression');
+  assert.equal(b.publication,false);
+});
+
+test('preflight stops on invalid baseline, missing part, mixed cutoff, quota or short budget; retry revalidates from the root',async()=>{
+  const f=await fixture({paged:true});
+  const prior=Buffer.from(JSON.stringify(f.board)),priorSha256=createHash('sha256').update(prior).digest('hex');
+  const charges=[],opts={prior,priorSha256,minimumCommitTime:point,onRead:x=>charges.push(x),fetchImpl:f.fetchImpl};
+  await assert.rejects(preflightFrozenCoverage({...opts,priorSha256:'0'.repeat(64)}),/Invalid frozen/);
+  await assert.rejects(preflightFrozenCoverage({...opts,maxReads:8}),/Invalid frozen/);
+  const short=Buffer.from(JSON.stringify({...f.board,entries:[]}));
+  await assert.rejects(preflightFrozenCoverage({...opts,prior:short,priorSha256:createHash('sha256').update(short).digest('hex')}),/diagnostic refused/);
+  assert.equal(f.requests.length,0);
+  await assert.rejects(preflightFrozenCoverage({...opts,maxReads:3}),/budget exhausted/);
+  assert.equal(f.requests.length,3);
+  for(const status of [404,429,200]){
+    const mock=await fixture({paged:true});
+    const fetchImpl=async(...args)=>{
+      const response=await mock.fetchImpl(...args);
+      if(mock.requests.length!==4)return response;
+      if(status!==200)return new Response('',{status});
+      const [row]=await response.json();
+      return Response.json([{...row,readTime:'2026-10-25T18:49:28.585266Z'}]);
+    };
+    await assert.rejects(preflightFrozenCoverage({...opts,fetchImpl}),status===200?/read-time mismatch/:status===429?/no retry/:/PUBLICATION|MISSING|source/i);
+    assert.equal(mock.requests.length,4);
+  }
+  const retry=await fixture({paged:true,inline:true});
+  const a=await preflightFrozenCoverage({...opts,fetchImpl:retry.fetchImpl});
+  assert.equal(a.reads,3);assert.equal(charges.length,18);
+  assert.equal(a.readTime,point);assert.equal(a.normalized.missing,0);
+});
 
 test('consistent exact roots/source plus named generation pages build one public artifact',async()=>{
   const f=await fixture({paged:true});const charges=[];
