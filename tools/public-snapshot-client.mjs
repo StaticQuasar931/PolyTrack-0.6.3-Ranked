@@ -53,7 +53,7 @@ function savedField(text,index,period,source=index){
   if(!exactKeys(value,['schema','generation','boards'])||value.schema!=='ranked-events-interim-v1'||
      value.generation!==source.generation||!Array.isArray(value.boards)||!value.boards.length||value.boards.length>3)return null;
   const kinds=new Set();
-  let field=null,previousKodub=false,earlierRotation=false;
+  let field=null,previousKodub=false,olderKodub=false,earlierRotation=false;
   for(const board of value.boards){
     if(!exactKeys(board,boardKeys)||board.archived!==false||board.final!==false||
        !exactKeys(board.period,periodKeys)||!timedWindow(board.period))return null;
@@ -79,11 +79,14 @@ function savedField(text,index,period,source=index){
       Object.freeze(row);
     }
     if(p.kind==='kodub'&&period.kind==='kodub'&&p.endsAt===period.startsAt)previousKodub=true;
+    if(p.kind==='kodub'&&period.kind==='kodub'&&p.endsAt<period.startsAt&&
+       (period.startsAt-p.endsAt)%604800000===0)olderKodub=true;
     if((p.kind==='daily'||p.kind==='weekly')&&period.kind===p.kind&&p.endsAt<=period.startsAt)earlierRotation=true;
     if(sameWindow(period,p))field=Object.freeze({rows:Object.freeze(entries),entrants:entrantCount,cutoff});
   }
   // A verified predecessor can establish a calendar boundary, never a new field.
   if(!field&&previousKodub&&source.publishedAt<period.startsAt)return {nextKodub:true};
+  if(!field&&olderKodub&&source.publishedAt<period.startsAt)return {olderKodub:true};
   // A newer regular rotation may be opened without claiming its standings.
   if(!field&&earlierRotation&&source.publishedAt<period.startsAt)return {scheduledOnly:true};
   return field;
@@ -1027,7 +1030,7 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
   };
   // Explicit event visits only. A partial index, 404, null board or cached
   // failure is never negative evidence. Do not use pointer recovery here.
-  read.interimEvent=async(period,wanted=()=>true)=>{
+  read.interimEvent=async(period,wanted=()=>true,includeAbsence=false)=>{
     if(!eventPin||!timedWindow(period))return null;
     const epoch=generation,base=packageBase.href,identity={...period};
     const valid=()=>epoch===generation&&base===packageBase.href&&read.packageInfo().generation===eventGeneration&&
@@ -1073,6 +1076,12 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
       if(!Number.isSafeInteger(source.publishedAt)||source.publishedAt<=0||
          source.publishedAt>index.publishedAt||source.publishedAt>now())return null;
       const capture=savedField(text,index,identity,source);
+      // Inform the schedule-aware client only. Non-adjacent weeks can
+      // never establish a rollover boundary or grant a board or playback.
+      if(capture?.olderKodub){
+        if(includeAbsence!==true||identity.entrantLimit!==200||!current())return null;
+        return Object.freeze({kind:'older-package',publishedAt:source.publishedAt,current:()=>valid()&&now()>=index.publishedAt});
+      }
       if(capture?.scheduledOnly&&identity.entrantLimit===200&&current())return Object.freeze({kind:'scheduled-only',
         assignment:Object.freeze(identity),publishedAt:source.publishedAt,
         current:()=>valid()&&now()>=index.publishedAt});

@@ -1,13 +1,13 @@
 const releaseInfo = {
-  "number": 598,
+  "number": 599,
   "version": "0.6.3",
-  "revision": 502,
+  "revision": 503,
   "notes": [
-    "The offline event checker can read compact standings and recognize compatible replay checks from earlier releases.",
-    "Missing replays remain flagged. No times, placements or Event RP changed."
+    "Weekly cards now show only your time for that course and week.",
+    "Kodub Weekly distinguishes an older snapshot from a leaderboard that failed to load."
   ],
-  "preparedAt": "2026-12-21T05:27:28.769Z",
-  "committedAt": "2026-12-21T05:29:33.000Z"
+  "preparedAt": "2026-12-22T22:14:49.050Z",
+  "committedAt": "2026-12-22T22:15:19.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
