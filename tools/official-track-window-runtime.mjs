@@ -161,7 +161,206 @@ function validatePage(page,manifest,pageNumber,bit){
     (row.runVerified===true)===bit(offset+i)&&integer(row.timeMs,1,Number.MAX_SAFE_INTEGER));
 }
 
-function createCertifiedTrackWindowReader({readManifest,readPage,readProfile,readFirst,packageCurrent,getPackage}){
+// Project a strictly faster, private run without changing the authenticated field.
+function projectWindow({total,oldRank,insert,offset,limit,verifiedOnly,oldVerified,verifiedBefore,sourcePositions}){
+  if(!Number.isInteger(total)||total<1||!Number.isInteger(insert)||insert<1||insert>(oldRank||total+1)||
+     !Number.isInteger(offset)||offset<0||!Number.isInteger(limit)||limit<1||limit>20||
+     oldRank!=null&&(!Number.isInteger(oldRank)||oldRank<1||oldRank>total))return null;
+  const fieldSize=oldRank?total:total+1;
+  const count=verifiedOnly?sourcePositions.length-Number(Boolean(oldVerified)):fieldSize;
+  const entries=[];
+  for(let i=offset;i<Math.min(count,offset+limit);i++){
+    if(!verifiedOnly&&i===insert-1){entries.push({local:true,rank:insert});continue;}
+    let j=i;
+    if(verifiedOnly){if(oldVerified&&j>=verifiedBefore)j++;}
+    else{
+      if(j>=insert-1)j--;
+      if(oldRank&&j>=oldRank-1)j++;
+    }
+    const before=verifiedOnly?sourcePositions[j]+1:j+1;
+    if(!Number.isInteger(before)||before<1||before>total||before===oldRank)return null;
+    const rank=before+Number(before>=insert)-Number(Boolean(oldRank&&before>oldRank));
+    entries.push({source:j,rank,original:before});
+  }
+  return {count,fieldSize,entries};
+}
+function pendingRank(keys,time,account,base=0){
+ if(!Number.isSafeInteger(time)||time<1||!/^[a-f0-9]{64}$/.test(account))return null;
+ const i=keys.findIndex(([ms,id])=>ms>time||ms===time&&id.localeCompare(account)>=0);
+ return base+1+(i<0?keys.length:i);
+}
+async function boundedPage({trackId,accountId,onlyVerified,offset,limit,local,group},manifest,data,pinned,active,read,lookup){
+  if(!active()||limit>20||!lookup||!['present','absent'].includes(lookup.state))return null;
+  const idx=pinned.indexes.get(trackId);
+  if(!idx||idx.id!==trackId)return null;
+  const total=manifest.totalEntries;
+  let own=null;
+  if(lookup.state==='present'){
+    if(lookup.profile.accountId!==accountId||!Array.isArray(lookup.profile.results))return null;
+    const sameTrack=lookup.profile.results.filter(r=>r.trackId===trackId);
+    if(sameTrack.length>1)return null;
+    own=sameTrack[0];
+    if(own&&(!integer(own.rank,1,total)||own.position!==own.rank||own.complete!==true||own.fieldSize!==total||
+      !integer(own.timeMs,1,Number.MAX_SAFE_INTEGER)||!integer(own.uploadId,1,Number.MAX_SAFE_INTEGER)||
+      !integer(own.frames,1,Number.MAX_SAFE_INTEGER)||(own.runVerified===true)!==data.bit(own.rank-1)))return null;
+  }
+  // The device PB can push a racer to 21st on a complete 20-racer board.
+  // Filter before pagination. Both slices use the same cached public blocks.
+  if(group&&total<=20){
+    const unfiltered=start=>boundedPage({trackId,accountId,onlyVerified,offset:start,limit:20,local},
+      manifest,data,pinned,active,read,lookup);
+    const field=await unfiltered(0);
+    if(!active()||!field)return null;
+    if(field.total>20){
+      const next=await unfiltered(20);
+      if(!active()||!next||next.total!==field.total)return null;
+      field.rows.push(...next.rows);
+    }
+    if(field.rows.length!==field.total)return null;
+    const selected=group.select(field.rows,manifest.updatedAt);
+    if(!active()||!Array.isArray(selected))return null;
+    const mine=selected.find(row=>ownerOf(row)===accountId);
+    if(mine&&!field.own)return null;
+    return {...field,grouped:true,findRival:null,total:selected.length,
+      rows:group.ownOnly?[]:selected.slice(offset,offset+limit),
+      own:mine?{...field.own,position:mine.position}:null};
+  }
+  const oldRank=own?.rank,replace=Boolean(local&&(!own||local.timeMs<own.timeMs));
+  const live=onlyVerified?data.verified.length:total;
+  let user=own&&(!onlyVerified||own.runVerified===true)?{position:oldRank,frames:own.frames,id:own.uploadId}:null;
+  let projection,anchorRank=oldRank;
+  const verifiedBefore=data.verified.indexOf(oldRank-1);
+  if(replace){
+    if(!total||ownerOf(local)!==accountId||local.trackId!==trackId||!local.localPending||
+      !integer(local.timeMs,1,Number.MAX_SAFE_INTEGER)||!integer(local.frames,1,Number.MAX_SAFE_INTEGER)||!integer(local.uploadId,1,Number.MAX_SAFE_INTEGER))return null;
+    const block=idx.keys.findIndex(([[ms,id]])=>ms>local.timeMs||ms===local.timeMs&&id.localeCompare(accountId)>=0);
+    const keys=block<0?[]:await read(idx.keys[block][1]);
+    if(!active()||!Array.isArray(keys))return null;
+    const insert=block<0?total+1:pendingRank(keys,local.timeMs,accountId,block*20);
+    projection=projectWindow({total,oldRank,insert,offset,limit,verifiedOnly:onlyVerified,oldVerified:own?.runVerified===true,verifiedBefore,sourcePositions:data.verified});
+    if(!projection)return null;
+    anchorRank=insert;user=onlyVerified?null:{position:insert,frames:local.frames,id:local.uploadId};
+  }else{
+    const entries=[];
+    for(let j=offset;j<Math.min(offset+limit,live);j++){
+      const original=onlyVerified?data.verified[j]+1:j+1;
+      entries.push({original,source:j,rank:original});
+    }
+    projection={entries,count:live,fieldSize:total};
+  }
+  // Explicit personal filters need the membership of the whole field, not
+  // just that of the current page. No directory or filter I/O on default opens.
+  const grouped=Boolean(group&&total>20);
+  if(grouped){
+    const roster=await group.roster();
+    if(!active()||!Array.isArray(roster)||!idx.groups?.length)return null;
+    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(roster)));
+    if(!active()||Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('')!==idx.rosterHash)return null;
+    const keys=[],seen=new Set();
+    for(const ref of idx.groups){
+      const codes=await read(ref);
+      if(!active()||!Array.isArray(codes)||codes.length>1500)return null;
+      let ms=0;
+      for(const [index,delta,patch] of codes){
+        const id=roster[index],rank=keys.length+1;
+        if(!hex.test(id)||seen.has(id)||!integer(delta,0,Number.MAX_SAFE_INTEGER))return null;
+        seen.add(id);ms+=delta;
+        if((id===accountId)!==(rank===oldRank)||id===accountId&&ms!==own.timeMs)return null;
+        keys.push({...patch,accountId:id,trackId,timeMs:ms,position:rank,rank,globalRank:rank,runVerified:data.bit(rank-1)});
+      }
+    }
+    if(keys.length!==total)return null;
+    if(replace){
+      if(oldRank)keys.splice(oldRank-1,1);
+      keys.splice(anchorRank-1,0,{...local,globalRank:oldRank||anchorRank,localPending:true,runVerified:false});
+      keys.forEach((k,i)=>{k.position=k.rank=i+1;});
+    }
+    const selected=group.select(onlyVerified?keys.filter(r=>r.runVerified===true):keys,manifest.updatedAt);
+    if(!active()||!Array.isArray(selected))return null;
+    const mine=selected.find(r=>ownerOf(r)===accountId);
+    if(mine&&!user)return null;
+    user=mine?{...user,position:mine.position}:null;
+    projection.count=selected.length;
+    projection.entries=group.ownOnly?[]:selected.slice(offset,offset+limit).map(r=>({
+      local:replace&&ownerOf(r)===accountId,original:r.globalRank,source:r.globalRank-1,
+      rank:r.position,key:r
+    }));
+  }
+  const chunks=onlyVerified&&!grouped?idx.green:idx.normal;
+  const omitted=!grouped&&onlyVerified&&replace&&verifiedBefore>=0&&verifiedBefore<20&&live>20&&offset===0;
+  function containingChunk({source}){
+    const start=source-source%20,page=idx.normal[start/20];
+    const flags=Array.from({length:Math.min(total-start,20)},(_,i)=>data.bit(start+i));
+    if(!data.bit(source))return page[0];
+    const prior=data.verified.indexOf(source)-flags.slice(0,source-start).filter(Boolean).length;
+    const split=Math.floor(data.verified.indexOf(source)/20)-Math.floor(prior/20);
+    return page[Number(flags.includes(false))+split];
+  }
+  const pins=grouped?[...new Set(projection.entries.filter(e=>!e.local).map(containingChunk))]:omitted?[...idx.masks.slice(0,4).flatMap((group,i)=>i===Math.floor(verifiedBefore/5)?
+    group.slice(1).filter((_,j)=>j!==verifiedBefore%5):[group[0]]),idx.masks[4]]:
+    [...new Set(projection.entries.filter(e=>!e.local).map(e=>Math.floor(e.source/20)))].flatMap(i=>chunks[i]);
+  if(!active()||pins.some(p=>!p)||pins.length>20)return null;
+  const pages=[];
+  for(let i=0;i<pins.length;i+=4){
+    if(!active())return null;
+    const batch=await Promise.all(pins.slice(i,i+4).map(p=>read(p)));
+    if(!active()||batch.some(p=>!p))return null;
+    pages.push(...batch);
+  }
+  if(!active()||pages.some(p=>!p||!Array.isArray(p.entries)||p.entries.length>20))return null;
+  const fetched=pages.flatMap(p=>p.entries).map(values=>{
+    if(!Array.isArray(values)||values.length!==idx.cols.length)throw Error('Invalid native page');
+    return Object.fromEntries(idx.cols.flatMap((k,i)=>Array.isArray(values[i])?[]:[[k,values[i]]]));
+  });
+  if((!grouped&&!offset&&fetched.length>20)||fetched.length>400)return null;
+  const byRank=new Map(fetched.map(r=>[r.rank,r]));
+  if(byRank.size!==fetched.length)return null;
+  const rows=[];
+  for(const item of projection.entries){
+    const r=item.local?local:byRank.get(item.original);
+    if(!r||r.trackId!==trackId)return null;
+    if(!item.local){
+      if(!hex.test(ownerOf(r))||r.globalRank!==r.rank||r.position!==r.rank||r.fieldSize!==total||
+       !integer(r.timeMs,1,Number.MAX_SAFE_INTEGER)||(r.runVerified===true)!==data.bit(r.rank-1))return null;
+      if((ownerOf(r)===accountId)!==(r.rank===oldRank))return null;
+      if(r.rank===oldRank&&!same(r,own,['timeMs','frames','uploadId','replayHash']))return null;
+    }
+    if(grouped&&(ownerOf(r)!==ownerOf(item.key)||r.timeMs!==item.key.timeMs))return null;
+    rows.push({...structuredClone(r),...(grouped?{groupRank:item.key.groupRank,globalRank:item.key.globalRank,filteredRank:item.key.filteredRank,filteredTotal:item.key.filteredTotal}:{}),position:item.rank,rank:item.rank,fieldSize:projection.fieldSize});
+  }
+  const anchor=replace?local.timeMs:own?.timeMs;
+  const findRival=grouped||!anchor||idx.rivalsExact!==true?null:async()=>{
+    try{
+      // Only order keys are needed for the button. Resolve the actual replay row on explicit selection.
+      let best=null;
+      for(let j=data.verified.length-1;j>=0;j--){
+        const i=data.verified[j];
+        if(i>=(anchorRank||total+1)-1)continue;
+        if(!active())return {state:'unknown'};
+        const key=await read(idx.keys[Math.floor(i/20)][1]);
+        if(!key||!active())return {state:'unknown'};
+        const [ms,id]=key[i%20];
+        if(best&&ms<best.timeMs)break;
+        if(id!==accountId&&ms<anchor)best={accountId:id,timeMs:ms,rank:i+1};
+      }
+      if(!best)return {state:'absent'};
+      const resolve=async()=>{
+        if(!active())return null;
+        const offset=Math.floor((best.rank-1)/20)*20;
+        const result=await boundedPage({trackId,accountId,onlyVerified:false,offset,limit:20},manifest,data,pinned,active,read,lookup);
+        const row=result?.rows.find(r=>r.rank===best.rank);
+        return active()&&row&&row.accountId===best.accountId&&row.timeMs===best.timeMs&&row.runVerified===true&&
+          row.needsReview!==true&&row.reviewHold!==true&&hex.test(row.replayHash)&&integer(row.uploadId,1,Number.MAX_SAFE_INTEGER)?row:null;
+      };
+      return {state:'indexed',row:best,gap:anchor-best.timeMs,resolve};
+    }catch{return {state:'unknown'};}
+  };
+  return active()?{grouped,findRival,total:projection.count,rows,own:user,package:Object.freeze({epoch:pinned.epoch,baseUrl:pinned.baseUrl}),
+    updatedAt:manifest.updatedAt,schemaVersion:manifest.schemaVersion,algorithmVersion:manifest.algorithmVersion,
+    uniqueUploadIds:manifest.nativeWindow.uniqueUploadIds===true}:null;
+}
+
+function createCertifiedTrackWindowReader({readManifest,readPage,readProfile,readFirst,packageCurrent,getPackage,readBounded}){
   // All read callbacks return digest-checked assets from the supplied package.
   // The profile callback alone must distinguish authenticated absence from unavailability.
   const preparing=new WeakMap();
@@ -174,7 +373,7 @@ function createCertifiedTrackWindowReader({readManifest,readPage,readProfile,rea
     }
     return pending.get(trackId);
   }
-  return async function readWindow({trackId,accountId,onlyVerified=false,offset=0,limit=20,signal}){
+  return async function readWindow({trackId,accountId,onlyVerified=false,offset=0,limit=20,signal,local,group}){
     if(!hex.test(trackId||'')||!hex.test(accountId||'')||typeof onlyVerified!=='boolean'||
       !integer(offset,0,10000)||!integer(limit,1,100))return null;
     try{
@@ -183,6 +382,11 @@ function createCertifiedTrackWindowReader({readManifest,readPage,readProfile,rea
       if(!active())return null;
       const {manifest,data}=await prepare(trackId,pinned);
       if(!active()||!data)return null;
+      if(pinned.finishGeneration===104){
+        const lookup=await readProfile(accountId,pinned);
+        return await boundedPage({trackId,accountId,onlyVerified,offset,limit,local,group},manifest,data,pinned,active,
+          pin=>readBounded(pinned,pin),lookup);
+      }
       const {bit,verified}=data,total=onlyVerified?verified.length:manifest.totalEntries;
       const end=Math.min(total,offset+limit);
       const positions=onlyVerified?verified.slice(offset,end):Array.from({length:Math.max(0,end-offset)},(_,i)=>offset+i);

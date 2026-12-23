@@ -68,8 +68,9 @@ function fixture({publicEntry = verified, publicPayload = verified, ownRow = own
   }};
   const replayWindows = new WeakMap();
   if (certified) replayWindows.set(board, {reader, pin: packagePin, track: trackId, account: accountId,
-    epoch: 0, nav: 0, bridge, entries: new Map([[uploadId, publicEntry]])});
+    epoch: 0, nav: 0, visit: 0, authVisit: 0, bridge, entries: new Map([[uploadId, publicEntry]])});
   const context = vm.createContext({console, URL, crypto: webcrypto, TextEncoder,
+    ghostAccountVisit: 0, ghostAuthVisit: 0,
     RECORDING_STORE_KEY: 'fixture', currentTrackLoadState: {trackId}, nativePartialReplayRevision: 0,
     playbackWorkerBridgePromise: Promise.resolve(null),
     eventsModuleUrl: pathToFileURL(root + 'events/client.mjs').href,
@@ -198,6 +199,20 @@ test('an exact certified replay uses native decoding without reloading the full 
   assert.equal(parsed.verifiedState, 1);
   assert.equal(f.boardReads(), 0);
   assert.equal(f.disk().verifiedState, 0);
+});
+
+test('returning to the same account cannot reuse a replay prepared on the old visit', async () => {
+  for (const token of ['ghostAccountVisit', 'ghostAuthVisit']) {
+    const f = fixture({publicEntry: opponent, publicPayload: opponent, ownRow: null, certified: true});
+    const barrier = Promise.withResolvers();
+    f.gate(barrier.promise);
+    const pending = f.read();
+    await f.preparationStarted;
+    f.context[token] += 3;
+    barrier.resolve();
+    assert.equal((await pending)[0], null);
+    assert.equal(f.boardReads(), 0);
+  }
 });
 
 test('retiring the certified package while preparing blocks that playback without a board retry', async () => {

@@ -1,15 +1,25 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 601,
+    "number": 602,
     "version": "0.6.3",
-    "revision": 505,
+    "revision": 506,
     "notes": [
-      "The bottom-left track panel shows the player count again, next to Ranked weight.",
-      "Filtered leaderboards keep their own total when it differs."
+      "Track leaderboards load the first 20 results without downloading the whole field.",
+      "Personal filters still find racers beyond the first page."
     ]
   },
   "entries": [
+    {
+      "number": 601,
+      "title": "Restore exact track player totals beside Ranked weight",
+      "commit": "37f387275739cb07b73a857d1b1ec4f4c7c8e397",
+      "committedAt": "2026-12-22T23:42:34.000Z",
+      "notes": [
+        "The bottom-left track panel shows the player count again, next to Ranked weight.",
+        "Filtered leaderboards keep their own total when it differs."
+      ]
+    },
     {
       "number": 600,
       "title": "Bind encrypted Summer 1 failure evidence to its source",
@@ -190,18 +200,6 @@
       "notes": [
         "Shift + 1 now switches from Community to Official tracks instead of opening a random track. Shift + 2 and Shift + 3 still open Community and Custom.",
         "Type normally in the search box. Outside it, press ? to pick a random track from the current Community list."
-      ]
-    },
-    {
-      "number": 580,
-      "title": "Keep timed PBs and replay delivery intact through retries and reloads",
-      "commit": "ec0b2255406a1b035ec4c62586c27606b3404ba9",
-      "committedAt": "2026-12-19T08:24:48.000Z",
-      "notes": [
-        "Timed event finishes keep the usual time and PB animation without upload messages over the result. If entry is refused, check the event board for the reason.",
-        "A saved event recording can show your racer name even when the profile cache is unavailable.",
-        "Your fastest saved event replay stays available for Watch after Retry and reload. When several new runs reconnect together, your best gets priority.",
-        "New timed PB recordings keep the car parts you used, even after you edit your car."
       ]
     }
   ],
