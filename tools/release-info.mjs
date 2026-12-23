@@ -1,13 +1,13 @@
 const releaseInfo = {
-  "number": 601,
+  "number": 602,
   "version": "0.6.3",
-  "revision": 505,
+  "revision": 506,
   "notes": [
-    "The bottom-left track panel shows the player count again, next to Ranked weight.",
-    "Filtered leaderboards keep their own total when it differs."
+    "Track leaderboards load the first 20 results without downloading the whole field.",
+    "Personal filters still find racers beyond the first page."
   ],
-  "preparedAt": "2026-12-22T23:42:23.832Z",
-  "committedAt": "2026-12-22T23:42:34.000Z"
+  "preparedAt": "2026-12-23T02:25:55.426Z",
+  "committedAt": "2026-12-23T02:38:50.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
