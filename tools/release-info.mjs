@@ -1,13 +1,13 @@
 const releaseInfo = {
-  "number": 603,
+  "number": 604,
   "version": "0.6.3",
-  "revision": 507,
+  "revision": 508,
   "notes": [
-    "Event RP in Event Standings opens the same rankings as the Event RP shortcut, starting at page one.",
-    "Use ERP breakdown in Events to compare awards by event type."
+    "A verified leaderboard time no longer shows as waiting just because you also have a save on this device.",
+    "A faster personal best keeps its own upload status until it appears in the verified standings."
   ],
-  "preparedAt": "2026-12-26T22:05:16.211Z",
-  "committedAt": "2026-12-26T22:06:30.000Z"
+  "preparedAt": "2026-12-26T22:34:12.916Z",
+  "committedAt": "2026-12-26T22:35:24.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
