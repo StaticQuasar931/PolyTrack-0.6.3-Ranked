@@ -11,11 +11,11 @@ test('native rows retain account, self highlight, name, car and cosmetics after 
  try{
   const page=await browser.newPage();
   await page.setContent('<section class="leaderboard-ui"><div class="container"><button class="main"><div class="image-container"><img><img></div><div class="left"><p class="position">1</p><p>00:10.000</p></div><div class="name-container"><span class="name">Old</span><img class="country-flag"></div></button></div></section>');
-  const names=['rowIdentityFreshness','snapshotRacerDirectoryIdentity','rankedIdentityRows','rankedIdentityForRacer','canonicalDisplayName','decorateNativeLeaderboardIdentity','decorateNativeLeaderboardCosmetics'];
+  const names=['rowIdentityFreshness','snapshotRacerDirectoryIdentity','rankedIdentityRows','rankedIdentityForRacer','canonicalDisplayName','decorateNativeLeaderboardIdentity','nativeDisplayPage','nativeDecorationLookupForTimes','decorateNativeLeaderboardCosmetics'];
   await page.evaluate(functions=>{
    const row={accountId:'r',userId:'r',name:'Old',timeMs:10000,identityUpdatedAt:100,carStyle:'old-car',countryCode:'US',profileCosmetics:{theme:'crimson'}};
    Object.assign(window,{currentTrackLoadState:{trackId:'track'},overallEntriesCache:[row],snapshotRacerDirectoryEntries:{},
-    rankedIdentityIndex:null,rankedIdentityIndexSource:null,nativeDecorationLookupCache:null,trackCacheGeneration:0,overallCacheGeneration:0,localRaceGeneration:0,cosmeticEpoch:0,
+    rankedIdentityIndex:null,rankedIdentityIndexSource:null,nativeDecorationLookupCache:null,windowOwners:new WeakMap(),trackCacheGeneration:0,overallCacheGeneration:0,localRaceGeneration:0,cosmeticEpoch:0,
     isElementVisible:()=>true,ensureNativeAllRunsDefault(){},activeRankedAccountId:()=> 'r',readTrackSnapshotCache:()=>({entries:[row]}),
     localTrackDisplayEntries:(_id,rows)=>rows,canonicalRaceTimeMs:row=>row.timeMs,formatRaceTime:()=> '00:10.000',readOverallSnapshotCache:()=>null,
     readCosmeticDirectory:()=>({entries:{}}),cleanUserId:x=>x||'',safeDisplayName:x=>x,getLastKnownName:()=>'',setLastKnownName(){},runStatus:()=> 'verified',

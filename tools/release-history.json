@@ -1,15 +1,25 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 603,
+    "number": 604,
     "version": "0.6.3",
-    "revision": 507,
+    "revision": 508,
     "notes": [
-      "Event RP in Event Standings opens the same rankings as the Event RP shortcut, starting at page one.",
-      "Use ERP breakdown in Events to compare awards by event type."
+      "A verified leaderboard time no longer shows as waiting just because you also have a save on this device.",
+      "A faster personal best keeps its own upload status until it appears in the verified standings."
     ]
   },
   "entries": [
+    {
+      "number": 603,
+      "title": "Open the Event RP rankings from Event Standings and keep the ERP breakdown",
+      "commit": "96f0728f030e32807c9d051a5c4c936983ed8536",
+      "committedAt": "2026-12-26T22:06:30.000Z",
+      "notes": [
+        "Event RP in Event Standings opens the same rankings as the Event RP shortcut, starting at page one.",
+        "Use ERP breakdown in Events to compare awards by event type."
+      ]
+    },
     {
       "number": 602,
       "title": "Load bounded leaderboard pages and resolve personal filters beyond the first 20",
@@ -190,16 +200,6 @@
       "notes": [
         "On ordinary tracks, the estimated place next to your personal best now matches the leaderboard order for tied times.",
         "The preview leaves the place blank if a partial or outdated field cannot support it."
-      ]
-    },
-    {
-      "number": 582,
-      "title": "Keep personal replay Watch available after losing connection",
-      "commit": "ca1e8d4e3f1a01c8b42d810ef06c62d3a46a065c",
-      "committedAt": "2026-12-19T10:33:02.000Z",
-      "notes": [
-        "Watch your saved personal best even if you lose connection after opening a leaderboard. This tab keeps your last stock PB course for playback after a reload.",
-        "Replay controls keep their icons when their image files are offline."
       ]
     }
   ],

@@ -355,7 +355,7 @@ async function boundedPage({trackId,accountId,onlyVerified,offset,limit,local,gr
       return {state:'indexed',row:best,gap:anchor-best.timeMs,resolve};
     }catch{return {state:'unknown'};}
   };
-  return active()?{grouped,findRival,total:projection.count,rows,own:user,package:Object.freeze({epoch:pinned.epoch,baseUrl:pinned.baseUrl}),
+  return active()?{grouped,findRival,localReplacement:replace,total:projection.count,rows,own:user,package:Object.freeze({epoch:pinned.epoch,baseUrl:pinned.baseUrl}),
     updatedAt:manifest.updatedAt,schemaVersion:manifest.schemaVersion,algorithmVersion:manifest.algorithmVersion,
     uniqueUploadIds:manifest.nativeWindow.uniqueUploadIds===true}:null;
 }

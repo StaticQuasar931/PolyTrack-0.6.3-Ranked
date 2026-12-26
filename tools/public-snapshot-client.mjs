@@ -955,7 +955,7 @@ export function createPublicSnapshotReader({baseUrl,fetchImpl=fetch,now=Date.now
   let nativeWindowReader;
   function getNativeWindowReader(){
     if(!nativeWindowReader){
-      const pending=import('./official-track-window-runtime.mjs?v=e0a3e64192e7aa03').then(({createCertifiedOwnProfileReader,createCertifiedTrackWindowReader,createFirstPages101})=>{
+      const pending=import('./official-track-window-runtime.mjs?v=bf57babbab8dea7c').then(({createCertifiedOwnProfileReader,createCertifiedTrackWindowReader,createFirstPages101})=>{
   const certifiedOwn=createCertifiedOwnProfileReader({packageCurrent,
     readMembershipBytes:async scope=>{
       if(scope.first20)return new TextEncoder().encode(JSON.stringify(scope.first20.membership));

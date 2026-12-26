@@ -13,12 +13,12 @@ test('native flags, latest names and waiting status are correct on the first fra
     const page=await browser.newPage();
     await page.route('**/*',route=>route.abort());
     await page.setContent('<section class="leaderboard-ui"><div class="container"></div></section><section class="leaderboard-ui sq-event-board"><div class="container"></div></section>');
-    const names=['rowIdentityFreshness','snapshotRacerDirectoryIdentity','rankedIdentityRows','rankedIdentityForRacer','canonicalDisplayName','decorateNativeLeaderboardIdentity','decorateNativeLeaderboardCosmetics','syncIntegrityStateLabels','prepaintNativeLeaderboardRows'];
+    const names=['rowIdentityFreshness','snapshotRacerDirectoryIdentity','rankedIdentityRows','rankedIdentityForRacer','canonicalDisplayName','decorateNativeLeaderboardIdentity','nativeDisplayPage','nativeDecorationLookupForTimes','decorateNativeLeaderboardCosmetics','updateNearbyGhostButton','syncIntegrityStateLabels','prepaintNativeLeaderboardRows'];
     const firstFrame=await page.evaluate(async functions=>{
       const row={accountId:'r',userId:'r',name:'Old',timeMs:10000,identityUpdatedAt:100,countryCode:'US'};
       Object.assign(window,{currentTrackLoadState:{trackId:'track'},overallEntriesCache:[row],
         snapshotRacerDirectoryEntries:{r:{name:'Current',nickname:'Current',countryCode:'JP',updatedAt:300}},
-        rankedIdentityIndex:null,rankedIdentityIndexSource:null,nativeDecorationLookupCache:null,trackCacheGeneration:0,overallCacheGeneration:0,localRaceGeneration:0,cosmeticEpoch:0,
+        rankedIdentityIndex:null,rankedIdentityIndexSource:null,nativeDecorationLookupCache:null,windowOwners:new WeakMap(),trackCacheGeneration:0,overallCacheGeneration:0,localRaceGeneration:0,cosmeticEpoch:0,
         isElementVisible:()=>true,ensureNativeAllRunsDefault(){},activeRankedAccountId:()=> 'r',readTrackSnapshotCache:()=>({entries:[row]}),
         localTrackDisplayEntries:(_id,rows)=>rows,canonicalRaceTimeMs:row=>row.timeMs,formatRaceTime:()=> '00:10.000',readOverallSnapshotCache:()=>null,
         readCosmeticDirectory:()=>({entries:{}}),cleanUserId:x=>x||'',safeDisplayName:x=>x,getLastKnownName:()=>'',setLastKnownName(){},
