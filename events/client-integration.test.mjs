@@ -379,6 +379,22 @@ test('pending replay changes invalidate the quick signature and idle ticks do no
 test('Event RP delegates to normal Ranked hook after closing event dialog',async t=>{
  const p=await fixture(t);await p.locator('#open').click();await p.evaluate(()=>{bridgeFixture.openRankedEvents=()=>{window.rankedOpened=!document.querySelector('.sq-events-overlay');};});await p.locator('[data-event-totals]').click();assert.equal(await p.evaluate(()=>rankedOpened),true);
 });
+test('ERP breakdown remains in Events, including when Ranked is absent',async t=>{
+ for(const withRanked of [true,false]){
+  const p=await fixture(t);
+  await p.evaluate(withRanked=>{
+   window.opened=0;
+   if(withRanked)bridgeFixture.openRankedEvents=()=>{window.opened++;};
+   else delete bridgeFixture.openRankedEvents;
+   bridgeFixture.readTotals=async()=>({updatedAt:1,entries:[]});
+  },withRanked);
+  await p.locator('#open').click();
+  await p.locator(withRanked?'[data-event-breakdown]':'nav [data-event-totals]').click();
+  await p.locator('[data-event-rp-filter]').selectOption('seasonal');
+  await p.locator('.sq-events-overlay h3').filter({hasText:'Seasonal'}).waitFor();
+  assert.equal(await p.evaluate(()=>window.opened),0);
+ }
+});
 test('live Event standings cards enter the native event board with verified checkmarks',async t=>{
  const p=await fixture(t);await p.evaluate(()=>{bridgeFixture.readSnapshot=async()=>({period:{id:'daily-fixture',trackId:id,kind:'daily',startsAt:Date.now()-1000,endsAt:Date.now()+3600000,maxRp:100},updatedAt:Date.now(),entries:[{accountId:'b'.repeat(64),name:'Verified racer',rank:1,timeMs:19000,rp:100}]});});
  await p.locator('#open').click();await p.locator('.sq-events-overlay [data-event-id="daily-fixture"]').click();await p.locator('.sq-event-board button.main').waitFor();

@@ -1,13 +1,13 @@
 const releaseInfo = {
-  "number": 602,
+  "number": 603,
   "version": "0.6.3",
-  "revision": 506,
+  "revision": 507,
   "notes": [
-    "Track leaderboards load the first 20 results without downloading the whole field.",
-    "Personal filters still find racers beyond the first page."
+    "Event RP in Event Standings opens the same rankings as the Event RP shortcut, starting at page one.",
+    "Use ERP breakdown in Events to compare awards by event type."
   ],
-  "preparedAt": "2026-12-23T02:25:55.426Z",
-  "committedAt": "2026-12-23T02:38:50.000Z"
+  "preparedAt": "2026-12-26T22:05:16.211Z",
+  "committedAt": "2026-12-26T22:06:30.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

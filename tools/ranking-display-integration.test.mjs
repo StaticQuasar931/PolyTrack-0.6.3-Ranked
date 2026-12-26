@@ -5,14 +5,14 @@ function fn(name){const a=source.indexOf('  function '+name+'(');assert(a>=0,nam
 const clock=Date.UTC(2026,10,16);class Clock extends Date{static now(){return clock;}}
 function harness(category,rows=[]){
  const context=vm.createContext({rankingDisplayPolicy:policy,overallCategory:category,overallRankingScope:'total',overallCompletionScope:'all',
-  overallEntriesCache:rows,overallFirstPreview:false,MIN_RANKED_TRACKS:3,AVERAGE_PLACEMENT_VERSION:2,personalFilterRuntime:null,
+  trialOverallWindow:null,overallEntriesCache:rows,overallFirstPreview:false,MIN_RANKED_TRACKS:3,AVERAGE_PLACEMENT_VERSION:2,personalFilterRuntime:null,
   Date:Clock,attachLocalRankingSidecars:rows=>rows,currentLocalOverallResult:()=>null,rankedFilterResult:null,
   searchRankingRows:rows=>rows,completedTrackCount:row=>row.raceCount,sortedEventEntries:()=>[],
   annotateCategoryRanks:(rows,key)=>rows.map((r,i)=>({...r,globalRank:r.rank,categoryRank:i+1,rankKey:key})),
   rankingMetricFor:(row,requestedCategory=category)=>{const field={field:'fieldPoints',wins:'trackWins',casual:'casualRp',average:'averagePlacement'}[requestedCategory];return {known:row.metricKnown!==false&&typeof row[field]==='number'&&Number.isFinite(row[field]),value:row[field]};},
   improvedRacerScore:row=>row.improvement,risingRacerScore:row=>row.rising,
   compareRankedMetrics:(a,b,as,bs)=>Number(bs.known)-Number(as.known)||(as.known?bs.value-as.value:0)||a.rank-b.rank});
- vm.runInContext(['scopedPodiumCategory','rankingCostValue','rankingDisplayMetricState','filterRankingDisplayRows','formatRankingFieldRp','sortedOverallEntries','currentLeaderboardCount'].map(fn).join('\n'),context);
+ vm.runInContext(['scopedPodiumCategory','rankingCostValue','rankingDisplayMetricState','filterRankingDisplayRows','formatRankingFieldRp','sortedOverallEntries','trialWindowCurrent','currentLeaderboardCount'].map(fn).join('\n'),context);
  return context;
 }
 test('actual sorted categories filter zero/missing counts before assigning ranks and counting pages',()=>{

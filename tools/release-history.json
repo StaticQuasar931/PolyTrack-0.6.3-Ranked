@@ -1,15 +1,25 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 602,
+    "number": 603,
     "version": "0.6.3",
-    "revision": 506,
+    "revision": 507,
     "notes": [
-      "Track leaderboards load the first 20 results without downloading the whole field.",
-      "Personal filters still find racers beyond the first page."
+      "Event RP in Event Standings opens the same rankings as the Event RP shortcut, starting at page one.",
+      "Use ERP breakdown in Events to compare awards by event type."
     ]
   },
   "entries": [
+    {
+      "number": 602,
+      "title": "Load bounded leaderboard pages and resolve personal filters beyond the first 20",
+      "commit": "1ccf47bc8c31e8fb41e5a742fdab295c08ed9dc1",
+      "committedAt": "2026-12-23T02:38:50.000Z",
+      "notes": [
+        "Track leaderboards load the first 20 results without downloading the whole field.",
+        "Personal filters still find racers beyond the first page."
+      ]
+    },
     {
       "number": 601,
       "title": "Restore exact track player totals beside Ranked weight",
@@ -190,16 +200,6 @@
       "notes": [
         "Watch your saved personal best even if you lose connection after opening a leaderboard. This tab keeps your last stock PB course for playback after a reload.",
         "Replay controls keep their icons when their image files are offline."
-      ]
-    },
-    {
-      "number": 581,
-      "title": "Restore direct track tab shortcuts from Community search",
-      "commit": "59c8c6782978b7b854fbb20a98adaf9f2e1c06af",
-      "committedAt": "2026-12-19T09:30:09.000Z",
-      "notes": [
-        "Shift + 1 now switches from Community to Official tracks instead of opening a random track. Shift + 2 and Shift + 3 still open Community and Custom.",
-        "Type normally in the search box. Outside it, press ? to pick a random track from the current Community list."
       ]
     }
   ],
