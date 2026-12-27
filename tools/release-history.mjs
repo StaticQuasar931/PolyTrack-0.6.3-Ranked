@@ -2,15 +2,25 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 604,
+    "number": 605,
     "version": "0.6.3",
-    "revision": 508,
+    "revision": 509,
     "notes": [
-      "A verified leaderboard time no longer shows as waiting just because you also have a save on this device.",
-      "A faster personal best keeps its own upload status until it appears in the verified standings."
+      "Jolly Hollydays! now shows the 16 verified racers from the Dec 27, 01:03 UTC standings, with their Watch and Race replays.",
+      "Event RP opens the rankings directly. The separate breakdown button is gone."
     ]
   },
   "entries": [
+    {
+      "number": 604,
+      "title": "Keep leaderboard verification tied to the displayed replay and distinguish faster device saves",
+      "commit": "7373831b4004fb754488aa28bc26349c1d791254",
+      "committedAt": "2026-12-26T22:35:24.000Z",
+      "notes": [
+        "A verified leaderboard time no longer shows as waiting just because you also have a save on this device.",
+        "A faster personal best keeps its own upload status until it appears in the verified standings."
+      ]
+    },
     {
       "number": 603,
       "title": "Open the Event RP rankings from Event Standings and keep the ERP breakdown",
@@ -191,16 +201,6 @@ const historyData = {
       "committedAt": "2026-12-19T16:26:51.000Z",
       "notes": [
         "If saved event results fail to load, reopening a Daily, Weekly or Kodub filter in Event RP now retries missing results after the connection recovers."
-      ]
-    },
-    {
-      "number": 583,
-      "title": "Align local PB previews with native track order on ties",
-      "commit": "ece81da6cb3ecbb31c52bb11b2f83ec1aa936084",
-      "committedAt": "2026-12-19T10:49:38.000Z",
-      "notes": [
-        "On ordinary tracks, the estimated place next to your personal best now matches the leaderboard order for tied times.",
-        "The preview leaves the place blank if a partial or outdated field cannot support it."
       ]
     }
   ],

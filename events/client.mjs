@@ -1,5 +1,5 @@
-import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=508';
-import {readSavedArchiveTrack} from './archive-track.mjs?v=508';
+import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=509';
+import {readSavedArchiveTrack} from './archive-track.mjs?v=509';
 import {preparePublishedEventGhost} from './public-replay.mjs?v=485';
 import {getPlaybackWorkerBridge} from '../tools/playback-worker-bridge.mjs';
 const {connectSavedPlayback,createSavedPractice,decoratePracticeRow}=(()=>{
@@ -7,6 +7,7 @@ const {connectSavedPlayback,createSavedPractice,decoratePracticeRow}=(()=>{
 // This companion only authorizes practice playback. No live, PB or ERP lookup.
 const practicePins = {"generation":103,"indexSha256":"880a356673944ba907eb549e82e86f7764f5b1b26eb0d18774abeafbe3a6cd39","interimSha256":"a9e92b87c57ab008f9322f1fe290270f164badd02bd838616194c5936ee43b0c","pins":[{"id":"w_20261207","sha256":"89983d292705be43d691f4be35941d56f210df7d054dd5b9526af4c8506a1934","decodedBytes":24508,"encodedBytes":10299,"engineDigest":"7203ead74e290932abafe7f45ae5d121b5e1488b788f7dbe9ea95c8eb30d1ed1","trackContentHash":"b7a8e4f5c73460ed941c06a5b050b64f752a6f1259b2275fe92864086a475c69"},{"id":"kodub_1797192000000","sha256":"b6adcdfa8787e2ab6c8af2b2f669c3531b34b31e8dcc66543d7d5cea5f94c3da","decodedBytes":15848,"encodedBytes":6815,"engineDigest":"7203ead74e290932abafe7f45ae5d121b5e1488b788f7dbe9ea95c8eb30d1ed1","trackContentHash":"6501ddfec12dade844fc13f7f8bd22aa42870fbdef7f127e10377add147e6bf1"}]};
 const carriedPracticePins = {"generation":104,"indexSha256":"d9ad8437a7832234aae5744908fed71012527a7db97ba520107fe7e8e1af0df4","interimSha256":"3778d932aeab8d3cf8d338a7b0ef560a940c89afa6aba41b0f8f20924f4c4403"};
+const weeklyPlayback = Object.freeze({"generation":104,"indexSha256":"d9ad8437a7832234aae5744908fed71012527a7db97ba520107fe7e8e1af0df4","interimSha256":"62b945ec2c3adb1856357c0290954713d1709aab6a1ee6f60a21bc0d3a65f711","pins":[{"id":"kodub_1798401600000","engineDigest":"7203ead74e290932abafe7f45ae5d121b5e1488b788f7dbe9ea95c8eb30d1ed1","trackContentHash":"05cac36830985693f9f666f26babcc41b7493ad54a2242197cd46db7b319a8fb","sha256":"c32ee19c00e10ae7adf0065084171598a81f16c377ed7c29030edebac766cc7d","encodedBytes":4116,"decodedBytes":9329}]});
 const previewKeys = ['id','kind','trackId','startsAt','endsAt','maxRp'];
 const identity = ['accountId','submittedAt','timeMs','frames','runId','replayHash','carStyle'];
 const bodyKeys = [...identity,'trackId','periodId','replay'];
@@ -69,10 +70,12 @@ function unique(values,key) {
 }
 async function connectSavedPlayback(result,period,current) {
   const p=result?.practicePin,capture=result?.capture;
-  const support=practicePins.pins.find(x=>x.id===period?.id);
+  const samePin=['generation','indexSha256','interimSha256'];
+  const supplement=p&&weeklyPlayback&&matches(p,weeklyPlayback,samePin);
+  const manifest=supplement?weeklyPlayback:practicePins;
+  const support=manifest.pins.find(x=>x.id===period?.id);
   if(!p||!Object.isFrozen(p)||result.kind!=='interim'||!support||
-     !(matches(p,practicePins,['generation','indexSha256','interimSha256'])||
-       carriedPracticePins&&matches(p,carriedPracticePins,['generation','indexSha256','interimSha256']))||
+     !(matches(p,manifest,samePin)||!supplement&&carriedPracticePins&&matches(p,carriedPracticePins,samePin))||
      !Object.isFrozen(capture)||!Object.isFrozen(capture.rows)||!capture.rows.length||
      !period.scheduleOnly||period.archived||period.historyOnly||period.enabled===false)return null;
   const original={...period};
@@ -85,8 +88,8 @@ async function connectSavedPlayback(result,period,current) {
   const header=['schema','generation','indexSha256','interimSha256','period','cutoff','engineDigest','trackContentHash','entries'];
   const doc=await readPractice(support,live);
   if(!live()||!exact(doc,header)||doc.schema!=='ranked-saved-practice-v1'||
-     // The selected manifest is still the original immutable 103 recording set.
-     !matches(doc,practicePins,['generation','indexSha256','interimSha256'])||
+     // Only the original 103 recordings have a carried 104 field.
+     !matches(doc,manifest,samePin)||
      !matches(doc,support,['engineDigest','trackContentHash'])||
      doc.cutoff!==capture.cutoff||!exact(doc.period,previewKeys)||!matches(doc.period,original,previewKeys)||
      !Array.isArray(doc.entries)||doc.entries.length>capture.rows.length)return null;
@@ -311,9 +314,9 @@ import {createEventSession,keepEventBest,matchingEventRuns} from './session.mjs'
 import {installNativeLocalBinding} from './native-binding.mjs?v=153';
 import {installFinishCapture} from './native-finish.mjs?v=485';
 import {prepareOwnEventGhost} from './native-replay.mjs?v=485';
-import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=508';
-import {finishOrdinal} from '../tools/finish-presentation.mjs?v=508';
-import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=508';
+import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=509';
+import {finishOrdinal} from '../tools/finish-presentation.mjs?v=509';
+import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=509';
 const eventAwardRowRestricted=row=>publishedEventAwardPresentation(row).status==='held';
 const STORE='polytrack-062-events-v1',QUEUE=STORE+'-queue',BEST=STORE+'-best';
 const SUBMISSION_RETRY=STORE+'-submission-retry-v1';
@@ -3111,13 +3114,13 @@ export function installEvents(bridge){
   function close(){dialog?.__sqArchiveReplayLabels?.disconnect();entryRequest++;if(!dialog)return;dialog.remove();dialog=null;selected=null;requestId++;returnFocus?.isConnected&&returnFocus.focus({preventScroll:true});}
   function shell(){
     if(dialog)return;
-    returnFocus=document.activeElement;dialog=document.createElement('div');dialog.className='sq-events-overlay';dialog.innerHTML='<section class="sq-events-dialog" role="dialog" aria-modal="true" aria-labelledby="sqEventsTitle"><header><h2 id="sqEventsTitle">Events</h2>'+(typeof bridge.openRankedEvents==='function'?'<button type="button" class="button" data-event-breakdown>ERP breakdown</button>':'')+'<button type="button" class="button" data-event-close>Close</button></header><nav><button type="button" class="button" data-event-home>Live events</button><button type="button" class="button" data-event-totals>Event RP</button><button type="button" class="button" data-event-archives>Past events</button></nav><p class="sq-event-status" role="status" aria-live="polite"></p><main></main></section>';document.body.append(dialog);
+    returnFocus=document.activeElement;dialog=document.createElement('div');dialog.className='sq-events-overlay';dialog.innerHTML='<section class="sq-events-dialog" role="dialog" aria-modal="true" aria-labelledby="sqEventsTitle"><header><h2 id="sqEventsTitle">Events</h2><button type="button" class="button" data-event-close>Close</button></header><nav><button type="button" class="button" data-event-home>Live events</button><button type="button" class="button" data-event-totals>Event RP</button><button type="button" class="button" data-event-archives>Past events</button></nav><p class="sq-event-status" role="status" aria-live="polite"></p><main></main></section>';document.body.append(dialog);
     dialog.addEventListener('click',e=>{if(e.target===dialog||e.target.closest('[data-event-close]'))return close();if(e.target.closest('[data-event-home]'))void open();
       if(e.target.closest('nav [data-event-totals]')&&typeof bridge.openRankedEvents==='function'){
         close();
         return void bridge.openRankedEvents();
       }
-      if(e.target.closest('[data-event-totals],[data-event-breakdown]'))return void totals();
+      if(e.target.closest('[data-event-totals]'))return void totals();
       if(e.target.closest('[data-event-archives]'))void archives();if(e.target.closest('[data-event-month-go]'))void archives(dialog.querySelector('[data-event-month]').value);if(e.target.closest('[data-event-permanent]'))return void openPermanent();const card=e.target.closest('[data-event-id]');if(card){const period=knownPeriods.get(card.dataset.eventId)||[...(catalog.periods||[]),...(catalog.archives||[])].find(p=>p.id===card.dataset.eventId);if(period){if(period.scheduleOnly)void openPeriod(period);else if(period.startsAt<=now()&&period.endsAt>now())void race(period,{direct:true});else void openPeriod(period);}}if(e.target.closest('[data-event-race]')&&selected)void race(selected);if(e.target.closest('[data-event-refresh]')&&selected&&now()<selected.endsAt)void openPeriod(selected,true);if(e.target.closest('[data-event-practice]')&&selected)void practice(selected);});
     dialog.addEventListener('change',event=>{if(event.target.matches?.('[data-event-rp-filter]'))void totals(event.target.value);});
     dialog.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close();}if(e.key==='Tab'){const buttons=[...dialog.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]),select:not([disabled])')].filter(e=>e.getClientRects().length);const first=buttons[0],last=buttons.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}});
