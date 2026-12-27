@@ -163,5 +163,16 @@
     "trackUrl": "assets/05cac36830985693f9f666f26babcc41b7493ad54a2242197cd46db7b319a8fb.track",
     "thumbnailUrl": "assets/260c4380b8619e7def617a55d4839231133e912a5180d8cea114c23319cb2a7c.webp",
     "coverUrl": "assets/a61885841243053526eead5eb366b27a6a72e0a0a0e512378d30085ff963b07d.webp"
+  },
+  {
+    "trackId": "d6aa485d1109661f54a82d56aa7d3ca1736bd90f22ef467ea9822b0cb58faa97",
+    "name": "Candy Cane Lane",
+    "author": "Route and Scenery by Book",
+    "lastModified": "2026-12-25T18:10:09.000Z",
+    "environment": 1,
+    "endTime": "2027-01-03T20:00:00.000Z",
+    "trackUrl": "assets/550b07c9f908cdffc534fda596be45b15db1803ddbd05014c001e27ffdbbd578.track",
+    "thumbnailUrl": "assets/33fc9aeef7cac52216e69cbf44805d90681a685192e4bbd456d37aa2183b8223.webp",
+    "coverUrl": "assets/e645094db29e23c1b4ac30ffc0e88d06772f1b2a58f95c47caab7357922dd249.webp"
   }
 ]
