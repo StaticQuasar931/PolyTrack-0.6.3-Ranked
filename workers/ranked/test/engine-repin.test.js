@@ -244,7 +244,15 @@ test('Watch review binds the exact guard edit, current playback pin and immutabl
  assert.equal(baseline.review.previousEngine,EVENT_INDEXED_PLAYBACK_ENGINE);
  assert.equal(baseline.review.bootstrapId,VERIFICATION_BOOTSTRAP_ID);
  assert.equal(PLAYBACK_ENGINE_PIN.engineDigest,VERIFIER_ENGINE_DIGEST);
- assert.equal(PLAYBACK_ENGINE_PIN.mainSha256,manifest.files['main.bundle.js']);
+ // The client has reviewed UI hooks. car-cosmetics.test.mjs reverses them
+ // to this verifier hash; the disposable verification checkout installs it.
+ const {execFileSync}=await import('node:child_process'),{createHash}=await import('node:crypto');
+ const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
+ const game=execFileSync('git',['show','HEAD:main.bundle.js'],{cwd:root,maxBuffer:16*1024*1024});
+ assert.equal(digest(game),'81b0123b71ddd78ae04228b873ff6644e7030dc490b377be1d3767a64d4fcc8c');
+ assert.equal(PLAYBACK_ENGINE_PIN.mainSha256,digest(game));
+ assert.equal(manifest.files['main.bundle.js'],baseline.review.currentAssets['main.bundle.js']);
+ assert.equal(digest(fs.readFileSync(new URL('main.bundle.js',root))),manifest.files['main.bundle.js']);
  assert.equal(PLAYBACK_ENGINE_PIN.workerSha256,manifest.files['simulation_worker.bundle.js']);
  assert.deepEqual(Object.keys(manifest.files).filter(file=>manifest.files[file]!==baseline.files[file]),['main.bundle.js']);
 });

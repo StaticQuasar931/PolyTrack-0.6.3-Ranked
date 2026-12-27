@@ -1,13 +1,12 @@
 const releaseInfo = {
-  "number": 605,
+  "number": 606,
   "version": "0.6.3",
-  "revision": 509,
+  "revision": 510,
   "notes": [
-    "Jolly Hollydays! now shows the 16 verified racers from the Dec 27, 01:03 UTC standings, with their Watch and Race replays.",
-    "Event RP opens the rankings directly. The separate breakdown button is gone."
+    "Recent timed event submissions can now be processed while older entries catch up. Verification and Event RP rules are unchanged."
   ],
-  "preparedAt": "2026-12-27T01:27:34.594Z",
-  "committedAt": "2026-12-27T01:40:26.000Z"
+  "preparedAt": "2026-12-27T02:38:12.678Z",
+  "committedAt": "2026-12-27T02:38:23.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

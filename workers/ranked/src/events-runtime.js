@@ -89,11 +89,21 @@ async function inboxCursor(runtime, { recentActivityOnly = false } = {}) {
   }
   return { cursor };
 }
-async function inboxDocuments(runtime, cursor, { projected = false } = {}) {
+// A delayed historical scan must not use up the admission window for recent receipts.
+function samePosition(a,b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every(k => Object.hasOwn(b,k) && samePosition(a[k],b[k]));
+}
+async function inboxDocuments(runtime, cursor, { projected = false, from = null } = {}) {
   const query = { from: [{ collectionId: C.inbox }], orderBy: [
     { field: { fieldPath: 'receivedAt' }, direction: 'ASCENDING' },
     { field: { fieldPath: '__name__' }, direction: 'ASCENDING' }], limit: 1 };
-  if (cursor) query.startAt = { before: false, values: [
+  if (from !== null && !(Date.parse(cursor?.receivedAt?.__firestoreTimestamp) >= from)) {
+    // A partial, inclusive start key also includes all documents tied at the boundary.
+    query.startAt = { before: true, values: [{ timestampValue: new Date(from).toISOString() }] };
+  } else if (cursor) query.startAt = { before: false, values: [
     { timestampValue: cursor.receivedAt.__firestoreTimestamp }, { referenceValue: cursor.name }] };
   if (projected) query.select = { fields: [{ fieldPath: 'receivedAt' }] };
   const result = await post(runtime, ':runQuery', { structuredQuery: query });
@@ -110,7 +120,12 @@ export async function consumeEventInbox(runtime, { preferRetry = false, recentAc
   if (pollDeferred) return { consumed: 0, pollDeferred: true };
   let retryDoc = preferRetry ? await dueRetry(runtime) : null;
   // A selected retry consumes this turn; do not fetch and discard a fresh receipt.
-  const documents = retryDoc ? [] : await inboxDocuments(runtime, cursor);
+  // Only use an existing extra activity slot. Guaranteed polls, retries and the
+  // verifier always keep their normal order. No second query or extra writes.
+  const floor = runtime.now() - L.durationMs - L.graceMs;
+  const recent = recentActivityOnly && !preferRetry && Date.parse(cursor?.receivedAt?.__firestoreTimestamp) < floor;
+  const documents = retryDoc ? [] : await inboxDocuments(runtime, recent ? cursor.recent : cursor,
+    {from: recent ? floor : null});
   if (retryDoc || !documents.length) {
     if (!retryDoc && !preferRetry) retryDoc = await dueRetry(runtime);
     if (!retryDoc) return { consumed: 0 };
@@ -159,8 +174,14 @@ export async function consumeEventInbox(runtime, { preferRetry = false, recentAc
     if (same && (result.rejected || result.retry) && (!previousStatus || data.timeMs <= previousStatus.timeMs)) await tx.set(statusPath,
       { ownerUid: data.ownerUid, accountId: data.accountId, periodId: data.periodId, attemptId: data.attemptId,
         timeMs: data.timeMs, status: result.retry ? 'waiting' : 'rejected', reason: result.status, updatedAt: runtime.now() });
-    if (!retryDoc && JSON.stringify(current) === JSON.stringify(cursor)) await tx.set(path,
-      { name: doc.name, receivedAt: data.receivedAt, processedAt: runtime.now() });
+    if (!retryDoc && samePosition(current,cursor)) {
+      const next = { name: doc.name, receivedAt: data.receivedAt }, processedAt = runtime.now();
+      if (recent) await tx.set(path, {...current, recent:next, processedAt});
+      else {
+        const behind = Date.parse(data.receivedAt.__firestoreTimestamp) < floor;
+        await tx.set(path, {...next, processedAt, ...(behind && current?.recent ? {recent:current.recent} : {})});
+      }
+    }
   });
   return { consumed: 1, ...result };
 }

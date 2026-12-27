@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {handleRequest} from '../src/index.js';
 import {eventRuntime, consumeEventInbox} from '../src/events-runtime.js';
+import {eventWorkerMaintenance} from '../src/events-worker.js';
 import {eventPeriod, EVENT_COLLECTIONS as C} from '../src/events.js';
 import {eventEncode, eventDecode} from '../src/events-store.js';
 import {createFirestoreAudit, recordFirestoreReads} from '../src/firestore-read-cost.js';
@@ -71,6 +72,10 @@ function fixture(t) {
         keys.sort((a,b) => data.get(a).receivedAt.__firestoreTimestamp.localeCompare(data.get(b).receivedAt.__firestoreTimestamp) || a.localeCompare(b));
         if (q.startAt) keys = keys.filter(key => {
           const stamp = data.get(key).receivedAt.__firestoreTimestamp;
+          if (q.startAt.values.length === 1) {
+            assert.equal(q.startAt.before,true);
+            return stamp >= q.startAt.values[0].timestampValue;
+          }
           return stamp > q.startAt.values[0].timestampValue || stamp === q.startAt.values[0].timestampValue && base+key > q.startAt.values[1].referenceValue;
         });
       } else keys = keys.filter(key => data.get(key).notBefore <= at);
@@ -104,6 +109,135 @@ function fixture(t) {
   paths:()=>calls.filter(route=>route.startsWith('/')).map(route=>decodeURIComponent(route.slice(1).split('?')[0])),
   idle:()=>assert.equal(transactions.size,0)};
 }
+
+const minutesAgo = (f, n) => ({__firestoreTimestamp:new Date(f.runtime.now() - n * 60000).toISOString()});
+const scan = C.cursors + '/scan';
+function backlog(f) {
+  const old = {name:base+C.inbox+'/old_'+'a'.repeat(64), receivedAt:minutesAgo(f,46*1440), processedAt:f.runtime.now()-60000};
+  const stale = 'old_'+'c'.repeat(64);
+  f.put(scan,old);
+  f.put(C.inbox+'/'+stale,{...body,periodId:'old',ownerUid:'owner',accountId:'c'.repeat(64),receivedAt:minutesAgo(f,46*1440-8)});
+  return {old,stale};
+}
+test('busy intake protects eligible receipts without skipping history or admitting twice',async t=>{
+  const f=fixture(t),{old,stale}=backlog(f), current=f.inbox();
+  const activity={recentActivityOnly:true};
+  const live=await consumeEventInbox(f.runtime,activity);
+  assert.equal(live.status,'waiting');
+  assert.equal(f.data.get(C.queues+'/'+periodId).admitted,1);
+  assert.equal(f.data.get(C.cursors+'/'+subject).runId,live.runId);
+  assert.deepEqual(f.data.get(C.inbox+'/'+subject),current);
+  assert.equal(f.data.get(scan).name,old.name);
+  assert.deepEqual(f.data.get(scan).receivedAt,old.receivedAt);
+  assert.equal(f.data.has(C.cursors+'/'+stale),false);
+  expectCost(f,17,8,'active-during-historical-backlog');
+  // No in-memory progress. The priority page is caught up, while the ordered scan is not.
+  f.reset();
+  assert.deepEqual(await consumeEventInbox({...f.runtime},activity),{consumed:0});
+  expectCost(f,3,0,'caught-up-priority');
+  assert.equal((await consumeEventInbox(f.runtime)).status,'event_not_found');
+  assert.equal(f.data.get(scan).name,base+C.inbox+'/'+stale);
+  assert.deepEqual(await consumeEventInbox(f.runtime,activity),{consumed:0});
+  const replayed=await consumeEventInbox(f.runtime);
+  assert.equal(replayed.duplicate,true);
+  assert.equal(replayed.runId,live.runId);
+  assert.equal(f.data.get(C.queues+'/'+periodId).admitted,1);
+  assert.equal(f.data.get(scan).name,base+C.inbox+'/'+subject);
+  const board=f.data.get(C.public+'/'+periodId);
+  assert.deepEqual(board.entries,[]);
+  assert.equal(board.pendingPlaybacks.length,1);
+  assert.equal(f.data.has(C.public+'/totals'),false);
+  assert.equal(f.data.get(C.replays+'/'+periodId+'_run_'+live.runId).eventRpAwarded,false);
+});
+test('active cursor uses the document tie-break and keeps genuine ownership rejection',async t=>{
+  const f=fixture(t),{old}=backlog(f),current=f.inbox(),activity={recentActivityOnly:true};
+  const stranger='e'.repeat(64), other=periodId+'_'+stranger;
+  f.put(C.inbox+'/'+other,{...current,accountId:stranger,attemptId:'other'});
+  assert.equal((await consumeEventInbox(f.runtime,activity)).status,'waiting');
+  assert.equal((await consumeEventInbox(f.runtime,activity)).status,'profile_owner_changed');
+  assert.equal(f.data.get(C.cursors+'/'+other).status,'profile_owner_changed');
+  assert.equal(f.data.get(C.receipts+'/'+other).status,'rejected');
+  assert.equal(f.data.get(scan).name,old.name);
+  assert.equal(f.data.get(C.queues+'/'+periodId).admitted,1);
+  assert.deepEqual(await consumeEventInbox(f.runtime,activity),{consumed:0});
+});
+test('a refused active intake transaction advances neither cursor nor pending status',async t=>{
+  const f=fixture(t),{old}=backlog(f);f.inbox();
+  const failure=Object.assign(Error('ABORTED'),{code:'ABORTED',status:409});
+  f.failCommit(failure);
+  await assert.rejects(consumeEventInbox(f.runtime,{recentActivityOnly:true}),e=>e===failure);
+  assert.deepEqual(f.data.get(scan),old);
+  assert.equal(f.data.has(C.cursors+'/'+subject),false);
+  assert.equal(f.data.get(C.queues+'/'+periodId).admitted,0);
+  assert.equal((await consumeEventInbox(f.runtime,{recentActivityOnly:true})).status,'waiting');
+  assert.equal(f.data.get(C.queues+'/'+periodId).admitted,1);
+});
+
+test('scheduled intake walks six live weekly receipts ahead of expired history in bounded slots',async t=>{
+  const f=fixture(t), {old}=backlog(f), id='w_fixture', p=f.data.get(C.periods+'/'+periodId);
+  const day=86400000, now=f.runtime.now(), releases=[];
+  f.put(C.periods+'/'+id,eventPeriod({...p,id,kind:'weekly',maxRp:500,storageVersion:2,
+    startsAt:now-6*day,endsAt:now+day}));
+  f.put(C.queues+'/'+id,{storageVersion:2,slots:[],retentionCount:0,retentionPages:0,admitted:0,entrants:0,replayBytes:0});
+  for(let i=0;i<6;i++){
+    const accountId=String(i).repeat(64),ownerUid='weekly'+i,timeMs=22000+i;
+    const entry={...body,periodId:id,accountId,ownerUid,timeMs,frames:timeMs,attemptId:'weekly'+i,
+      receivedAt:minutesAgo(f,6*1440-Math.floor(i/2)*1440)};
+    f.put(C.profiles+'/'+accountId,{accountId,ownerUid,name:'Racer'});
+    f.put(C.owners+'/'+accountId,{accountId,ownerUid});
+    f.put(C.inbox+'/'+id+'_'+accountId,entry);
+    releases.push(entry);
+  }
+  const env={EVENTS_ENABLED:'true',FIREBASE_PROJECT_ID:'test-project',BACKGROUND_MAINTENANCE_MODE:'coordinated'};
+  for(const [i,entry] of releases.entries()){
+    const at=Date.UTC(2026,11,27,i<4?8:12,11+(i%4)*10);
+    const result=await eventWorkerMaintenance(env,{request:f.runtime.request,at,now:f.runtime.now});
+    assert.equal(result.status,'waiting');
+    assert.equal(f.data.get(scan).name,old.name);
+    assert.equal(f.data.get(C.queues+'/'+id).admitted,i+1);
+    const record=f.data.get(C.runs+'/'+result.runId);
+    const replay=f.data.get(C.replays+'/'+id+'_run_'+result.runId);
+    assert.equal(record.periodId,id);
+    assert.equal(replay.runId,record.runId);
+    assert.equal(replay.periodId,id);
+    assert.equal(replay.accountId,entry.accountId);
+    assert.equal(replay.timeMs,entry.timeMs);
+    assert.equal(replay.replayHash,record.replayHash);
+    assert.equal(replay.replay,entry.replay);
+    assert.equal(record.attemptId,entry.attemptId);
+    assert.equal(record.accountId,entry.accountId);
+    assert.equal(record.receivedAt,Date.parse(entry.receivedAt.__firestoreTimestamp));
+    assert.equal(record.timeMs,entry.timeMs);
+    assert.equal(record.replay,entry.replay);
+    assert.equal(f.data.get(C.receipts+'/'+id+'_'+entry.accountId).status,'waiting');
+    assert.equal(replay.eventRpEligible,false);
+    assert.equal(replay.eventRpAwarded,false);
+  }
+  assert.equal(f.data.get(C.queues+'/'+id).retentionCount,6);
+  assert.deepEqual(f.data.get(C.live+'/'+id).entries,[]);
+  assert.equal(f.data.get(C.live+'/'+id).pendingPlaybacks.length,6);
+  assert.equal(f.data.has(C.totals+'/'+id),false);
+  expectCost(f,6*19,6*9,'scheduled-overnight-six');
+});
+
+test('a concurrent scan cannot lose its position, regardless of Firestore field order',async t=>{
+  const f=fixture(t), {old}=backlog(f);
+  f.inbox();
+  const original = f.runtime.service.consumeInbox;
+  const interleave = position => ({...f.runtime,service:{consumeInbox:async row=>{
+    const result=await original(row);
+    f.put(scan,position);
+    return result;
+  }}});
+  const newer={...old,receivedAt:minutesAgo(f,45*1440)};
+  assert.equal((await consumeEventInbox(interleave(newer),{recentActivityOnly:true})).status,'waiting');
+  assert.deepEqual(f.data.get(scan),newer,'keep the concurrent scan update');
+  const reordered={processedAt:newer.processedAt,receivedAt:newer.receivedAt,name:newer.name};
+  assert.equal((await consumeEventInbox(interleave(reordered),{recentActivityOnly:true})).duplicate,true);
+  assert.equal(f.data.get(scan).recent.name,base+C.inbox+'/'+subject);
+  assert.equal(f.data.get(scan).name,newer.name);
+  assert.equal(f.data.get(C.queues+'/'+periodId).admitted,1);
+});
 
 function expectCost(f, reads, writes, label) {
   assert.deepEqual(f.cost(), {reads, writes, deletes:0}); f.idle();
