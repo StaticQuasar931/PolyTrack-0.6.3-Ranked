@@ -2,15 +2,24 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 605,
+    "number": 606,
     "version": "0.6.3",
-    "revision": 509,
+    "revision": 510,
     "notes": [
-      "Jolly Hollydays! now shows the 16 verified racers from the Dec 27, 01:03 UTC standings, with their Watch and Race replays.",
-      "Event RP opens the rankings directly. The separate breakdown button is gone."
+      "Recent timed event submissions can now be processed while older entries catch up. Verification and Event RP rules are unchanged."
     ]
   },
   "entries": [
+    {
+      "number": 605,
+      "title": "Show verified Jolly Hollydays! standings and replays and simplify Event RP access",
+      "commit": "9ed303bf85ff22cb7dc23a5dfa199f51d4988f4a",
+      "committedAt": "2026-12-27T01:40:26.000Z",
+      "notes": [
+        "Jolly Hollydays! now shows the 16 verified racers from the Dec 27, 01:03 UTC standings, with their Watch and Race replays.",
+        "Event RP opens the rankings directly. The separate breakdown button is gone."
+      ]
+    },
     {
       "number": 604,
       "title": "Keep leaderboard verification tied to the displayed replay and distinguish faster device saves",
@@ -192,15 +201,6 @@ const historyData = {
       "committedAt": "2026-12-19T19:11:09.000Z",
       "notes": [
         "Holding two number keys on an event leaderboard now selects the rows you see, including your saved best at the top."
-      ]
-    },
-    {
-      "number": 584,
-      "title": "Recover saved Event RP filters after interrupted reads",
-      "commit": "8fb1ffe33059b794b6fb90a15e863f10ec374c3f",
-      "committedAt": "2026-12-19T16:26:51.000Z",
-      "notes": [
-        "If saved event results fail to load, reopening a Daily, Weekly or Kodub filter in Event RP now retries missing results after the connection recovers."
       ]
     }
   ],
