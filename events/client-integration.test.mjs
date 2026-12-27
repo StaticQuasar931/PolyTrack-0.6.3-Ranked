@@ -379,7 +379,7 @@ test('pending replay changes invalidate the quick signature and idle ticks do no
 test('Event RP delegates to normal Ranked hook after closing event dialog',async t=>{
  const p=await fixture(t);await p.locator('#open').click();await p.evaluate(()=>{bridgeFixture.openRankedEvents=()=>{window.rankedOpened=!document.querySelector('.sq-events-overlay');};});await p.locator('[data-event-totals]').click();assert.equal(await p.evaluate(()=>rankedOpened),true);
 });
-test('ERP breakdown remains in Events, including when Ranked is absent',async t=>{
+test('Event RP has one entry and uses the totals view only when Ranked is absent',async t=>{
  for(const withRanked of [true,false]){
   const p=await fixture(t);
   await p.evaluate(withRanked=>{
@@ -389,14 +389,24 @@ test('ERP breakdown remains in Events, including when Ranked is absent',async t=
    bridgeFixture.readTotals=async()=>({updatedAt:1,entries:[]});
   },withRanked);
   await p.locator('#open').click();
-  await p.locator(withRanked?'[data-event-breakdown]':'nav [data-event-totals]').click();
+  assert.equal(await p.locator('[data-event-breakdown]').count(),0);
+  const rp=p.locator('nav [data-event-totals]');
+  assert.equal(await rp.count(),1);
+  await rp.click();
+  if(withRanked){
+   assert.equal(await p.evaluate(()=>window.opened),1);
+   assert.equal(await p.locator('.sq-events-overlay').count(),0);
+   continue;
+  }
   await p.locator('[data-event-rp-filter]').selectOption('seasonal');
   await p.locator('.sq-events-overlay h3').filter({hasText:'Seasonal'}).waitFor();
   assert.equal(await p.evaluate(()=>window.opened),0);
  }
 });
 test('live Event standings cards enter the native event board with verified checkmarks',async t=>{
- const p=await fixture(t);await p.evaluate(()=>{bridgeFixture.readSnapshot=async()=>({period:{id:'daily-fixture',trackId:id,kind:'daily',startsAt:Date.now()-1000,endsAt:Date.now()+3600000,maxRp:100},updatedAt:Date.now(),entries:[{accountId:'b'.repeat(64),name:'Verified racer',rank:1,timeMs:19000,rp:100}]});});
+ const p=await fixture(t);await p.evaluate(()=>{
+  const read=bridgeFixture.readSnapshot;
+  bridgeFixture.readSnapshot=async id=>({...await read(id),entries:[{accountId:'b'.repeat(64),name:'Verified racer',rank:1,timeMs:19000,rp:100}]});});
  await p.locator('#open').click();await p.locator('.sq-events-overlay [data-event-id="daily-fixture"]').click();await p.locator('.sq-event-board button.main').waitFor();
  assert.equal(await p.locator('.sq-events-overlay').count(),0);assert.equal(await p.locator('.sq-event-board .verified-state.verified').count(),1);assert.equal(await p.locator('.sq-event-board img.checkmark[src*="checkmark.svg"]').count(),1);assert.equal(await p.locator('.sq-event-board .verified-state img.sq-event-verification-icon[src*="state_verified.svg"]').count(),1);
 });

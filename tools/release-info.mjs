@@ -1,13 +1,13 @@
 const releaseInfo = {
-  "number": 604,
+  "number": 605,
   "version": "0.6.3",
-  "revision": 508,
+  "revision": 509,
   "notes": [
-    "A verified leaderboard time no longer shows as waiting just because you also have a save on this device.",
-    "A faster personal best keeps its own upload status until it appears in the verified standings."
+    "Jolly Hollydays! now shows the 16 verified racers from the Dec 27, 01:03 UTC standings, with their Watch and Race replays.",
+    "Event RP opens the rankings directly. The separate breakdown button is gone."
   ],
-  "preparedAt": "2026-12-26T22:34:12.916Z",
-  "committedAt": "2026-12-26T22:35:24.000Z"
+  "preparedAt": "2026-12-27T01:27:34.594Z",
+  "committedAt": "2026-12-27T01:40:26.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

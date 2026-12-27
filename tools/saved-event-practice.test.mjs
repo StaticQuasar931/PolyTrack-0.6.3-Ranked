@@ -11,7 +11,7 @@ const end=src.indexOf('// Frozen row references',start);
 assert(start>0&&end>start);
 const consumer=src.slice(start,end);
 const load=new Function('fetch','Date','origin',consumer.replaceAll('import.meta.url','origin')+
-  '\nreturn {practicePins,connectSavedPlayback};');
+  '\nreturn {practicePins,weeklyPlayback,connectSavedPlayback};');
 const pick=new Function(src.slice(src.indexOf('function opponentsForPractice('),
   src.indexOf('function showPracticeOpponents('))+'\nreturn opponentsForPractice;')();
 
@@ -34,7 +34,7 @@ test('saved practice: the exact verified field selects only matched, bound recor
     assert.equal(digest(wire),sha);
     return wire;
   };
-  const {practicePins,connectSavedPlayback}=load(async (url,options)=>{
+  const {practicePins,weeklyPlayback,connectSavedPlayback}=load(async (url,options)=>{
     assert.equal(options.credentials,'omit');
     assert.equal(options.redirect,'error');
     const match=/^\/test\/events\/practice\/([0-9a-f]{64})\.bin$/.exec(url.pathname);
@@ -43,44 +43,45 @@ test('saved practice: the exact verified field selects only matched, bound recor
     if(bad)wire[0]^=1;
     return new Response(wire);
   },{now:()=>now},'https://invalid.example/test/events/client.mjs?v=test');
-  const {pins,...base}=practicePins;
-  assert.ok(pins.length);
-  for(const pin of pins){
-    const wire=await read(pin.sha256);
-    const raw=gunzipSync(wire.map(n=>n^167),{maxOutputLength:131072});
-    assert.equal(wire.length,pin.encodedBytes);assert.equal(raw.length,pin.decodedBytes);
-    const {period,cutoff,entries}=JSON.parse(raw);
-    const rows=Object.freeze(entries.map(({accountId,submittedAt,timeMs})=>
-      Object.freeze({verified:true,accountId,submittedAt,timeMs})));
-    const capture=Object.freeze({rows,cutoff});
-    const result={practicePin:Object.freeze(base),capture,kind:'interim',current:()=>!stale};
-    const open=(o=result)=>connectSavedPlayback(o,{...period,scheduleOnly:true},()=>true);
-    now=period.endsAt-1;
-    const before=reads;
-    assert.equal(await open({...result,practicePin:Object.freeze({...base,generation:base.generation+1})}),null);
-    assert.equal(reads,before);
-    const handles=await open();
-    assert.equal(reads,before+1);
-    assert.ok(handles);
-    for(const row of rows){
-      assert.equal(handles.select({...row}),undefined);
-      const target=handles.select(row);
-      assert.ok(target);
-      const data=await target.read(()=>true);
-      assert.ok(data&&data.timeMs===row.timeMs&&data.accountId===row.accountId);
-      assert.ok(data.submittedAt>=period.startsAt&&data.submittedAt<period.endsAt&&data.submittedAt<=Date.parse(cutoff));
-      assert.equal(digest(data.replay),target.proof.replayHash);
-      const playable=await validatePublicReplayForPublication(data.replay,data.frames);
-      assert.ok(playable.structureValid&&playable.legacyWork<=30000000);
-      const plain=await validatePublicReplayStructure(data.replay,data.frames);
-      assert.equal(plain.workModel,'linear-scan-v1');
-      assert.ok(!plain.requiredPlaybackEngine,'Unreviewed indexed work in saved practice package');
+  for(const {pins,...base} of [practicePins,weeklyPlayback]){
+    assert.ok(pins.length);
+    for(const pin of pins){
+      const wire=await read(pin.sha256);
+      const raw=gunzipSync(wire.map(n=>n^167),{maxOutputLength:131072});
+      assert.equal(wire.length,pin.encodedBytes);assert.equal(raw.length,pin.decodedBytes);
+      const {period,cutoff,entries}=JSON.parse(raw);
+      const rows=Object.freeze(entries.map(({accountId,submittedAt,timeMs})=>
+        Object.freeze({verified:true,accountId,submittedAt,timeMs})));
+      const capture=Object.freeze({rows,cutoff});
+      const result={practicePin:Object.freeze(base),capture,kind:'interim',current:()=>!stale};
+      const open=(o=result)=>connectSavedPlayback(o,{...period,scheduleOnly:true},()=>true);
+      now=period.endsAt-1;
+      const before=reads;
+      assert.equal(await open({...result,practicePin:Object.freeze({...base,generation:base.generation+1})}),null);
+      assert.equal(reads,before);
+      const handles=await open();
+      assert.equal(reads,before+1);
+      assert.ok(handles);
+      for(const row of rows){
+        assert.equal(handles.select({...row}),undefined);
+        const target=handles.select(row);
+        assert.ok(target);
+        const data=await target.read(()=>true);
+        assert.ok(data&&data.timeMs===row.timeMs&&data.accountId===row.accountId);
+        assert.ok(data.submittedAt>=period.startsAt&&data.submittedAt<period.endsAt&&data.submittedAt<=Date.parse(cutoff));
+        assert.equal(digest(data.replay),target.proof.replayHash);
+        const playable=await validatePublicReplayForPublication(data.replay,data.frames);
+        assert.ok(playable.structureValid&&playable.legacyWork<=30000000);
+        const plain=await validatePublicReplayStructure(data.replay,data.frames);
+        assert.equal(plain.workModel,'linear-scan-v1');
+        assert.ok(!plain.requiredPlaybackEngine,'Unreviewed indexed work in saved practice package');
+      }
+      assert.equal(reads,before+1+entries.length);
+      const first=handles.select(rows[0]);
+      bad=true;assert.equal(await first.read(()=>true),null);bad=false;
+      stale=true;assert.equal(await first.read(()=>true),null);
+      stale=false;assert.equal(handles.select(rows[0]),null);
+      now=period.endsAt;assert.equal(await open(),null);
     }
-    assert.equal(reads,before+1+entries.length);
-    const first=handles.select(rows[0]);
-    bad=true;assert.equal(await first.read(()=>true),null);bad=false;
-    stale=true;assert.equal(await first.read(()=>true),null);
-    stale=false;assert.equal(handles.select(rows[0]),null);
-    now=period.endsAt;assert.equal(await open(),null);
   }
 });
