@@ -1,5 +1,5 @@
-import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=510';
-import {readSavedArchiveTrack} from './archive-track.mjs?v=510';
+import {archivePeriodCounts,archiveSnapshotState,catalogArchivePeriods,mountArchiveView} from './archive-view.mjs?v=511';
+import {readSavedArchiveTrack} from './archive-track.mjs?v=511';
 import {preparePublishedEventGhost} from './public-replay.mjs?v=485';
 import {getPlaybackWorkerBridge} from '../tools/playback-worker-bridge.mjs';
 const {connectSavedPlayback,createSavedPractice,decoratePracticeRow}=(()=>{
@@ -8,6 +8,7 @@ const {connectSavedPlayback,createSavedPractice,decoratePracticeRow}=(()=>{
 const practicePins = {"generation":103,"indexSha256":"880a356673944ba907eb549e82e86f7764f5b1b26eb0d18774abeafbe3a6cd39","interimSha256":"a9e92b87c57ab008f9322f1fe290270f164badd02bd838616194c5936ee43b0c","pins":[{"id":"w_20261207","sha256":"89983d292705be43d691f4be35941d56f210df7d054dd5b9526af4c8506a1934","decodedBytes":24508,"encodedBytes":10299,"engineDigest":"7203ead74e290932abafe7f45ae5d121b5e1488b788f7dbe9ea95c8eb30d1ed1","trackContentHash":"b7a8e4f5c73460ed941c06a5b050b64f752a6f1259b2275fe92864086a475c69"},{"id":"kodub_1797192000000","sha256":"b6adcdfa8787e2ab6c8af2b2f669c3531b34b31e8dcc66543d7d5cea5f94c3da","decodedBytes":15848,"encodedBytes":6815,"engineDigest":"7203ead74e290932abafe7f45ae5d121b5e1488b788f7dbe9ea95c8eb30d1ed1","trackContentHash":"6501ddfec12dade844fc13f7f8bd22aa42870fbdef7f127e10377add147e6bf1"}]};
 const carriedPracticePins = {"generation":104,"indexSha256":"d9ad8437a7832234aae5744908fed71012527a7db97ba520107fe7e8e1af0df4","interimSha256":"3778d932aeab8d3cf8d338a7b0ef560a940c89afa6aba41b0f8f20924f4c4403"};
 const weeklyPlayback = Object.freeze({"generation":104,"indexSha256":"d9ad8437a7832234aae5744908fed71012527a7db97ba520107fe7e8e1af0df4","interimSha256":"62b945ec2c3adb1856357c0290954713d1709aab6a1ee6f60a21bc0d3a65f711","pins":[{"id":"kodub_1798401600000","engineDigest":"7203ead74e290932abafe7f45ae5d121b5e1488b788f7dbe9ea95c8eb30d1ed1","trackContentHash":"05cac36830985693f9f666f26babcc41b7493ad54a2242197cd46db7b319a8fb","sha256":"c32ee19c00e10ae7adf0065084171598a81f16c377ed7c29030edebac766cc7d","encodedBytes":4116,"decodedBytes":9329}]});
+const replaySupplements = Object.freeze([{"generation":104,"indexSha256":"d9ad8437a7832234aae5744908fed71012527a7db97ba520107fe7e8e1af0df4","interimSha256":"ae1c6514ddcb40ce71b87f480ddd8ceddf8b565a09ca43361d65d4e50581d99e","pins":[{"id":"d_20261231","engineDigest":"7203ead74e290932abafe7f45ae5d121b5e1488b788f7dbe9ea95c8eb30d1ed1","trackContentHash":"865a8ebd7c2f2a0ab0c39b1a77fea980fc4871e1e59035c49905d152c1845b2b","sha256":"8678f42e0c0b7ca8b0d65c32e5f8d98774e8988cb54a9cee9ff345af9efc9955","encodedBytes":740,"decodedBytes":1158}]},{"generation":104,"indexSha256":"d9ad8437a7832234aae5744908fed71012527a7db97ba520107fe7e8e1af0df4","interimSha256":"647156a352f42164037b3330fa3e98cc6c44fbc490d89e2806c3eb7b1f4d8bb9","pins":[{"id":"kodub_1799006400000","engineDigest":"7203ead74e290932abafe7f45ae5d121b5e1488b788f7dbe9ea95c8eb30d1ed1","trackContentHash":"550b07c9f908cdffc534fda596be45b15db1803ddbd05014c001e27ffdbbd578","sha256":"d69bedc07ee3f07a535fab941ec00158c8d9e4aed12d45fa7812cf0a217cd8f9","encodedBytes":1467,"decodedBytes":2797}]}]);
 const previewKeys = ['id','kind','trackId','startsAt','endsAt','maxRp'];
 const identity = ['accountId','submittedAt','timeMs','frames','runId','replayHash','carStyle'];
 const bodyKeys = [...identity,'trackId','periodId','replay'];
@@ -71,8 +72,8 @@ function unique(values,key) {
 async function connectSavedPlayback(result,period,current) {
   const p=result?.practicePin,capture=result?.capture;
   const samePin=['generation','indexSha256','interimSha256'];
-  const supplement=p&&weeklyPlayback&&matches(p,weeklyPlayback,samePin);
-  const manifest=supplement?weeklyPlayback:practicePins;
+  const supplement=p&&[...replaySupplements,weeklyPlayback].find(s=>s&&matches(p,s,samePin));
+  const manifest=supplement||practicePins;
   const support=manifest.pins.find(x=>x.id===period?.id);
   if(!p||!Object.isFrozen(p)||result.kind!=='interim'||!support||
      !(matches(p,manifest,samePin)||!supplement&&carriedPracticePins&&matches(p,carriedPracticePins,samePin))||
@@ -314,9 +315,9 @@ import {createEventSession,keepEventBest,matchingEventRuns} from './session.mjs'
 import {installNativeLocalBinding} from './native-binding.mjs?v=153';
 import {installFinishCapture} from './native-finish.mjs?v=485';
 import {prepareOwnEventGhost} from './native-replay.mjs?v=485';
-import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=510';
-import {finishOrdinal} from '../tools/finish-presentation.mjs?v=510';
-import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=510';
+import {confirmPartialReplaySelection} from '../tools/partial-replay-selection.mjs?v=511';
+import {finishOrdinal} from '../tools/finish-presentation.mjs?v=511';
+import {eventAwardPresentation,publishedEventAwardPresentation} from '../tools/event-award-presentation.mjs?v=511';
 const eventAwardRowRestricted=row=>publishedEventAwardPresentation(row).status==='held';
 const STORE='polytrack-062-events-v1',QUEUE=STORE+'-queue',BEST=STORE+'-best';
 const SUBMISSION_RETRY=STORE+'-submission-retry-v1';

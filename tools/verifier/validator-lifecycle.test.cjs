@@ -59,10 +59,10 @@ test('render suspension follows trusted Init and remains outside the native work
   assert(ready>=0&&pause>ready&&pause<start);assert(!source.slice(start,end).includes('requestAnimationFrame'));
   assert(source.includes('await terminate(session, { graceful: !session.dead });'));
 });
-test('only the two reviewed course records separate this verifier from the lifecycle audit',()=>{
+test('only the three reviewed course records separate this verifier from the lifecycle audit',()=>{
  const crypto=require('node:crypto'),audit=require('./validator-lifecycle-audit.json');
  const sha=s=>crypto.createHash('sha256').update(s).digest('hex');
- assert.equal(require('./verify.cjs').verifierFingerprint,'c388431995ea5bea893c6042aab7bcec5c9d0ea4a10954e37b02e70c0e0a487d');
+ assert.equal(require('./verify.cjs').verifierFingerprint,'64dc633d839174a6b028537b7491dca633344e2f99b1bb569c2ed10d9069c8ad');
  assert.equal(audit.currentFingerprint,'c4afb33f1a05816cfd54cd45a19094925f75a10daa393bc9945fcc31e1708375');
  assert.equal(audit.previousFingerprint,'3fd07e5bdf54fec2e699e88e6e507c9cff77eb4f152ce4afd429e0e728625553');
  assert.deepEqual(audit.changedInputs,['verify.cjs']);
@@ -71,6 +71,10 @@ test('only the two reviewed course records separate this verifier from the lifec
  const before=inputs.map(file=>{
   let body=fs.readFileSync(path.join(__dirname,file),'utf8').replace(/\r\n?/g,'\n');
   if(file==='track-geometry.json'){
+   assert.equal(sha(body),'59379f304dc1d7cb8ef195dbd4d22544e4ebfda04c3eeb4960a3c97bbd1e00bb');
+   const current=JSON.parse(body);
+   assert.equal(current.tracks.shift().id,'d6aa485d1109661f54a82d56aa7d3ca1736bd90f22ef467ea9822b0cb58faa97');
+   body=JSON.stringify(current,null,2)+'\n';
    assert.equal(sha(body),'94c15786fc5fa2b12725479b9b30e5d8535ac75c8410d669ac0acb05b03add09');
    const geometry=JSON.parse(body);
    assert.deepEqual(geometry.tracks.splice(0,2).map(t=>t.id),[

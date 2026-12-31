@@ -11,7 +11,7 @@ const end=src.indexOf('// Frozen row references',start);
 assert(start>0&&end>start);
 const consumer=src.slice(start,end);
 const load=new Function('fetch','Date','origin',consumer.replaceAll('import.meta.url','origin')+
-  '\nreturn {practicePins,weeklyPlayback,connectSavedPlayback};');
+  '\nreturn {practicePins,weeklyPlayback,replaySupplements,connectSavedPlayback};');
 const pick=new Function(src.slice(src.indexOf('function opponentsForPractice('),
   src.indexOf('function showPracticeOpponents('))+'\nreturn opponentsForPractice;')();
 
@@ -34,7 +34,7 @@ test('saved practice: the exact verified field selects only matched, bound recor
     assert.equal(digest(wire),sha);
     return wire;
   };
-  const {practicePins,weeklyPlayback,connectSavedPlayback}=load(async (url,options)=>{
+  const {practicePins,weeklyPlayback,replaySupplements,connectSavedPlayback}=load(async (url,options)=>{
     assert.equal(options.credentials,'omit');
     assert.equal(options.redirect,'error');
     const match=/^\/test\/events\/practice\/([0-9a-f]{64})\.bin$/.exec(url.pathname);
@@ -43,7 +43,7 @@ test('saved practice: the exact verified field selects only matched, bound recor
     if(bad)wire[0]^=1;
     return new Response(wire);
   },{now:()=>now},'https://invalid.example/test/events/client.mjs?v=test');
-  for(const {pins,...base} of [practicePins,weeklyPlayback]){
+  for(const {pins,...base} of [practicePins,weeklyPlayback,...replaySupplements]){
     assert.ok(pins.length);
     for(const pin of pins){
       const wire=await read(pin.sha256);

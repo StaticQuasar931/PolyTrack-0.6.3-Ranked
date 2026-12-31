@@ -7,6 +7,7 @@ const manifest=JSON.parse(readFileSync(new URL('./engine-manifest.json',import.m
 const clone=()=>structuredClone(geometry);
 
 const extensionIds = [
+  'd6aa485d1109661f54a82d56aa7d3ca1736bd90f22ef467ea9822b0cb58faa97',
   '01c22a52c55af8b7efc1a72583d8fe6220dc7800d32518be04f11f8ea565a3ca',
   'b001c197c264cec633dc4a88705ab0f6c1eaaba718da43e7adfe12177c7d35b5',
   '99fe53184c661a29a6b9125af16897c54c6ce228df05b22b8f3cd504ff9e8b37',

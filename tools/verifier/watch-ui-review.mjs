@@ -10,6 +10,8 @@ const after = before.replace('>2', '>10');
 
 // Only these exact source-bound additions postdate the immutable Watch UI review.
 const reviewedExtensions = [
+  ['d6aa485d1109661f54a82d56aa7d3ca1736bd90f22ef467ea9822b0cb58faa97',
+    '550b07c9f908cdffc534fda596be45b15db1803ddbd05014c001e27ffdbbd578', 29784, 520, 640, "Candy Cane Lane"],
   ['01c22a52c55af8b7efc1a72583d8fe6220dc7800d32518be04f11f8ea565a3ca',
     'f84a3a7a5ba31a2b98befbab73ea13c86069fcee9dba17c183a2faac3da2756b', 41272, 696, 1004, "Phantom Imperium"],
   ['b001c197c264cec633dc4a88705ab0f6c1eaaba718da43e7adfe12177c7d35b5',

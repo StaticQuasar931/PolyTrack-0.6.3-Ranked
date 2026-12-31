@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 606,
+  "number": 608,
   "version": "0.6.3",
-  "revision": 510,
+  "revision": 511,
   "notes": [
-    "Recent timed event submissions can now be processed while older entries catch up. Verification and Event RP rules are unchanged."
+    "Natsu Daily and Candy Cane Lane have verified standings and replays from the December 31, 08:03 UTC snapshot. These are not final Event RP awards."
   ],
-  "preparedAt": "2026-12-27T02:38:12.678Z",
-  "committedAt": "2026-12-27T02:38:23.000Z"
+  "preparedAt": "2026-12-31T08:41:36.012Z",
+  "committedAt": "2026-12-31T08:42:22.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

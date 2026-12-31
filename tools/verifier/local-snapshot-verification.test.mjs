@@ -21,7 +21,7 @@ const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{reso
 
 test('bounded adapter leaves current native fingerprint and resource limits unchanged',()=>{
   const require=createRequire(import.meta.url);
-  assert.equal(require('./verify.cjs').verifierFingerprint,'c388431995ea5bea893c6042aab7bcec5c9d0ea4a10954e37b02e70c0e0a487d');
+  assert.equal(require('./verify.cjs').verifierFingerprint,'64dc633d839174a6b028537b7491dca633344e2f99b1bb569c2ed10d9069c8ad');
   const {resourceLimits}=require('./replay.cjs');
   assert.deepEqual(['standard','extended-local'].map(profile=>{
     const {jobs,wallMs,cpuMs}=resourceLimits(profile);return {jobs,wallMs,cpuMs};

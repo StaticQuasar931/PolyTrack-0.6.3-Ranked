@@ -1,14 +1,23 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 606,
+    "number": 608,
     "version": "0.6.3",
-    "revision": 510,
+    "revision": 511,
     "notes": [
-      "Recent timed event submissions can now be processed while older entries catch up. Verification and Event RP rules are unchanged."
+      "Natsu Daily and Candy Cane Lane have verified standings and replays from the December 31, 08:03 UTC snapshot. These are not final Event RP awards."
     ]
   },
   "entries": [
+    {
+      "number": 606,
+      "title": "Process recent timed event submissions alongside delayed inbox history",
+      "commit": "4dc6297ba144600a5977994cd2786c172eb826d2",
+      "committedAt": "2026-12-27T02:38:23.000Z",
+      "notes": [
+        "Recent timed event submissions can now be processed while older entries catch up. Verification and Event RP rules are unchanged."
+      ]
+    },
     {
       "number": 605,
       "title": "Show verified Jolly Hollydays! standings and replays and simplify Event RP access",
@@ -191,15 +200,6 @@
       "committedAt": "2026-12-19T23:03:29.000Z",
       "notes": [
         "The Track of the Week card now shows your best time for this event instead of your all-time track record."
-      ]
-    },
-    {
-      "number": 585,
-      "title": "Match event ghost ranges to visible leaderboard rows",
-      "commit": "c3864fb91fa0dd0cbd7ca2a619c37a7eb05e4651",
-      "committedAt": "2026-12-19T19:11:09.000Z",
-      "notes": [
-        "Holding two number keys on an event leaderboard now selects the rows you see, including your saved best at the top."
       ]
     }
   ],

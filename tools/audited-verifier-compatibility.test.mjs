@@ -10,7 +10,8 @@ import {buildNativeVerificationPolicy} from './native-verification-policy.mjs';
 import {createLedgerEntry,ledgerBinding,ledgerKey,writeLedger,applyLedgerToBoard} from './native-verification-ledger.mjs';
 
 const OLD='4a52404b07cb6a78944c5073de19a46cefc7f73efd82bb56490abe1b2f35d79f',MID='22dee8233571960694a09ff1f6934454cacbee1e2010aff81a02de369a91f5f3',PREVIOUS='3fd07e5bdf54fec2e699e88e6e507c9cff77eb4f152ce4afd429e0e728625553';
-const LIFECYCLE='c4afb33f1a05816cfd54cd45a19094925f75a10daa393bc9945fcc31e1708375',CURRENT='c388431995ea5bea893c6042aab7bcec5c9d0ea4a10954e37b02e70c0e0a487d';
+const LIFECYCLE='c4afb33f1a05816cfd54cd45a19094925f75a10daa393bc9945fcc31e1708375',ARCHIVED_PAIR='c388431995ea5bea893c6042aab7bcec5c9d0ea4a10954e37b02e70c0e0a487d';
+const CURRENT='64dc633d839174a6b028537b7491dca633344e2f99b1bb569c2ed10d9069c8ad',CANDY='d6aa485d1109661f54a82d56aa7d3ca1736bd90f22ef467ea9822b0cb58faa97';
 const PAIR=[
  '01c22a52c55af8b7efc1a72583d8fe6220dc7800d32518be04f11f8ea565a3ca',
  'b001c197c264cec633dc4a88705ab0f6c1eaaba718da43e7adfe12177c7d35b5'
@@ -41,7 +42,19 @@ test('exact directional audited relation admits unchanged dynamic trusted tracks
  assert.equal(module.exports.verifierFingerprintsCompatible(OLD,CURRENT,context),false,'a future actual verifier cannot inherit the old pair');
 });
 
-test('every previous verifier remains barred from both reviewed weekly additions',()=>{
+test('only the reviewed fingerprint can cover Candy; all earlier course boundaries survive',()=>{
+ for(const from of [OLD,MID,PREVIOUS,LIFECYCLE,ARCHIVED_PAIR]){
+  assert.equal(compatible(from,CURRENT,{...context,trackId:CANDY}),false);
+  assert.equal(compatible(CURRENT,from,{...context,trackId:CANDY}),false);
+ }
+ for(const trackId of [ADDED,UPLINK,DYNAMIC,...PAIR]){
+  assert.equal(compatible(ARCHIVED_PAIR,CURRENT,{...context,trackId}),true);
+  for(const key of ['currentEngineDigest','witnessEngineDigest','currentVerifierVersion','witnessVerifierVersion'])
+   assert.equal(compatible(ARCHIVED_PAIR,CURRENT,{...context,trackId,[key]:'changed'}),false);
+ }
+});
+
+test('verifiers before the archived pair remain barred from both weekly additions',()=>{
  for(const from of [OLD,MID,PREVIOUS,LIFECYCLE])for(const trackId of PAIR){
   assert.equal(compatible(from,CURRENT,{...context,trackId}),false);
   assert.equal(compatible(CURRENT,from,{...context,trackId}),false);

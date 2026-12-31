@@ -44,6 +44,9 @@ test('pinned native decoder independently confirms Uplink identity, bounds and s
 });
 
 const reviewedWeeklies=[
+ {id:'d6aa485d1109661f54a82d56aa7d3ca1736bd90f22ef467ea9822b0cb58faa97',
+  hash:'550b07c9f908cdffc534fda596be45b15db1803ddbd05014c001e27ffdbbd578',
+  parts:29784,spanX:520,spanZ:640,displayName:'Candy Cane Lane'},
  {id:'01c22a52c55af8b7efc1a72583d8fe6220dc7800d32518be04f11f8ea565a3ca',
   hash:'f84a3a7a5ba31a2b98befbab73ea13c86069fcee9dba17c183a2faac3da2756b',
   parts:41272,spanX:696,spanZ:1004,displayName:'Phantom Imperium'},
