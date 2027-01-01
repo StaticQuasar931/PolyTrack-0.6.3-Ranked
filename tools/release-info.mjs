@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 609,
+  "number": 610,
   "version": "0.6.3",
-  "revision": 512,
+  "revision": 513,
   "notes": [
-    "Past Events now lists 23 missing December selections. These cards identify the courses and dates, not final results or Event RP."
+    "Summer 1 and Summer 2 leaderboard cars now match the recorded paint for 187 personal bests. Times, positions and replay files are unchanged."
   ],
-  "preparedAt": "2027-01-01T00:58:26.675Z",
-  "committedAt": "2027-01-01T01:03:30.000Z"
+  "preparedAt": "2027-01-01T01:23:53.165Z",
+  "committedAt": "2027-01-01T01:25:20.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

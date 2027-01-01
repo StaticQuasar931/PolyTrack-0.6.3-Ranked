@@ -2,14 +2,23 @@
 const historyData = {
   "schemaVersion": 1,
   "current": {
-    "number": 609,
+    "number": 610,
     "version": "0.6.3",
-    "revision": 512,
+    "revision": 513,
     "notes": [
-      "Past Events now lists 23 missing December selections. These cards identify the courses and dates, not final results or Event RP."
+      "Summer 1 and Summer 2 leaderboard cars now match the recorded paint for 187 personal bests. Times, positions and replay files are unchanged."
     ]
   },
   "entries": [
+    {
+      "number": 609,
+      "title": "Restore 23 archived event cards and distinguish unavailable finals",
+      "commit": "82837ceccff61dbc36269afc11bd24df37738fcc",
+      "committedAt": "2027-01-01T01:03:30.000Z",
+      "notes": [
+        "Past Events now lists 23 missing December selections. These cards identify the courses and dates, not final results or Event RP."
+      ]
+    },
     {
       "number": 608,
       "title": "Publish the verified Natsu and Candy Cane Lane event fields at the Dec 31 cutoff",
@@ -190,17 +199,6 @@ const historyData = {
       "committedAt": "2026-12-20T02:20:24.000Z",
       "notes": [
         "Event RP and track leaderboards retry once if a standings file is briefly unavailable."
-      ]
-    },
-    {
-      "number": 587,
-      "title": "Keep Workshop parts with the driver and paint with the recorded PB",
-      "commit": "40d022af0233eb8481a306ce221ba3e0e781852e",
-      "committedAt": "2026-12-20T00:57:21.000Z",
-      "notes": [
-        "Switching Garage profiles keeps new results and replays with the right driver.",
-        "Your car keeps its Workshop parts on Retry and Next Track, even with another profile open in a second tab.",
-        "Watch keeps the original paint on new personal bests after you change cars."
       ]
     }
   ],
