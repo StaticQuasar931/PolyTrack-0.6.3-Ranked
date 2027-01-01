@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 610,
+  "number": 611,
   "version": "0.6.3",
-  "revision": 513,
+  "revision": 514,
   "notes": [
-    "Summer 1 and Summer 2 leaderboard cars now match the recorded paint for 187 personal bests. Times, positions and replay files are unchanged."
+    "Scheduled leaderboard updates now stop early when the server returns the same outdated results. Your existing times and replays stay available."
   ],
-  "preparedAt": "2027-01-01T01:23:53.165Z",
-  "committedAt": "2027-01-01T01:25:20.000Z"
+  "preparedAt": "2027-01-01T03:03:54.904Z",
+  "committedAt": "2027-01-01T03:09:05.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);
