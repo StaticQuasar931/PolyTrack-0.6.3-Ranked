@@ -5,6 +5,24 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {encryptCaptureRecovery, validateRecoveryRecipient} from './capture-recovery.mjs';
 
+function micros(value) {
+  requireEvidence(typeof value === 'string' &&
+    /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?Z$/.test(value));
+  const whole = value.slice(0, 19), ms = Date.parse(whole + 'Z');
+  requireEvidence(Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 19) === whole);
+  return BigInt(ms) * 1000n + BigInt((value.split('.')[1]?.slice(0, -1) ?? '').padEnd(6, '0'));
+}
+
+// Scheduled runs 468 and 475 independently authenticated the same obsolete producer bundle.
+// This is a veto on one exact predecessor/source pair, never a freshness proof.
+export function repeatsRejectedCoverage(indexSha256, meta, readTime) {
+  const marker = meta?.sourceBundle;
+  return indexSha256 === INDEX && meta?.dirty === true && meta.builtRevision === 5951 &&
+    marker?.createdAt === 1793271102732 && marker.digest === '0a201b4add9a5aa5ebff6b51c298d5a78788f0d7375f473ec35361cdd5d3c077' &&
+    marker.catalogHash === '8a53aad31ccd84bcb91d9d92cdcc4cfbf32969775d623db7d419b63ec5710758' &&
+    micros(readTime) >= micros('2026-12-26T17:56:43.440388Z');
+}
+
 const COURSE = '5803f9e963625804e3de3246d043dc7dde847aa32e991f7f7326b0453f1fa038';
 const INDEX = 'd9ad8437a7832234aae5744908fed71012527a7db97ba520107fe7e8e1af0df4';
 const BOARD = '2bb153e48ec88df921e9c6cb436026bfffa4c278e6dbb410111224e4c567685d';
@@ -76,13 +94,6 @@ async function exact(file, cap, expected) {
 // Explicit allowlist for the encrypted diagnostic only. Never copy a source row.
 export function coverageOrigin(raw, binding) {
   const {readTime, revision, markerDigest, catalogDigest, createdAt, confirmed, dirty, reads} = binding;
-  const micros = value => {
-    requireEvidence(typeof value === 'string' &&
-      /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?Z$/.test(value));
-    const whole = value.slice(0, 19), ms = Date.parse(whole + 'Z');
-    requireEvidence(Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 19) === whole);
-    return BigInt(ms) * 1000n + BigInt((value.split('.')[1]?.slice(0, -1) ?? '').padEnd(6, '0'));
-  };
   const stamp = micros(readTime);
   const at = Date.parse(readTime);
   requireEvidence(positive(revision) && sha(markerDigest) && sha(catalogDigest) &&

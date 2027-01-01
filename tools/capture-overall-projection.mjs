@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 import {decode} from './verifier/firestore.mjs';
-import {measureOmissions, observeCoverageStop} from './coverage-stop.mjs';
+import {measureOmissions, observeCoverageStop, repeatsRejectedCoverage} from './coverage-stop.mjs';
 import {publicOverallBackup, authenticatedOverallTrackBackup, publicTrackConfirmationDigest} from './public-snapshot-backup.mjs';
 import {PublicBackupDeferredError} from './public-backup-fetch.mjs';
 import {assemblePublishedSnapshotPages} from './published-snapshot-pages.mjs';
@@ -206,12 +206,22 @@ export async function preflightFrozenCoverage({fetchImpl, onRead, minimumCommitT
 
 // Public files and separate in-memory digest confirmations; private bindings never
 // leave this capture. The caller publishes files, not the confirmation Map.
+// Only the exact error thrown after the first successful document carries evidence.
+// Never infer the read boundary from a reason string or HTTP status.
+const metadataRefusals = new WeakMap();
+export function takeMetadataRefusal(error) {
+  const proof = metadataRefusals.get(error);
+  metadataRefusals.delete(error);
+  return proof;
+}
+
 export async function captureOverallProjection(options) {
   return captureProjection(options);
 }
 
 async function captureProjection({fetchImpl, auth = {}, minimumCommitTime,
-  maxReads = 107, now = Date.now, buildBundle = createOverallProjectionBundle, onRead = () => {}, coverageToken = null} = {}, probe = null) {
+  maxReads = 107, now = Date.now, buildBundle = createOverallProjectionBundle, onRead = () => {}, coverageToken = null,
+  retainedIndexSha256 = null, scheduledCapture = false} = {}, probe = null) {
   if (!Number.isSafeInteger(maxReads) || maxReads < 3 || maxReads > 107) throw Error('Invalid Overall capture read budget');
   const transport = fetchImpl || createOverallCaptureFetch(auth);
   let readTime, reads = 0, halted = false;
@@ -246,6 +256,15 @@ async function captureProjection({fetchImpl, auth = {}, minimumCommitTime,
     } catch (error) { halted = true; throw error; }
   };
   const meta = await read(META);
+  if (!probe && (scheduledCapture || coverageToken) && repeatsRejectedCoverage(retainedIndexSha256, meta, readTime)) {
+    const error = new PublicBackupDeferredError('Unchanged rejected Overall source; refresh producer before snapshot capture');
+    if (scheduledCapture === true && reads === 1) {
+      const {createdAt,digest,catalogHash} = meta.sourceBundle;
+      metadataRefusals.set(error, Object.freeze({kind:'overall-meta-refusal-v1', document:META, reads, readTime,
+        retainedIndexSha256, builtRevision:meta.builtRevision, dirty:meta.dirty, createdAt, digest, catalogHash}));
+    }
+    throw error;
+  }
   let overall = await unpackOverallDetails(await read(OVERALL));
   const usesSidecar = overall.resultBundleLocation === 'main_results';
   const boundResults = usesSidecar ? await read(RESULTS) : null;

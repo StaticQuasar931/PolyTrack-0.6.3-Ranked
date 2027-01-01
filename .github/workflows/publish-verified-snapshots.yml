@@ -299,13 +299,21 @@ jobs:
           import {CAPTURE_REPAIR_SECOND} from './tools/capture-repair-plan.mjs';
           import {encryptCaptureRecovery} from './tools/capture-recovery.mjs';
           import {matchedCoverageStop, retainCoverageStop} from './tools/coverage-stop.mjs';
+          import {metadataRecovery,verifyFullRecovery} from './tools/metadata-refusal-recovery.mjs';
           const oneOff=process.env.ONE_OFF_NATIVE==='true',recovery=oneOff&&process.env.REPAIR_ATTEMPT==='repair-2';
           const replayLimit=Number(process.env.REPLAY_DOCUMENT_LIMIT||100);
           if(![100,1000].includes(replayLimit))throw Error('Invalid bounded manual replay-document limit');
           const sourceCommit=process.env.SNAPSHOT_NATIVE_SOURCE_COMMIT;
           const recipientPublicKey=process.env.RECOVERY_PUBLIC_KEY,outputFile=path.join(process.env.RUNNER_TEMP,'polytrack-recovery.ptenc');
           const attempt=recovery?'repair-2':oneOff?'overnight-capture':'routine-capture';
-          const encryptCapture=options=>encryptCaptureRecovery({...options,attempt});
+          let completed;
+          const encryptCapture=async options=>{
+            const receipt=await encryptCaptureRecovery({...options,attempt});
+            if(!/^[a-f0-9]{64}$/.test(receipt.ciphertextSha256))throw Error('Missing full recovery digest');
+            completed=receipt.ciphertextSha256;
+            await fs.appendFile(process.env.GITHUB_OUTPUT,'full_recovery_sha256='+completed+'\n');
+            return receipt;
+          };
           const captureCheckpoint=async({directory,sourceCommit})=>console.log(JSON.stringify({captureRecovery:await encryptCapture({directory,sourceCommit,outputFile,recipientPublicKey})}));
           const nativePhaseOptions={...(process.env.VERIFICATION_AUTHORITY==='snapshot-native'?{maxJobs:10000,maxRuntimeMs:1500000}:{}),
             ...(!oneOff&&replayLimit===1000&&process.env.GITHUB_EVENT_NAME==='workflow_dispatch'?{maxRuntimeMs:300000}:{}),
@@ -318,6 +326,7 @@ jobs:
           // Pin the checkpoint to the tested checkout, not a caller-supplied alternate source.
           if(!/^[a-f0-9]{40}$/.test(sourceCommit||''))throw Error('Missing recovery source commit');
           const coverageToken=!oneOff&&process.env.GITHUB_EVENT_NAME==='schedule'&&process.env.GITHUB_RUN_ATTEMPT==='1'?{}:null;
+          const retryPin=!oneOff && process.env.GITHUB_EVENT_NAME==='schedule' ? await metadataRecovery.before(process.env) : null;
           let result;
           try{
             result=await updatePublicSnapshot({refreshReplays:true,
@@ -337,8 +346,19 @@ jobs:
               }catch{console.log('::warning::No authenticated coverage diagnostic retained');}
             }
           }finally{
-            // Includes early strict-gate failures and legacy Firestore paths without a native hook.
-            if(!await fs.stat(outputFile).then(()=>true,error=>{if(error.code==='ENOENT')return false;throw error;})){
+            // An exact, pre-payload veto can retain a diagnostic instead of packing the public base.
+            // Any unknown state, changed byte or failed seal keeps full recovery mandatory.
+            let compact=false;
+            if(retryPin && result)try{
+              const receipt=await metadataRecovery.seal(result,retryPin,process.env);
+              if(receipt){
+                await fs.appendFile(process.env.GITHUB_OUTPUT,'metadata_cipher_sha256='+receipt.digest+'\nmetadata_binding='+receipt.binding+'\n');
+                compact=true;
+              }
+            }catch{console.log('::warning::No trusted metadata-only receipt; retaining normal recovery');}
+            if(!compact && await fs.stat(outputFile).then(()=>true,error=>{if(error.code==='ENOENT')return false;throw error;})){
+              await verifyFullRecovery(outputFile,completed,sourceCommit,attempt,recipientPublicKey);
+            }else if(!compact){
               const directory=path.resolve('local-reports/snapshot-staging');
               if(await fs.stat(directory).then(()=>true,error=>{if(error.code==='ENOENT')return false;throw error;}))
                 console.log(JSON.stringify({captureRecovery:await encryptCapture({directory,sourceCommit,outputFile,recipientPublicKey,phase:'failure-state'})}));
@@ -428,18 +448,44 @@ jobs:
           RECOVERY_PUBLIC_KEY: ${{ inputs.recovery_public_key || vars.POLYTRACK_CAPTURE_RECOVERY_PUBLIC_KEY }}
           ONE_OFF_NATIVE: ${{ inputs.overnight_native }}
           REPAIR_ATTEMPT: ${{ inputs.repair_attempt }}
+          VERIFICATION_AUTHORITY: ${{ steps.authority.outputs.mode }}
+          REPLAY_DOCUMENT_LIMIT: ${{ inputs.replay_document_limit || '100' }}
+          CAPTURE_OUTCOME: ${{ steps.snapshot.outcome }}
+          CAPTURE_STATUS: ${{ steps.snapshot.outputs.capture_status }}
+          METADATA_CIPHER_SHA256: ${{ steps.snapshot.outputs.metadata_cipher_sha256 }}
+          METADATA_BINDING: ${{ steps.snapshot.outputs.metadata_binding }}
+          FULL_RECOVERY_SHA256: ${{ steps.snapshot.outputs.full_recovery_sha256 }}
         run: |
           node --input-type=module <<'RECOVERY'
           import fs from 'node:fs';
           import path from 'node:path';
           import {encryptCaptureRecovery} from './tools/capture-recovery.mjs';
+          import {metadataRecovery,verifyFullRecovery} from './tools/metadata-refusal-recovery.mjs';
           const outputFile=path.join(process.env.RUNNER_TEMP,'polytrack-recovery.ptenc');
           const attempt=process.env.ONE_OFF_NATIVE==='true'?(process.env.REPAIR_ATTEMPT==='repair-2'?'repair-2':'overnight-capture'):'routine-capture';
           const encryptCapture=options=>encryptCaptureRecovery({...options,attempt});
-          if(!fs.existsSync(outputFile))console.log(JSON.stringify({captureRecovery:await encryptCapture({directory:path.resolve('local-reports/snapshot-staging'),outputFile,
-            recipientPublicKey:process.env.RECOVERY_PUBLIC_KEY,sourceCommit:process.env.SNAPSHOT_NATIVE_SOURCE_COMMIT,phase:'failure-state'})}));
-          fs.appendFileSync(process.env.GITHUB_OUTPUT,'ready=true\n');
+          let compact=false;
+          if(process.env.METADATA_CIPHER_SHA256 || process.env.METADATA_BINDING)try{
+            compact=await metadataRecovery.verify(process.env);
+          }catch{console.log('::warning::Metadata-only receipt not verified; retaining normal recovery');}
+          if(compact)fs.appendFileSync(process.env.GITHUB_OUTPUT,'metadata_ready=true\n');
+          else{
+            if(fs.existsSync(outputFile))await verifyFullRecovery(outputFile,process.env.FULL_RECOVERY_SHA256,
+              process.env.SNAPSHOT_NATIVE_SOURCE_COMMIT,attempt,process.env.RECOVERY_PUBLIC_KEY);
+            else console.log(JSON.stringify({captureRecovery:await encryptCapture({directory:path.resolve('local-reports/snapshot-staging'),outputFile,
+              recipientPublicKey:process.env.RECOVERY_PUBLIC_KEY,sourceCommit:process.env.SNAPSHOT_NATIVE_SOURCE_COMMIT,phase:'failure-state'})}));
+            fs.appendFileSync(process.env.GITHUB_OUTPUT,'ready=true\n');
+          }
           RECOVERY
+      - name: Retain encrypted metadata refusal only
+        if: always() && steps.recovery.outputs.metadata_ready == 'true' && steps.snapshot.outcome == 'success' && steps.snapshot.outputs.capture_status == 'deferred'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: polytrack-metadata-refusal-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/polytrack-metadata-refusal.ptenc
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error
       - name: Retain encrypted recovery checkpoint
         if: always() && steps.recovery.outputs.ready == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

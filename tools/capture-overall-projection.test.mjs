@@ -65,6 +65,45 @@ async function fixture({paged = false, inline = false} = {}) {
   return {documents,requests,fetchImpl,catalog,board};
 }
 
+test('repeated authenticated Summer 1 refusal stops at the first charged metadata document',async()=>{
+  const retainedIndexSha256='d9ad8437a7832234aae5744908fed71012527a7db97ba520107fe7e8e1af0df4';
+  const normalReadTime='2026-12-26T18:00:00.000000Z';
+  const rejected={dirty:true,builtRevision:5951,sourceBundle:{createdAt:1793271102732,
+    digest:'0a201b4add9a5aa5ebff6b51c298d5a78788f0d7375f473ec35361cdd5d3c077',
+    catalogHash:'8a53aad31ccd84bcb91d9d92cdcc4cfbf32969775d623db7d419b63ec5710758'}};
+  for(const [opts,mutate,blocked,readTime=normalReadTime] of [
+    [{},()=>{},true],
+    [{},()=>{},false,'2026-12-26T17:56:43.440387Z'],
+    [{},()=>{},true,'2026-12-26T17:56:43.440388Z'],
+    [{},()=>{},true,'2026-12-26T17:56:43.440389Z'],
+    [{coverageToken:null},()=>{},false],
+    [{coverageToken:null,scheduledCapture:true},()=>{},true],
+    [{coverageToken:null,scheduledCapture:true},m=>m.builtRevision++,false],
+    [{retainedIndexSha256:'f'.repeat(64)},()=>{},false],
+    [{},m=>m.sourceBundle.digest='a'.repeat(64),false],
+    [{},m=>m.sourceBundle.catalogHash='b'.repeat(64),false],
+    [{},m=>m.sourceBundle.createdAt++,false],
+    [{},m=>m.builtRevision++,false],
+    [{},m=>m.dirty=false,false]
+  ]){
+    const charged=[],requests=[],meta=structuredClone(rejected);mutate(meta);
+    const run=()=>captureOverallProjection({retainedIndexSha256,coverageToken:{},...opts,
+      onRead:({document})=>charged.push(document),fetchImpl:async(url,options)=>{
+        assert.equal(url,endpoint);
+        const body=JSON.parse(options.body);requests.push(body);
+        if(requests.length>1){
+          assert.equal(body.readTime,readTime);
+          return new Response(null,{status:429});
+        }
+        assert.deepEqual(body,{documents:[base+'0.6.2_s1_release_meta/current']});
+        return Response.json([{readTime,found:{name:body.documents[0],fields:encode(meta).mapValue.fields,updateTime:readTime}}]);
+      }});
+    await assert.rejects(run,blocked?/Unchanged rejected Overall source/:/Overall capture unavailable/);
+    assert.equal(charged.length,blocked?1:2);
+    assert.deepEqual(charged,requests.map(q=>q.documents[0].slice(base.length)));
+  }
+});
+
 test('bounded preflight compares identities before Overall pages; no authority on a successful comparison',async()=>{
   const f=await fixture({paged:true});
   const prior=Buffer.from(JSON.stringify(f.board)),priorSha256=createHash('sha256').update(prior).digest('hex');

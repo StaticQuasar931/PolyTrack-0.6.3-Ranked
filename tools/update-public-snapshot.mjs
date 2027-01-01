@@ -17,7 +17,7 @@ import { createSnapshotExportFetch } from './snapshot-export-auth.mjs';
 import { capturePublicEventTotals } from './public-event-totals-backup.mjs';
 import { buildProfileSnapshotResults } from './build-profile-snapshot-results.mjs';
 import {rebuildSnapshotOverall} from './rebuild-snapshot-overall.mjs';
-import {captureOverallProjection, applyCapturedOverallProjection, overallCaptureForBackup} from './capture-overall-projection.mjs';
+import {captureOverallProjection, applyCapturedOverallProjection, overallCaptureForBackup, takeMetadataRefusal} from './capture-overall-projection.mjs';
 import {readRepositoryVerificationAuthority, verificationAuthority as validateVerificationAuthority} from './verifier/local-snapshot-verification.mjs';
 import {nativePolicyFingerprint} from './native-verification-ledger.mjs';
 import {createCanonicalRetentionCapture} from './canonical-retention-capture.mjs';
@@ -536,6 +536,13 @@ export async function reportCaptureOutcome(result, {env = process.env, log = con
   return result;
 }
 
+const metadataStops = new WeakMap();
+export function takeScheduledMetadataStop(result) {
+  const observation = metadataStops.get(result);
+  metadataStops.delete(result);
+  return observation;
+}
+
 export function updatePublicSnapshot(options){
   return runSnapshot(options);
 }
@@ -609,12 +616,14 @@ async function runSnapshot({ root = moduleRoot, offline = false, fullPublic = fa
     if(!/^[a-f0-9]{40}$/.test(sourceCommit||''))throw Error('A pinned snapshot source commit is required before capture');
     if(env.GITHUB_ENV)await fs.appendFile(env.GITHUB_ENV,'SNAPSHOT_NATIVE_SOURCE_COMMIT='+sourceCommit+'\n');
   }
+  let retainedIndexSha256 = null;
   let publishedEventTotalsBaseline=nativePhaseOptions.publishedEventTotalsBaseline??null;
   if(proofPhase&&!publishedEventTotalsBaseline){
     const current=await readJsonIfPresent(path.join(absoluteRoot,'snapshot-current.json'));
     if(current&&/^public-snapshots[1-9][0-9]*$/.test(current.currentdir||'')){
       const indexBytes=await readPrivateSnapshotIndex(path.join(absoluteRoot,current.currentdir,'index.json')),index=expandFullSnapshotIndex(JSON.parse(indexBytes));
-      if(index.files?.['event-totals.json'])publishedEventTotalsBaseline=await loadTrustedPublishedEventTotalsBaseline({root:absoluteRoot,expectedGeneration:Number(current.currentdir.slice(16)),expectedIndexSha256:sha256(indexBytes)});
+      retainedIndexSha256 = sha256(indexBytes);
+      if(index.files?.['event-totals.json'])publishedEventTotalsBaseline=await loadTrustedPublishedEventTotalsBaseline({root:absoluteRoot,expectedGeneration:Number(current.currentdir.slice(16)),expectedIndexSha256:retainedIndexSha256});
     }
   }
   const nativeCapture = proofPhase
@@ -641,10 +650,19 @@ async function runSnapshot({ root = moduleRoot, offline = false, fullPublic = fa
   if (!offline) {
     let latest=null;
     if(captureOverall){
-      try{latest=await captureOverall({auth:{...exportAuth,fetchImpl:exportFetch},...overallCaptureOptions});}
+      try{latest=await captureOverall({auth:{...exportAuth,fetchImpl:exportFetch},...overallCaptureOptions,
+        retainedIndexSha256,scheduledCapture:env.GITHUB_EVENT_NAME==='schedule'});}
       catch(error){
         if(!(error instanceof PublicBackupDeferredError))throw error;
-        return defer('overall-source',error);
+        const result=defer('overall-source',error);
+        const proof=takeMetadataRefusal(error);
+        if(proof && !stage && refreshReplays && !fullPublic && captureOverall===captureOverallProjection &&
+            capture===runPublicSnapshotBackup && proof.retainedIndexSha256===retainedIndexSha256 &&
+            env.GITHUB_EVENT_NAME==='schedule' && sourceCommit===env.GITHUB_SHA) {
+          metadataStops.set(result,Object.freeze({proof,sourceCommit,root:absoluteRoot}));
+          Object.freeze(result);
+        }
+        return result;
       }
     }
     const catalogHandoff = env.EVENT_CATALOG_HANDOFF_FILE ? eventCatalogHandoffFromEnvironment({env,

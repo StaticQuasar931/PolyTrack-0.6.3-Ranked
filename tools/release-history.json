@@ -1,14 +1,23 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 610,
+    "number": 611,
     "version": "0.6.3",
-    "revision": 513,
+    "revision": 514,
     "notes": [
-      "Summer 1 and Summer 2 leaderboard cars now match the recorded paint for 187 personal bests. Times, positions and replay files are unchanged."
+      "Scheduled leaderboard updates now stop early when the server returns the same outdated results. Your existing times and replays stay available."
     ]
   },
   "entries": [
+    {
+      "number": 610,
+      "title": "Match Summer 1 and Summer 2 leaderboard paint to 187 verified recordings",
+      "commit": "a5d74ee5d8beb08db62c316652492e8d2e20a846",
+      "committedAt": "2027-01-01T01:25:20.000Z",
+      "notes": [
+        "Summer 1 and Summer 2 leaderboard cars now match the recorded paint for 187 personal bests. Times, positions and replay files are unchanged."
+      ]
+    },
     {
       "number": 609,
       "title": "Restore 23 archived event cards and distinguish unavailable finals",
@@ -189,15 +198,6 @@
       "notes": [
         "Weekly event times line up under Personal Best and stay visible even if an older replay is no longer on this device.",
         "Opening an event no longer hides its rows while another track loads. Track leaderboards also show the player count just once."
-      ]
-    },
-    {
-      "number": 588,
-      "title": "Retry a briefly unavailable Event RP or track leaderboard file once",
-      "commit": "5f647c51af6689ac0c6505eadc569faa9196a5c7",
-      "committedAt": "2026-12-20T02:20:24.000Z",
-      "notes": [
-        "Event RP and track leaderboards retry once if a standings file is briefly unavailable."
       ]
     }
   ],
