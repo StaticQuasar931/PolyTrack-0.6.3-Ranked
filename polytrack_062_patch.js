@@ -73,7 +73,7 @@
     moderators: '0.6.2_moderators'
   });
 
-  const eventsModuleUrl=new URL('./events/client.mjs?v=512',document.currentScript?.src||location.href).href;
+  const eventsModuleUrl=new URL('./events/client.mjs?v=513',document.currentScript?.src||location.href).href;
   let nativePartialReplaySelection=null,nativePartialReplayRevision=0;
   const exactSelfBoards=new WeakMap(),exactSelfIds=new Map();
   let nativeGhostRaceClick=null,ghostLaunch=null;
@@ -94,14 +94,14 @@
   },true);
   document.addEventListener('click',selectExactSelf,true);
   document.addEventListener('click',nativePartialReplayStartupClick,true);
-  const nativePartialReplayReady=import(new URL('../tools/partial-replay-selection.mjs?v=512',eventsModuleUrl).href)
+  const nativePartialReplayReady=import(new URL('../tools/partial-replay-selection.mjs?v=513',eventsModuleUrl).href)
     .then(installNativePartialReplayFallback).catch(error=>{console.warn('Native partial replay controls unavailable',error);return null;});
   let helpControlsModule=null,releaseInfoModule=null,installedRevisionNotice=null,siteUpdateHandle=null,siteUpdateMenuState=null;
-  const helpControlsPromise=Promise.all([import(new URL('../tools/help-controls.mjs?v=512',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=512',eventsModuleUrl).href),import(new URL('../tools/site-update-menu-state.mjs?v=512',eventsModuleUrl).href)]).then(([module,release,menuState])=>{
+  const helpControlsPromise=Promise.all([import(new URL('../tools/help-controls.mjs?v=513',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=513',eventsModuleUrl).href),import(new URL('../tools/site-update-menu-state.mjs?v=513',eventsModuleUrl).href)]).then(([module,release,menuState])=>{
       siteUpdateMenuState=menuState;releaseInfoModule=release;return helpControlsModule=module;}).catch(()=>null);
   const rankedFiltersModuleUrl=new URL('../tools/ranked-filters.mjs',eventsModuleUrl).href;
   const extraTracksBaseUrl=new URL('../extra-tracks/',eventsModuleUrl);
-  const extraCatalogRevision='512';
+  const extraCatalogRevision='513';
   const extraTrackIdsKey='polytrack-0.6.3-extra-track-ids-v1';
   const unrankedExtraBestKey='polytrack-0.6.3-unranked-extra-bests-v1';
   // Persist the oversized challenge policy even when it is launched from saved Custom Tracks.
@@ -142,7 +142,7 @@
     return kodubHistoryLoad;
   }
   async function nativeWeeklyFeed(){
-    kodubAdapter=await import(new URL('./kodub-weekly.mjs?v=512',eventsModuleUrl).href);
+    kodubAdapter=await import(new URL('./kodub-weekly.mjs?v=513',eventsModuleUrl).href);
     await ensureEventUi();
     const response=await kodubAdapter.loadKodubWeekly({baseUrl:eventsModuleUrl,brokerUrl:rankedBrokerUrl(),fetcher:rankedWeeklyFetch});
     nativeWeeklySelection=response.current;
@@ -193,7 +193,7 @@
     const epoch=warmLocalWeeklyCatalog.snapshotEpoch||0,isCurrent=()=>epoch===(warmLocalWeeklyCatalog.snapshotEpoch||0);
     localWeeklyCatalogUntil=Date.now()+60000;
     const request=(async()=>{
-      kodubAdapter ||= await import(new URL('./kodub-weekly.mjs?v=512',eventsModuleUrl).href);
+      kodubAdapter ||= await import(new URL('./kodub-weekly.mjs?v=513',eventsModuleUrl).href);
       if(!isCurrent())return;
       const feed=await kodubAdapter.loadKodubWeekly({baseUrl:eventsModuleUrl,brokerUrl:rankedBrokerUrl(),fetcher:rankedWeeklyFetch});
       if(!isCurrent())return;
@@ -352,7 +352,7 @@
         let payload=await response.json();
         if(!current())throw Error('Event snapshot generation changed');
         if(daily&&!readEventSnapshot(payload,daily))throw Error('Event service returned standings for a different period.');
-        if(payload?.pagination){const {completeRankedSnapshot}=await import('./tools/ranked-live-snapshot.mjs?v=512');const saved=await readPublicSnapshotBackup(id==='totals'?'event-totals':'event',id);payload=await completeRankedSnapshot(payload,{saved,kind:id==='totals'?'event-totals':'event',trackId:id,endpoint:rankedBrokerUrl(),fetchImpl:rankedFetch});}
+        if(payload?.pagination){const {completeRankedSnapshot}=await import('./tools/ranked-live-snapshot.mjs?v=513');const saved=await readPublicSnapshotBackup(id==='totals'?'event-totals':'event',id);payload=await completeRankedSnapshot(payload,{saved,kind:id==='totals'?'event-totals':'event',trackId:id,endpoint:rankedBrokerUrl(),fetchImpl:rankedFetch});}
         if(!current())throw Error('Event snapshot generation changed');
         if(daily&&!readEventSnapshot(payload,daily))throw Error('Event service returned standings for a different period.');
         return {...payload,_eventLiveCheckedAt:Date.now()};
@@ -807,7 +807,7 @@
     if(saved){if(!saveOnly){saved.click();extraTracksUi?.close();}return;}
     const importButton=[...document.querySelectorAll('.track-selection-ui > .bar > button')].find(button=>button.querySelector('img[src*="import.svg"]'));
     if(!importButton)throw Error('Open Custom Tracks, then try again.');
-    const {reserveTrackSpace}=await import(new URL('../tools/track-import-storage.mjs?v=512',eventsModuleUrl).href);
+    const {reserveTrackSpace}=await import(new URL('../tools/track-import-storage.mjs?v=513',eventsModuleUrl).href);
     await window.__ptRankedDataStorageReady;
     await window.__ptRankedDataStorage?.flush();
     reserveTrackSpace(localStorage,code.length,{preserveCaches:true,onEvict:(key,raw)=>{
@@ -1327,7 +1327,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
   }
   const jsonStorageCache=new Map();
   // Only downloaded caches move. Native saves, replays and pending uploads stay compatible.
-  if(typeof window==='object')window.__ptRankedDataStorageReady=import('./tools/ranked-data-storage.mjs?v=512').then(async module=>{
+  if(typeof window==='object')window.__ptRankedDataStorageReady=import('./tools/ranked-data-storage.mjs?v=513').then(async module=>{
     const storage=module.createRankedDataStorage({storage:localStorage,indexedDB:window.indexedDB,eventTarget:window});
     window.__ptRankedDataStorage=storage;
     await storage.ready;
@@ -1685,7 +1685,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     }catch(error){noteFirebaseQuota(error);log('error','[STREAK401] Daily activity was not queued',String(error?.message||error));return null;}
   }
   async function getDailyActivityController(){
-    if(!dailyActivityModulePromise)dailyActivityModulePromise=import('./tools/daily-activity-sync.mjs?v=512').catch(error=>{dailyActivityModulePromise=null;throw error;});
+    if(!dailyActivityModulePromise)dailyActivityModulePromise=import('./tools/daily-activity-sync.mjs?v=513').catch(error=>{dailyActivityModulePromise=null;throw error;});
     const {createDailyActivitySync}=await dailyActivityModulePromise;
     if(!dailyActivityController)dailyActivityController=createDailyActivitySync({
       now:()=>Date.now(),
@@ -2551,8 +2551,8 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
   async function openDeveloperInformation(practiceOnly=false,returnFocus=document.activeElement){
     await initializePracticeHistory();
     practiceObserver?.sample();
-    const module=await import('./tools/developer-diagnostics.mjs?v=512');
-    const {collectLocalDiagnostics}=await import('./tools/local-diagnostics.mjs?v=512');
+    const module=await import('./tools/developer-diagnostics.mjs?v=513');
+    const {collectLocalDiagnostics}=await import('./tools/local-diagnostics.mjs?v=513');
     const localData=await collectLocalDiagnostics({storage:localStorage,hashToken:sha256Hex,localRows:readLocalRaceRows(),trackInfo,practiceRows:id=>practiceHistory?.list(id)||[],profileInfo:id=>overallEntriesCache.find(row=>cleanUserId(row.userId||row.accountId)===id)||{name:getLastKnownName(id)},activeId:activeRankedAccountId()});
     module.openDiagnostics({practiceOnly,returnFocus,report:includePublicId=>{
       const account=activeRankedAccountId(),entry=overallEntriesCache.find(row=>cleanUserId(row.userId||row.accountId)===account);
@@ -2637,16 +2637,16 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     practiceSetupPromise=(async()=>{
       let storage;try{storage=window.localStorage;}catch{}
       if(!practiceHistory){
-        const module=await importPracticeStartupModule('./tools/practice-history.mjs?v=512');
+        const module=await importPracticeStartupModule('./tools/practice-history.mjs?v=513');
         practiceHistory=module.createPracticeHistory({storage,onChange:schedulePracticeProfileRefresh});practiceAdviceFor=module.practiceAdvice;
       }
       if(!localInsights){
-        const module=await importPracticeStartupModule('./tools/local-insights.mjs?v=512');
-        localInsights=module.createLocalInsights({storage,revision:512});
-        if(window.__polytrackAnalyticsAllowed===true)void import('./tools/usage-analytics.mjs?v=512').then(module=>{workerUsageCounters=module.createWorkerUsageCounters({window});module.installUsageAnalytics({document,window,revision:512,readUsage:()=>localInsights?.usageSnapshot(),readWorkerUsage:()=>workerUsageCounters?.snapshot()});}).catch(()=>{});
-        void import('./tools/control-usage.mjs?v=512').then(module=>module.installControlUsage({document,record:(menu,control)=>localInsights?.control(menu,control)})).catch(()=>{});
+        const module=await importPracticeStartupModule('./tools/local-insights.mjs?v=513');
+        localInsights=module.createLocalInsights({storage,revision:513});
+        if(window.__polytrackAnalyticsAllowed===true)void import('./tools/usage-analytics.mjs?v=513').then(module=>{workerUsageCounters=module.createWorkerUsageCounters({window});module.installUsageAnalytics({document,window,revision:513,readUsage:()=>localInsights?.usageSnapshot(),readWorkerUsage:()=>workerUsageCounters?.snapshot()});}).catch(()=>{});
+        void import('./tools/control-usage.mjs?v=513').then(module=>module.installControlUsage({document,record:(menu,control)=>localInsights?.control(menu,control)})).catch(()=>{});
       }
-      const profileModule=await importPracticeStartupModule('./tools/practice-profile.mjs?v=512');renderPracticeProfile=profileModule.renderPracticeProfile;installPracticeProfileControls=profileModule.installPracticeProfileControls;capturePracticeProfileView=profileModule.capturePracticeProfileView;restorePracticeProfileView=profileModule.restorePracticeProfileView;
+      const profileModule=await importPracticeStartupModule('./tools/practice-profile.mjs?v=513');renderPracticeProfile=profileModule.renderPracticeProfile;installPracticeProfileControls=profileModule.installPracticeProfileControls;capturePracticeProfileView=profileModule.capturePracticeProfileView;restorePracticeProfileView=profileModule.restorePracticeProfileView;
       const account=activeRankedAccountId(),own=overallEntriesCache.find(row=>cleanUserId(row.userId||row.accountId)===account);
       practiceHistory.observeCoverage(account,Math.max(currentPlaytimeMs(),Number(own?.totalPlaytimeMs||0)));
       document.addEventListener('toggle',event=>{if(event.target.matches?.('.profile-guide')&&event.target.open)localInsights.action('planner-open');},true);
@@ -2670,7 +2670,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     if(Date.now()<practiceRetryAfter)return Promise.resolve();
     practiceInitPromise=(async()=>{
       await initializePracticeResources();
-      const native=await importPracticeStartupModule('./tools/practice-native.mjs?v=512');
+      const native=await importPracticeStartupModule('./tools/practice-native.mjs?v=513');
       for(let attempt=0;attempt<10;attempt++){
         const require=__pt062WebpackRequire();
         if(require){
@@ -3673,7 +3673,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
   }
   let previewPlaybackTools;
   async function ownPbPlaybackTools(warm=false){
-    const url=new URL('../tools/local-pb-lifecycle.mjs?v=512',eventsModuleUrl);
+    const url=new URL('../tools/local-pb-lifecycle.mjs?v=513',eventsModuleUrl);
     if(warm){
       // A failed preview import must not poison the normal Watch URL in the module map.
       url.hash='preview';
@@ -4284,7 +4284,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
         if(file.size>16384)throw Error('Recovery file is too large.');
         const value=JSON.parse(await file.text()),user=window.firebase?.auth?.();
         if(!user)throw Error('Open Ranked once, then try again.');
-        const module=await import('./tools/cloud-signin-recovery.mjs?v=512');
+        const module=await import('./tools/cloud-signin-recovery.mjs?v=513');
         if(!current()||!sameRacer()||expected!==timedEventUser()||authVisit!==ghostAuthVisit)return;
         // The expected auth transition may invalidate a preview before Firebase
         // resolves. Finish recovery only for this same local racer and visit.
@@ -4364,7 +4364,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
   }
   let firebaseAuthAppLoader=null;
   function ensureFirebaseAuthApp(notifyViews=true){
-    if(!firebaseAuthAppLoader)firebaseAuthAppLoader=import('./tools/firebase-auth-app.mjs?v=512').then(({createFirebaseAuthApp})=>createFirebaseAuthApp({window,loadScript,resolveFirebaseConfig,waitForInitialAuth,assertOnlineCompatibility,expectedOwnerUid:()=>{const id=activeRankedAccountId();return (readJsonStorage(LOCAL_PB_RECONCILE_STATE_KEY,{})||{})[id]?.acknowledgedOwnerUid||'';},allowAnonymousCreation:()=>{const row=(readJsonStorage(LOCAL_PB_RECONCILE_STATE_KEY,{})||{})[activeRankedAccountId()];return !Object.keys(row?.confirmed||{}).length&&!Object.keys(row?.permissionDenied||{}).length;}})).catch(error=>{firebaseAuthAppLoader=null;throw error;});
+    if(!firebaseAuthAppLoader)firebaseAuthAppLoader=import('./tools/firebase-auth-app.mjs?v=513').then(({createFirebaseAuthApp})=>createFirebaseAuthApp({window,loadScript,resolveFirebaseConfig,waitForInitialAuth,assertOnlineCompatibility,expectedOwnerUid:()=>{const id=activeRankedAccountId();return (readJsonStorage(LOCAL_PB_RECONCILE_STATE_KEY,{})||{})[id]?.acknowledgedOwnerUid||'';},allowAnonymousCreation:()=>{const row=(readJsonStorage(LOCAL_PB_RECONCILE_STATE_KEY,{})||{})[activeRankedAccountId()];return !Object.keys(row?.confirmed||{}).length&&!Object.keys(row?.permissionDenied||{}).length;}})).catch(error=>{firebaseAuthAppLoader=null;throw error;});
     return firebaseAuthAppLoader.then(ensure=>ensure()).then(app=>{
       const auth=app.auth();
       observeRankedIdentity(auth);
@@ -4468,7 +4468,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
       visit===ghostAccountVisit&&storage===previewStorageVisit&&eventDispatchReady();
     if(!current())throw Error('Entry unavailable');
     if(!timedEventUser()){
-      restoreEventAuth??=import('./tools/firebase-auth-app.mjs?v=512')
+      restoreEventAuth??=import('./tools/firebase-auth-app.mjs?v=513')
         .then(({createFirebaseAuthApp})=>createFirebaseAuthApp({window,loadScript,resolveFirebaseConfig,
           waitForInitialAuth,assertOnlineCompatibility,allowAnonymousCreation:()=>false,
           expectedOwnerUid:()=>readJsonStorage(LOCAL_PB_RECONCILE_STATE_KEY,{})?.[activeRankedAccountId()]?.acknowledgedOwnerUid||''}))
@@ -4488,7 +4488,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
 
   let firebaseUsageModule=null,firebaseUsageModulePromise=null,firebaseUsageRetryAt=0;
   async function observeFirestore(database){
-    if(!firebaseUsageModulePromise&&Date.now()>=firebaseUsageRetryAt)firebaseUsageModulePromise=import(new URL('../tools/firebase-usage.mjs?v=512',eventsModuleUrl).href).then(module=>{firebaseUsageModule=module;return module;}).catch(()=>{firebaseUsageModulePromise=null;firebaseUsageRetryAt=Date.now()+60000;return null;});
+    if(!firebaseUsageModulePromise&&Date.now()>=firebaseUsageRetryAt)firebaseUsageModulePromise=import(new URL('../tools/firebase-usage.mjs?v=513',eventsModuleUrl).href).then(module=>{firebaseUsageModule=module;return module;}).catch(()=>{firebaseUsageModulePromise=null;firebaseUsageRetryAt=Date.now()+60000;return null;});
     if(!database||!firebaseUsageModule&&Date.now()<firebaseUsageRetryAt)return database;
     // Await the early-started observer, but never block saving on diagnostics failure.
     const module=firebaseUsageModule||await withTimeout(firebaseUsageModulePromise,1500,'Usage observer unavailable').catch(()=>{firebaseUsageRetryAt=Date.now()+60000;return null;});
@@ -4630,7 +4630,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     assertCloudOwner(accountId,ownerUid,previous);
     if(!accountId||!ownerUid||previous&&(previous.accountId!==accountId||previous.ownerUid!==ownerUid))throw Object.assign(new Error('Cloud account identity mismatch.'),{code:'account-session-conflict'});
     if(previous?.name===requestedName&&previous?.nickname===requestedName)return requestedName;
-    if(!profileNameModulePromise)profileNameModulePromise=import(new URL('../tools/unique-profile-name.mjs?v=512',eventsModuleUrl).href).catch(error=>{profileNameModulePromise=null;throw error;});
+    if(!profileNameModulePromise)profileNameModulePromise=import(new URL('../tools/unique-profile-name.mjs?v=513',eventsModuleUrl).href).catch(error=>{profileNameModulePromise=null;throw error;});
     const {claimProfileNameWithLegacyBridge}=await profileNameModulePromise;
     const result=await claimProfileNameWithLegacyBridge({registryMode:publicNameRegistryMode,tx,db:d,accountId,ownerUid,previous,requestedName,isNameAllowed:name=>!moderationDecision(name).blocked});
     if(result.legacy)legacyNameTransactions.add(tx);
@@ -5135,7 +5135,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
     // Events have separate cards; never decorate the ordinary version of a track.
     document.querySelectorAll('.sq-weekly-title').forEach(title=>title.classList.remove('sq-weekly-title'));
   }
-  const recordPlacementModuleUrl=new URL('../tools/record-placement.mjs?v=512',eventsModuleUrl).href;
+  const recordPlacementModuleUrl=new URL('../tools/record-placement.mjs?v=513',eventsModuleUrl).href;
   let recordPlacementUi=null,recordPlacementUiPromise=null,recordPlacementWarningShown=false;
   let recordPlacementOverallKey='',recordPlacementOverallPlacements=null,recordPlacementOverallSnapshot=null;
   let placementSnapshotGeneration=-1;
@@ -5721,7 +5721,7 @@ const q0='7f2a',q1='b19e',q2='d44c',q3='9a01';
         await runFirebaseTransaction(d,async tx=>{
           const snap=await tx.get(profileRef),previous=snap.exists?snap.data():null;
           if(previous){
-            if(!profileNameModulePromise)profileNameModulePromise=import(new URL('../tools/unique-profile-name.mjs?v=512',eventsModuleUrl).href).catch(error=>{profileNameModulePromise=null;throw error;});
+            if(!profileNameModulePromise)profileNameModulePromise=import(new URL('../tools/unique-profile-name.mjs?v=513',eventsModuleUrl).href).catch(error=>{profileNameModulePromise=null;throw error;});
             const chosen=await (await profileNameModulePromise).claimProfileNameWithLegacyBridge({registryMode:publicNameRegistryMode,tx,db:d,accountId,ownerUid:previous.ownerUid,previous,requestedName:replacement,isNameAllowed:name=>(isReservedOwnerName&&name===requestedClean)||!moderationDecision(name).blocked});replacement=chosen.name;
             tx.set(profileRef,{name:replacement,nickname:replacement,updatedAt:createdAt},{merge:true});
           }
@@ -8013,7 +8013,7 @@ function rankingScopeMarkup(category,scope='total'){
   function loadRankingDisplayPolicy(){
     if(rankingDisplayPolicy)return Promise.resolve(rankingDisplayPolicy);
     if(rankingDisplayPolicyRequest)return rankingDisplayPolicyRequest;
-    rankingDisplayPolicyRequest=import('./tools/ranking-display-policy.mjs?v=512').then(module=>{
+    rankingDisplayPolicyRequest=import('./tools/ranking-display-policy.mjs?v=513').then(module=>{
       rankingDisplayPolicy=module;
       if(isElementVisible(document.getElementById('overallLeaderboardPanel')))
         renderEntries(overallEntriesCache,overallLoadState,{preservePage:true,quietRows:true});
@@ -8052,7 +8052,7 @@ function rankingScopeMarkup(category,scope='total'){
   function loadFieldRpModule(){
     if(fieldRpModule)return Promise.resolve(fieldRpModule);
     if(fieldRpModuleRequest)return fieldRpModuleRequest;
-    const request=import('./tools/field-rp.mjs?v=512').then(module=>{
+    const request=import('./tools/field-rp.mjs?v=513').then(module=>{
       fieldRpModule=module;
       if(overallCategory==='field'&&isElementVisible(document.getElementById('overallLeaderboardPanel')))
         renderEntries(overallEntriesCache,overallLoadState,{preservePage:true,quietRows:true});
@@ -8064,7 +8064,7 @@ function rankingScopeMarkup(category,scope='total'){
   function loadAverageScopeSource(){
     if(averageScopeExtraIds)return Promise.resolve(averageScopeExtraIds);
     if(averageScopeSourceRequest)return averageScopeSourceRequest;
-    const request=import('./tools/ranking-scope-model.mjs?v=512').then(module=>{
+    const request=import('./tools/ranking-scope-model.mjs?v=513').then(module=>{
       averageScopeExtraIds=module.SCOPED_AVERAGE_EXTRA_TRACK_IDS;
       if(overallCategory==='average'&&isElementVisible(document.getElementById('overallLeaderboardPanel')))
         renderEntries(overallEntriesCache,overallLoadState,{preservePage:true,quietRows:true});
@@ -8257,7 +8257,7 @@ function rankingScopeMarkup(category,scope='total'){
   let opponentPresetModule=null,opponentPresetPromise=null,opponentPreset=null;
   function ensureOpponentShortcut(){
     if(opponentPresetPromise)return opponentPresetPromise;
-    opponentPresetPromise=import('./tools/opponent-presets.mjs?v=512').then(module=>{
+    opponentPresetPromise=import('./tools/opponent-presets.mjs?v=513').then(module=>{
       opponentPresetModule=module;opponentPreset=module.loadOpponentPreset(localStorage);return module;
     }).catch(error=>{opponentPresetPromise=null;log('warn','[GHOST-SHORTCUT]',String(error?.message||error));return null;});
     return opponentPresetPromise;
@@ -8299,7 +8299,7 @@ function rankingScopeMarkup(category,scope='total'){
     let filteredIds=[];
     if(value?.mode==='filters'){
       await ensurePersonalFilters();
-      const core=await import(new URL('../tools/filter-groups.mjs?v=512',eventsModuleUrl).href),source=personalFilterDataSource();
+      const core=await import(new URL('../tools/filter-groups.mjs?v=513',eventsModuleUrl).href),source=personalFilterDataSource();
       const data=requested?{...source,boards:[...source.boards.filter(board=>board.trackId!==trackId),{trackId,entries:rows,complete:true}]}:source;
       const result=core.filterGroupRows(rows,{...personalFilterRuntime.getFilter(),enabled:true,scope:'all',mode:'normal'},
         {...core.prepareGroupFilterData(data),trackId,complete:(id,kind)=>kind==='track'?data.boards.some(board=>board.trackId===id&&board.complete===true):snapshot.complete===true});
@@ -8345,7 +8345,7 @@ function rankingScopeMarkup(category,scope='total'){
   }
   function ensurePersonalFilters(){
     if(personalFilterPromise)return personalFilterPromise;
-    personalFilterPromise=import(new URL('../tools/filter-runtime.mjs?v=512',eventsModuleUrl).href).then(module=>{
+    personalFilterPromise=import(new URL('../tools/filter-runtime.mjs?v=513',eventsModuleUrl).href).then(module=>{
       personalFilterRuntime=module.createFilterRuntime({storage:localStorage,getData:personalFilterDataSource,onChange:personalFilterChanged});
       window.__pt062PersonalFilters={apply:applyPersonalFilters,open:openPersonalFilterMenu,revision:()=>personalFilterRuntime.getRevision(),active:()=>personalFilterRuntime.active(),state:()=>personalFilterRuntime.getFilter(),button:personalFilterButton};
       refreshPersonalFilterButtons();return personalFilterRuntime;
@@ -8365,8 +8365,8 @@ function rankingScopeMarkup(category,scope='total'){
   async function openPersonalFilterMenu(show=true){
     await ensurePersonalFilters();if(!personalFilterRuntime)return;
     if(!personalFilterMenu){
-      if(!document.getElementById('personalFilterCss')){const link=document.createElement('link');link.id='personalFilterCss';link.rel='stylesheet';link.href=new URL('../tools/filter-menu.css?v=512',eventsModuleUrl).href;document.head.appendChild(link);}
-      const [ui,core]=await Promise.all([import(new URL('../tools/filter-menu.mjs?v=512',eventsModuleUrl).href),import(new URL('../tools/filter-groups.mjs?v=512',eventsModuleUrl).href)]);
+      if(!document.getElementById('personalFilterCss')){const link=document.createElement('link');link.id='personalFilterCss';link.rel='stylesheet';link.href=new URL('../tools/filter-menu.css?v=513',eventsModuleUrl).href;document.head.appendChild(link);}
+      const [ui,core]=await Promise.all([import(new URL('../tools/filter-menu.mjs?v=513',eventsModuleUrl).href),import(new URL('../tools/filter-groups.mjs?v=513',eventsModuleUrl).href)]);
       personalFilterMenu=ui.mountFilterMenu({document,root:document.body,storage:localStorage,
         getRows:()=>personalFilterDataSource().profiles.map(row=>globalThis.__polytrackNamePolicy?.publicRacerRow?.(row)??row),getTracks:personalFilterTracks,
         onOpponentShortcut:button=>void openOpponentShortcutMenu(button),
@@ -9260,7 +9260,7 @@ function rankingScopeMarkup(category,scope='total'){
     const base=new URL(eventsModuleUrl),url=new URL(selection.trackUrl);
     let code;
     if(url.origin===base.origin){
-      const {readKodubPracticeTrack}=await import(new URL('../tools/kodub-practice-track.mjs?v=512',eventsModuleUrl).href);
+      const {readKodubPracticeTrack}=await import(new URL('../tools/kodub-practice-track.mjs?v=513',eventsModuleUrl).href);
       const match=/\/assets\/([a-f0-9]{64})\.track$/.exec(url.pathname);
       code=await readKodubPracticeTrack({id:selection.trackId,codeHash:match?.[1],trackUrl:url.href},{decode,baseUrl:base.href,isCurrent:current});
     }else code=await kodubAdapter.readLiveKodubTrack(selection,{brokerUrl:rankedBrokerUrl(),fetcher:rankedWeeklyFetch,decode,isCurrent:current});
@@ -9393,7 +9393,7 @@ function rankingScopeMarkup(category,scope='total'){
     if(kodubTrackHistory.has(id)||id===nativeWeeklySelection?.trackId){
       const record=kodubTrackHistory.get(id);
       if(!record?.trackUrl)throw Error('This weekly track is not included in the saved track files yet.');
-      const {readKodubPracticeTrack}=await import(new URL('../tools/kodub-practice-track.mjs?v=512',eventsModuleUrl).href);
+      const {readKodubPracticeTrack}=await import(new URL('../tools/kodub-practice-track.mjs?v=513',eventsModuleUrl).href);
       const code=await readKodubPracticeTrack(record,{decode:value=>__pt062WebpackRequire()?.(9117)?.A?.fromExportString(value),baseUrl:eventsModuleUrl,isCurrent});
       if(!isCurrent()||!code)return false;
       return await importRankedTrackCode(code,isCurrent);
@@ -9536,7 +9536,7 @@ function rankingScopeMarkup(category,scope='total'){
     if(Date.now()<plannerScoringRetryAt)return Promise.resolve(null);
     const epoch=profileSnapshotEpoch;
     const request=Promise.all([readPublicSnapshotBackup('overall-manifest'),readPublicSnapshotBackup('overall-results'),
-      import('./tools/planner-scoring-source.mjs?v=512')]).then(async([overall,packed,module])=>{
+      import('./tools/planner-scoring-source.mjs?v=513')]).then(async([overall,packed,module])=>{
       const index=await module.buildPlannerScoringSourceFromManifest(overall,packed);
       if(epoch!==profileSnapshotEpoch)return null;
       plannerScoringIndex={...index,epoch,updatedAt:overall.updatedAt};return plannerScoringIndex;
@@ -10618,7 +10618,7 @@ function compactPlannerEvidenceLabel(action) {
   }
   function openRankedProfile(userId){
     if(deferProfileHubRefresh(document.getElementById('overallProfileContent'),userId))return;
-    if(!compactProfilePresentationLoad)compactProfilePresentationLoad=import('./tools/profile-compact-presentation.mjs?v=512').then(module=>{
+    if(!compactProfilePresentationLoad)compactProfilePresentationLoad=import('./tools/profile-compact-presentation.mjs?v=513').then(module=>{
       compactProfilePresentation=module;
       const current=document.getElementById('overallProfilePopup');
       if(current?.dataset.profileUser&&isElementVisible(current))openRankedProfile(current.dataset.profileUser);
@@ -10946,7 +10946,7 @@ function compactPlannerEvidenceLabel(action) {
     const isCurrent=()=>snapshotUpdateRequest===job&&!job.controller.signal.aborted&&origin?.isConnected&&origin===document.getElementById('overallFreshness')&&isElementVisible(document.getElementById('overallLeaderboardPanel'))&&!['overallHelpPopup','overallProfilePopup'].some(id=>isElementVisible(document.getElementById(id)));
     let module;
     try{
-      module=await import('./tools/snapshot-update-check.mjs?v=512');
+      module=await import('./tools/snapshot-update-check.mjs?v=513');
       if(!isCurrent())return;
       snapshotUpdateChecker||=module.createSnapshotUpdateCheck();
       const generation=Number(/public-snapshots([0-9]+)\//.exec(document.querySelector('meta[name="polytrack-snapshot"]')?.content||'')?.[1]);
@@ -11300,7 +11300,7 @@ function prepareOverallFirstPreview(value,normalize,{model,schema,averageFinish,
 
   function rankedFetch(url, options = {}) {
     const headers = new Headers(options.headers || {});
-    headers.set('X-PolyTrack-Revision', String(512));
+    headers.set('X-PolyTrack-Revision', String(513));
     return observedWorkerFetch(url, {...options, headers});
   }
 
@@ -11458,7 +11458,7 @@ function prepareOverallFirstPreview(value,normalize,{model,schema,averageFinish,
     if(Date.now()<localOverallInitRetryAt)return null;
     if(!localOverallControllerPromise)localOverallControllerPromise=(async()=>{
       const readerPromise=publicSnapshotReaderPromise||readPublicSnapshotBackup('snapshot-meta').then(()=>publicSnapshotReaderPromise);
-      const [module,reader]=await Promise.all([import('./tools/overall-local-controller.mjs?v=512'),readerPromise]);
+      const [module,reader]=await Promise.all([import('./tools/overall-local-controller.mjs?v=513'),readerPromise]);
       if(!reader?.packageInfo)throw Error('Static package information is unavailable');
       localOverallReader=reader;localOverallObservedAccount=activeRankedAccountId();
       localOverallController=module.createLocalOverallController({storage:localStorage,read:(...args)=>reader(...args),
@@ -11554,8 +11554,8 @@ function prepareOverallFirstPreview(value,normalize,{model,schema,averageFinish,
     return false;
   }
   function ensurePublicSnapshotReader(){
-    if(!publicSnapshotReaderPromise)publicSnapshotReaderPromise=import('./tools/public-snapshot-client.mjs?v=512').then(async module=>{
-      const recoveryModule=await import('./tools/snapshot-metadata-recovery.mjs?v=512');
+    if(!publicSnapshotReaderPromise)publicSnapshotReaderPromise=import('./tools/public-snapshot-client.mjs?v=513').then(async module=>{
+      const recoveryModule=await import('./tools/snapshot-metadata-recovery.mjs?v=513');
       const reader=module.createPublicSnapshotReader({baseUrl:new URL(document.querySelector('meta[name="polytrack-snapshot"]')?.content||'./public-snapshots/',document.baseURI),packed:Boolean(document.querySelector('meta[name="polytrack-snapshot"]')),bootstrap:true,optimizedIndex:true,eventPackage,publication:module.readSnapshotPublicationMeta(document),prepareRecording:ptPrepareGatedRecording,beforeGenerationChange:allowSnapshotGenerationChange,onPlaybackFailure:detail=>{noteDeveloperEvent('replay',detail.code);console.warn('[PolyTrack replay] '+detail.code+': Saved replay unavailable. Check for a newer snapshot or try again.');},onRead:metric=>noteDeveloperEvent(metric.source==='memory'?'cache':'snapshot',String(metric.kind).toUpperCase(),metric.durationMs,metric.source==='failed'?0:200),onGenerationChange:()=>{
         nativeRecordingEpoch++;nativeRecordingMemory.clear();nativeRecordingRequests.clear();nativeRecordingRetryAt.clear();
         invalidateNativePartialReplay(true);
@@ -11650,7 +11650,7 @@ function prepareOverallFirstPreview(value,normalize,{model,schema,averageFinish,
       if(!contentType.includes('application/json'))throw new Error('Ranked edge was replaced by a network filter');
       let payload=await response.json();
       if(payload?.pagination){
-        const {completeRankedSnapshot}=await import('./tools/ranked-live-snapshot.mjs?v=512');
+        const {completeRankedSnapshot}=await import('./tools/ranked-live-snapshot.mjs?v=513');
         payload=await completeRankedSnapshot(payload,{saved,kind,trackId,endpoint,fetchImpl:rankedFetch});
       }
       clearRankedEdgeFailure();
@@ -12623,6 +12623,27 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
     old?.cancel();
     return ticket;
   }
+  // Gen 104: only these published runs have a confirmed discrepancy between
+  // the track row and its recorded paint. Never replace profile or local styles.
+  const recordedPaint104 = new WeakMap();
+  let reviewedPaint104;
+  async function bindRecordedPaint104(rows,entries,track,pin){
+    if(pin?.generation!==104||pin.indexSha256!=='d9ad8437a7832234aae5744908fed71012527a7db97ba520107fe7e8e1af0df4'||entries.length!==rows.length)return;
+    if(track!=='5803f9e963625804e3de3246d043dc7dde847aa32e991f7f7326b0453f1fa038'&&track!=='7eac4fee1111152cfba4d3737410264ca0f22c7f5a2211e79f0099589b8b48c0')return;
+    const proofs=reviewedPaint104??={"1794783929109912":["894bbabfb75294d0e6365048143bee97b5c41e5e643621ff7c9800c3d757df92","AAAAAAFrQ____xMTE2ZmZg"],"1794411685637296":["2f213ce2f499aa5ffcbed8b2e5e40a27446b4848d8cdd9eaead582f53c24e114","AAAAADspRP___xMTE2ZmZg"],"1793282933974043":["fc62238e364ebb1b3d429f19cca4b2d1bbbb963d4081178ccd25918c870adb23","AA4KAwAAYTQAIAgILBcXIQ"],"1793013911534822":["6311d33df9f696b5e56b3cf8f78095cce5827151a55c5035b8c697291044f1b5","AAAAAEwUGv___xMTE2ZmZg"],"1794082025868175":["5ac425d455130237327741e07cb08e163e6ac6018cecf5040dbe467187e5e296","AAAAAAUXYv___xMTE2ZmZg"],"1795017930950848":["6e5c2de75c194039c4b369c1dbf459440aa6196c28a6c7f2448b50ab815ded46","AAAAAAItLP___xMTE2ZmZg"],"1794711278292600":["91725dda5124d2674bf7eb534697eac4c821640e3de6a2fa25f5a8c142bc4491","AAAAABwJBv___xMTE2ZmZg"],"1793034683973053":["8ac04dbccf582f40889bb112e1d99ec3b799fd726b1154a10f7f39400b78d7ec","AAAAACkmGf___xMTE2ZmZg"],"1794417176930387":["f981821b31d21e11821d2a68278a207f65bbd544c4b665873f63e537deb72f6a","AAAAABMChf___xMTE2ZmZg"],"1794410272550413":["9b90058a9f7da6c359d6e9c236dd622eab4af00b744bd9f25efe07e40dffb3a1","AAAAABkPGP___xMTE2ZmZg"],"1792685307316109":["359b1fedf8ec28cc31d023235a2c00758e5bf38be24a618169cf4e8c55baac7a","AAAAAElBPf___xMTE2ZmZg"],"1793187727026623":["1d021794890e6e16e6a9b90d3a6ae96884948c8c97347a0023e59af448c2cd8e","AAAAAAVCSv___xMTE2ZmZg"],"1793021794050290":["5b3daa97ea7ed2c7084c60e72384b38666e685c736e5ca9633a0001ad054713f","AAAAAGMQLf___xMTE2ZmZg"],"1794242870858421":["7ef2fcae7d61dc740354efd0f9b15b65857aa31f7040568055495ab71ff8e99f","AA4KBQ0EAzg4_wcEATg4_w"],"1794188097184554":["45d54d0abe00428d0d6f8945c414384529fbe708f94b40eb9cfee0625f9a6adb","AAAAAC4fFv___xMTE2ZmZg"],"1794410383239264":["f9bc2a66f2a7d843124cc11fb8bd1ef7e3174c36959ab0c8bb2a795fef6c952d","AAAAAGgHQP___xMTE2ZmZg"],"1795012251218559":["577bf21b0c303662b3d7047db822a38e14966ebed765fba186102d96d954e168","AAAAAGsCP____xMTE2ZmZg"],"1793277519718538":["cb56ca493fe87767a250dfd9e6a58af5f23798a94cf0fb2f26368e11d1bdf260","AAAAABUTJf___xMTE2ZmZg"],"1792988287721608":["a02ef1a064850261a6fb84d9c7b7fa2fc77b7ed7caa25d9728064a005da1c011","AAAAADFtK____xMTE2ZmZg"],"1793281904618872":["3993272aa77a026286e652ab72eb866dabae9b28ad871db1cab6c1f9898dc386","AAAAAEo3JP___xMTE2ZmZg"],"1794408220682522":["30cdfb5266fe09b1346b1dd8f95393a3f5bebb7e796b2097cff7cf20ca8928e4","AAAAAA5wCv___xMTE2ZmZg"],"1793035104845771":["77bdd4b1b71c311ee4922226cb31cbe7a803c54bf7ddbfbb68ebb80925f719f5","AAAAAAyAEv___xMTE2ZmZg"],"1793878319591484":["912cb22f592bc0cf846ee0901559afec556478de18f09008e085f52b0b5f9672","AAQFA______mAP_____vAA"],"1794588766939843":["c6d5e58b97777d934f95d84fdbc6050b175569633fc89155cf2ddc14f9802254","AAAAAAAAAAAAAAAAAAAAAA"],"1792676525970504":["cd7771ecb2c723d1fd2bb54a3f145b16ee9d96ddc2cfee01c09002495256c374","AAAAAEkxOf___xMTE2ZmZg"],"1795024808922001":["bd2ebb14e005b0afa2346d305d04def72440b350ee039e39dc94f8087863a5a7","AAAAABQcAv___xMTE2ZmZg"],"1794328025948517":["7a120596d41c38bc0fec4a61f570fba127018102d60646ad8c2f4987d4c5c49c","AAAAAB5vGP___xMTE2ZmZg"],"1794843226554099":["448703b1f95529bdb332e4e4d685c8066051015e178feaa066772446d7bafd33","AAAAAFUClP___xMTE2ZmZg"],"1793098241513785":["4b3639b8725491e16d8d5bcd804af5787ad6691520274e382cf017503ccbe681","AAAAADQWAP___xMTE2ZmZg"],"1793018737133697":["f4ab872cf0ad93fce427e58e8232dde1c47e4517fd6c7f50dca5f1ce5f297b14","AAAAAD1aWP___xMTE2ZmZg"],"1794952292785531":["359ba2d8e4468067dc2b2d4ecc89af6212ab4bcad45186763d0e921c37e3e9e1","AAAAABwcIP___xMTE2ZmZg"],"1794327000146841":["cb72419325d1ffded9cd0619322ad8f5937ef78b17cbdbce82acfa503f713ad0","AAAAADUldP___xMTE2ZmZg"],"1794796917487830":["6233d8ddcd48822f9639de928d4e862a27782578f9c7a40c96dbe8555b34a334","AAAAABEUIv___xMTE2ZmZg"],"1794929914401133":["77161cd1ceb5284cc893916b08bfe93e7a9465654e1720eda3ac37ec27c0e631","AAkAAAAA_wD2_wAA_wD__Q"],"1794852255042486":["028f71483c44baaa964bac9c7f6988cb279d83387c255186b884e9963c57d587","AAAAAG0maf___xMTE2ZmZg"],"1794237612481149":["c9a47b70861b6aa30e98e249d26f799ee82833d7c835a26c8d2276716d7aa73d","AAAAADo2MP___xMTE2ZmZg"],"1794581257477072":["e5385a5665d553c83a3cebed01dc202c3d06a48433967f977dd12cc3594b0d79","AAAAAFNcLf___xMTE2ZmZg"],"1794318770737820":["88bbcdd2d42878bd952f8a5780482239f85b7ecd02d1dff12a0eb079ddb3f910","AAAAAD1cPP___xMTE2ZmZg"],"1792572128529160":["01148753ee60fde68dc9fc6433e60a28fcca8eea5781857245d2eb6cd33f5a0f","AAAAAHMHgP___xMTE2ZmZg"],"1793102604920115":["8aa51e0e1251e4a1f64fe2a311ccd05bf9712f83e30e0ea15efb6d6320f3a597","AAAAAGMAP____xMTE2ZmZg"],"1792756729414351":["1155e959b9b993351a18fc992a9cee65eba4eee8fac2bd4a2868dfc565d55376","AA8LAgAAAAQE_wAAAAAAAA"],"1793635433572247":["81ae0060a938e01e37c5545576b8d2126d2ea0cb4c333fad4793ffa8c9c4868a","AA8BAgAAAABL_wAAAABL_w"],"1794321128822687":["4fe6f5e7a2bf81bf5c2cf68759dc32f60860e981e7dd8d691b80adddbb4aa13f","AAAAAA5IG____xMTE2ZmZg"],"1793803798923549":["18a5407f842d8cea2aecca0dc402edc9d32c0864d81b9b4efa0a9602f1e7b009","AAAAAFdTAP___xMTE2ZmZg"],"1794405912802416":["688aeb47ff3fc71cdea7bb7a60cdfe546208731484800d20babbe6dfb07df140","AA8GBQAAAAAA_xMTEwAA_w"],"1793191505701658":["eba92fbcf2a50811f87ef58120a1d1dd79e8bae6e1620f2c22f1fd5b8f8546ac","AAAAABdFT____xMTE2ZmZg"],"1795103969606729":["d59e1f5f8d76fbc49e14be9617494f517d950ae9c450294024bd35a70fe0ab55","AAAAAGkBkP___xMTE2ZmZg"],"1792685363430578":["eaf42e17f9b0094a2a7eb6be2c410769b3aa12da69aa60f72823018acc63dac2","AAAAAGAgN____xMTE2ZmZg"],"1793020944640960":["2bd47cbcdb984f01741b9bae29ad2a099ee9c5c0cc26158f8208f0b8a569e257","AAAAAEUQV____xMTE2ZmZg"],"1794321541124863":["b451eecd2e638d73c850305c217d2cc13f91da2f16b845ab982f6fcbc7cb113c","AA8AAP____8AZQAAAP8AZQ"],"1794314312641499":["5f5bac99c39305265f75e2db89dd2cbe81da7d2194e4ec825180b3513867df85","AA4GAgAAAHRzbAAAAGZmZg"],"1795279904706920":["9daa20a019c6902b7a64166b1ec0dfd04f8284158083011fa925614773189b05","AAAAAAmMH____xMTE2ZmZg"],"1794924524800106":["b5d928f541ea1ef7c7eed3176896a9157f6dd574f1b673641070ae305e392e71","AAAAAA8oPf___xMTE2ZmZg"],"1794504098557230":["567d2874060b9df249070b552f25e964938687b721179575e9388b6419a6ba46","AAAAACpsKf___xMTE2ZmZg"],"1794936950491600":["ab58709c9ade033d81a0f39277f1fe5abf7f0d180170fc143f1a55a873a0b2d3","AAAAABs4ff___xMTE2ZmZg"],"1794674561776296":["170b9f9c0b535c4ba28a3380e5884e8a2e3678d362a13ab085d8f29131679f39","AAAAACNlQv___xMTE2ZmZg"],"1793716186530410":["4be1f1a4f765807ec6cdc11176d3483736a1e2cd67d98029ed313f18e0115e4e","AAAAAIwFMv___xMTE2ZmZg"],"1794928154176743":["bc943598a3377bb51fb47d1f46f0d714cdc6834aedab7e8d3451a1ccfaab7d69","AAAAAB8LGv___xMTE2ZmZg"],"1794576657113233":["57facb7a105648794ae3672154508bb482194a745caad4982ec0bf24e47ed738","AAAAAIUCPP___xMTE2ZmZg"],"1795020140416342":["7a550dcaf3472941a65e229ea3953d6e0f7e0dcce5cd55c16906528b079814b8","AAAAALLVAAAAANXEAAAAAA"],"1795161884996433":["5f0375f7ba32b4d89d33c44b13b64d753d177c912c2da21b035358f9de13e6c1","AA8AAAAAAA4ODgAAAAAAAA"],"1794937476390865":["457e47870f4e88dd7fb5a261a405527a78b939c201e7f11969c5ff1bb7dc0974","AAkGAwAA_wAAAC4uLmFhYQ"],"1793978015536595":["4b41573d2eb20d9efbd11c6a0e88fb5af232ecf48df549b68ae0b1a802f53305","AAAAAAMtBf___xMTE2ZmZg"],"1794320260545398":["42c5fe1e83148383f3ba3beec2dee1a2163c0bf7573064a1757109b2768ea05f","AAAAAElMUP___xMTE2ZmZg"],"1793098511020184":["51c7ac119ac296360bdf4a22dd9f4c5a8c9a9ffa354e3c2b4d36bf1b2dfccfbb","AAAAAAlmTP___xMTE2ZmZg"],"1794840219990400":["f1e5ceb70ce9aaac75dde05446296c8e524342ddef49779e171f32b18e4ead5d","AAAAAIWRB____xMTE2ZmZg"],"1793285840005167":["533ca31049be44113610b149db57bb34f5436b80e16746599ce47d664c5632a1","AAAAAEM4Sf___xMTE2ZmZg"],"1795091927051227":["30b64dab00d7340db5e31d8e800c11c396c283b141410438b9bce792d93542d5","AAAAAAZJSf___xMTE2ZmZg"],"1793804356137379":["b17cd463ad584ff7642541f6bbb5369f7573c25f8edfcfc5f6ab635e1037dbbd","AAAAADwUAP___xMTE2ZmZg"],"1794414995418659":["58ed5b35b312668887d2f251ded4b8fffb256158aca8acb75fad1ae6e3a5c646","AAMIAv____9kCf___wAAAA"],"1793709492527315":["f0c7aeaf9ddfcb7704035255f6fb27c89f9aab30f08ac8aae2cc0c0b6ffc2fcc","AAAAADgpHf___xMTE2ZmZg"],"1793040125654150":["c7702c7e40281e8304b633042b3c9fccf9ddf0668333c01478095bb240d8ae03","AAAAACQvaf___xMTE2ZmZg"],"1795165495532596":["d42560e8500a31f900ff8c7d14e014a7d115296d38f59247ce6e5adbd4a44ab9","AAAAAHYbRf___xMTE2ZmZg"],"1795293494009310":["077832efed2c41270cbd28c84f8dff0f823f7cf225f6bcb2c9abe5b7f95c9b03","AAAAAGAElf___xMTE2ZmZg"],"1793636296406721":["ba808a58eb95eded3d082298ed905ab5da970afbad92adc95b62fe278d41df2c","AAAAABByT____xMTE2ZmZg"],"1794481355492466":["57abbfe1019770ebabbed6681298176fe2f9d72c64fb480893dbb9e20546d090","AAAAABcieP___xMTE2ZmZg"],"1794405898543271":["a0d438a52739ffa6102b6b8a7a3f84cb2a17a926b2e4780d3ae23523263bbd73","AA0GAjYiADExMa2trcjIyA"],"1794588301975580":["d963cf1f81d8d9181ca168fd04097f0fceae3045c193942cf8d19e04dd285615","AAAAAHsYT____xMTE2ZmZg"],"1793284696164237":["293d5cd2daeeeda38c86d783a712b5ee6d464c3490e60f688ac27901ef9564be","AAAAAAAAAAAAAAAAAAAAAA"],"1793881496227699":["2e7c65417ca0882d5f7c44234544d92b1b2fa6b48f9fbaef3af4bfae0143a146","AAAAAHkNIv___xMTE2ZmZg"],"1794932721729739":["678c9a5ff10d63afbe9ffbba43c0a81d4f90a70e097d465e912f61e119519d0d","AAAAADAjBv___xMTE2ZmZg"],"1795009461489471":["3a5f277af57f6b355e8ff215140dd131c3ffd18c8e492cf240eed5c241e996ae","AAAAAJMhAAcHCBMTE0cKAA"],"1793803341248340":["d5c95ff8380019c450cb9f422005949b9a5747704990d7dd769e520051b462df","AAAAAAZLkvYUBgAAAPwICQ"],"1793798088043820":["d5777f340a3b021376da3442a474db2c1b544feccbee193baacfbe7e140f8feb","AAAAAFAAav___xMTE2ZmZg"],"1793192465598560":["cc3bc5c49fe73f7d3b45363e9616823fe31baa05a9467177f9bc5307528bb267","AAAAAHAlB____xMTE2ZmZg"],"1793285283243918":["cf056714ce9c3cd932b8ea8ba84db2c234e183febff36370f5c454a5bf096b35","AAAAAEhDE____xMTE2ZmZg"],"1794235974603182":["9d8919b148e5cb1795bf5d7b2ef44f660d0b744ff3e697d6f9fe1ba73c6e752c","AAAAAAkFGP___xMTE2ZmZg"],"1794236462688721":["71815d362fc7fa5ff4ac7354a4774e68ba6cb3f7fd85036d48bee0c4ca28887a","AAAAACQ_Kv___xMTE2ZmZg"],"1794235523810485":["60e06f5b98b77ec60c6f1f8debe99218deb13198e0dcb9fbcd99be6a15db74d3","AAUAAgAAAAAA_wAAAP___w"],"1794578332763297":["20064e9b0e0c07654dd9ea63b813e1471f0e1bc5d1f250e23f326e5e8362b52b","AAAAACUAYP___xMTE2ZmZg"],"1795015050155153":["0fee55a35505dd82e8475495e5129b6855dd0541141b1b1e31d78abdb29dee34","AAAAABqJBv___xMTE2ZmZg"],"1794234345121084":["575e0a677c89b94c9097d55e56d2631313da3607e0ec6f3b5a2092088112ec1a","AAAAABodHP___xMTE2ZmZg"],"1794499202399810":["4c6f1dec69b79e3e2488ecc24cc97fb3083cade79dbedfa68fa35ff750ddcd97","AAAAAJVwA____xMTE2ZmZg"],"1791988543551026":["551a37898e94f544c09199d63779b59f429f4b2fe7be830000f6a755b7c4b73b","AA8KAwAAAPkA__8A0P8F2A"],"1793363698284814":["7ddd16625ef550fe7737d968118fddc3b69d74bbea2623b108eccd634cbd2ed9","AAMGA5mMLRISLRMTE2ZmZg"],"1793361819307257":["72f490142411c463b3613d826c4b06b0f49ac8d467f5def9e9f3625d4a43d52c","AA8ABgAAAAAA_wAAAAAA_w"],"1794844013518924":["92106ab6a8bc3e90787548bf1e66e4a712c8667d44f488271f2141a04a27b1a3","AAAAADMDOf___xMTE2ZmZg"],"1793891950338097":["d204cb6a273d37c91cb3ca4e09721cd1175122d2dd7cb4d7b602b7408a5a5b31","AAcCAwAAeHh4eAAAeHh4eA"],"1793886008010513":["ece36da3f879109e6ea29eadb85fd8af8904ad0e00a5cd540be1363f9c9b6be7","AAAAAFMMGf___xMTE2ZmZg"],"1794411272271252":["cfffb0164b38fb80852ef3c260a254c2ac0a9a4514c8a0bc23ff6750ce02c2cf","AAAAAGQFcv___xMTE2ZmZg"],"1793709121225481":["77957179b6bcbb6de4c73d1f1967e7a7b652dbf44456e49f19041d9d42ee5769","AAAAAGUyQ____xMTE2ZmZg"],"1794317738362599":["4ec72681df9d5271bdbfa2bee60baa1d3accc8334e99a41de3a403b2861f139d","AAAAAGMeQP___xMTE2ZmZg"],"1793024076709374":["e36c0129d27aab4f849501d02a9b96b1b1d03f3371edc4d946c500754ff2e31a","AAAAAHZaI____xMTE2ZmZg"],"1795190803745088":["7c652b89caa25fa8ff70cd946d5861d0984d1efbf175e68db0f3ccc9efe8d95d","AAAAADwVTP___xMTE2ZmZg"],"1795092481128100":["3de8ca4de293aa313ff11df03a31235e0d84373beecee7ab1d735b093d417064","AAAAAAAAAAAAAAAAAAAAAA"],"1794498654673746":["c9cddf030de290cf0099e9d97d95deffac75a3b9847b2381c9141aec4a487317","AAAAACk-JP___xMTE2ZmZg"],"1794578162333090":["20ad78237562529d560c87ce549dae68094755e3ace6c0b72c5e8b2844bef0af","AA4KAwtt4SoqeBMTE2ZmZg"],"1792722083946005":["56f965266c552291c789928974ed956166b32d18dde8be7309421eb74ae6548b","AAAAAAAAAAAAAAAAAAAAAA"],"1793363071401241":["36086fb61d699bee68541f3b5a260686aae378a35017e6fdb85a7a9b7db993c2","AAAAAIURJf___xMTE2ZmZg"],"1793279271364343":["c7d442f320bb8ac4328e4e2118d9407a9389d6f2245c0665f76314cc578dae14","AAAAAFwnAP___xMTE2ZmZg"],"1794927440024296":["f81d5d82ec5a0ad7211b3ce3a6e206688fa4143b2d392fbfb9a97ef192db929a","AAAAACwlVv___xMTE2ZmZg"],"1793782631247274":["74a72ec0cf2859d0d57421a1e16aafcbd63df94437de7b8c9ff0c36a363f0127","AAUGB1ECMAntNQsLDCoqKg"],"1793029352804587":["fd60ca9ca0aca228178586563f37ec456ab7f4144e08aa993b42c8dbdbf2c8cd","AAAAACgCO____xMTE2ZmZg"],"1793032299984625":["3b68ed744dfff3c7c285e383f5d9ac9e4243bf4a07a8a0e09b44ac1c6b5612a5","AAAAAE5AIP___xMTE2ZmZg"],"1792868775804459":["03eafcde4850bb7b9ab6606763f9b0e1d0a6483074f24fb41bdfb326ed985513","AA8KBwAAAP___wAAAP___w"],"1793036760949390":["ec4cbbfa0bb6566d1248fe982b583ce6297fda77275217f889cc19cf45147b54","AAAAAFRoCP___xMTE2ZmZg"],"1794318622387973":["9031fd7f66ae0873fef8c5a311bdc46c4ba5d45ae81ed0d573ad553ca5549aae","AAAAADdGYP___xMTE2ZmZg"],"1793274441307363":["7da51d1209731b3f76b85428108babc9240cd363adfc3a7ae7b952052d5be402","AAAAABgBbv___xMTE2ZmZg"],"1794853157047291":["1f7423af110a9e64d5d573adde0d643b501df1b5b3c2e7acbadcb9b562f1daba","AAsLAyyEAWcClxMTE2ZmZg"],"1794918900469501":["2c893600b0328c4cd225a386bc6b60aada72515d662da76927ed379cbfcf6ada","AAAAAAUcL____xMTE2ZmZg"],"1795186669194242":["6f5e47e4c73a46d519f3701875b63ae87b3e6305e7aa1178b1ef24a285023eb4","AAAAAC84Pf___xMTE2ZmZg"],"1794679006706634":["87e0785cced572c5a9530af33092c6ae4b7df15bde62205310395c8fe6070c8f","AAAAAP8ABQAA_____wAA_w"],"1792971981350066":["3ad96f7c1fc8b734297bb6fb3842260110632a93345b6250679c19eb1a98f427","AAAAAGZTIf___xMTE2ZmZg"],"1792002069738952":["4f8453522cf98675fab698cb604a8f59299af03f73a6801184d937132445cbd6","AAAAAEhPQv___xMTE2ZmZg"],"1794408995177454":["879a5cee361748802934886fad0c487b4c7fe67805249494953a0943bfe90a90","AAAAAHAcFf___xMTE2ZmZg"],"1794416945077241":["f2f3d37bd0540edd59266e0b2c5c8a51063a688aba8edeff8ff35a729b93f3a6","AA0AAyMjIx4epxMTE2ZmZg"],"1794241631098068":["41e7388638f63af64d10a8ceaea1fa1b1fdc4c46239c38bd674807aa22652c43","AAAAAGQidv___xMTE2ZmZg"],"1794918544370568":["3261d4f36ad104227ac78d28b755c8dc315c6173fddcceaf42b25b97aae2c248","AAAAADIAAf___xMTE2ZmZg"],"1794495622830425":["973e7302633863350c4d1a56d4af2bf5c6cf2cab5904d9e688ea108023c96c42","AAAAAAAAAAAAAAAAAAAAAA"],"1794169081289068":["1dcda1a7b8fe1c833ffd3527ee13d3920ec6b026868a22e6ac043a328e9885f1","AAAAAE04Tv___xMTE2ZmZg"],"1794937164264786":["fed0b0a9ae30319c386caad6531897d9ef79f3fa3785081fcb5e5605791de460","AAAAACNmCP___xMTE2ZmZg"],"1793274879342727":["6884c355cbd3dd06d6f3061d44f50954dde085964ea9c2e219c8dabdbc7cb403","AAAAAEpDG____xMTE2ZmZg"],"1793108410531335":["6c7ec7b24f06ffa8d7d854a84d1aba9412ab983f5efbb5e3686452f45486005b","AA4KA1gVSCZ8dwAAAP___w"],"1794404054642107":["444ba59b9504b8e0e75785ef07331e496e315f6683b80a45ffb9b22610af65eb","AAAAAP9DAAL_AP8Atf-VAA"],"1794327181179002":["6fac37b632f340e2ff6fb8d84f687ddcc7d173e93c3e1b18901f89ba4a9445b8","AAMGAwAAYPb_kQAAAGZmZg"],"1794404755263907":["41ed0429eaeedae13be0dd14fb56e6893d885ef61b42a216636640160d758ecd","AAAAAHkBSv___xMTE2ZmZg"],"1792572963788252":["01a749ddde67686ecb2ea26a71d0a60062897e736922fa479d11de968107c16a","AAAAADpJX____xMTE2ZmZg"],"1793108475936325":["907b79bc9d7b1c91ed65b51e8b10c2c5aef6899d07f4f570f4df203c5d9cde7b","AAAAABGIHP___xMTE2ZmZg"],"1794506866307656":["d5506c5ccb228cb631a5ac3ce0ec3633c14837aa63c0a3daef70b669096a4d94","AAAAAA5QC____xMTE2ZmZg"],"1793191000059290":["8e0cae5882083ee3dd80e5005624bca36a434e762f9133d7cb206dd652949689","AAAAABQ1K____xMTE2ZmZg"],"1794848125107805":["32452be4f22f4379b3e77486b814d9e836f38539832121dd178f121afd2bf0f3","AAAAAP___4ArAP8AB____w"],"1794580828315256":["58cf98f46109ec566793b33a29191a7f07daf6904033286a8766197e5d70e72c","AAAAAFBIP____xMTE2ZmZg"],"1792583939781145":["65d757a9df6d188c156e147a891929a780bf53db8e9c6d99d3626ae817120feb","AAAAAC8KA____xMTE2ZmZg"],"1793195976294510":["cbab27a5550ee7ea84e651c94d7918ea0619021a0c763eaa764284d258ce12fd","AA4LBwAAAAAAAAAAAAAAAA"],"1794326737069609":["da2080d21a909dcc75d71f865ee6734e9b6fee8d3021520dba1216690c94be7f","AAAAAIEAg____xMTE2ZmZg"],"1793361118714292":["c616d58722a29ef941f11dc6465f070afe5ffb8421fe39266ef80a4338fcee26","AAAAABAFZv___xMTE2ZmZg"],"1794407914394871":["ecbe76df509934c02a013db028ee508b173b7b903a93e5d9ac4ec4bf1baf95bb","AAAAAG5QAf___xMTE2ZmZg"],"1793031253635938":["5f390501f49119d860067ff18787fc98f91a0d102f7d6c3935a22234195c645a","AAAAAA42D____xMTE2ZmZg"],"1793621026719363":["6fcdf82e204b0dffd8d0f5520634a8b5c86721863e886601fb1bc30ad641b1d5","AAAAABgMMf___xMTE2ZmZg"],"1794698935874217":["e250b31875b3b803b3ef16b0d3a603eeaeef08564c411a85a205646e21b1970b","AAAAAFc4Xf___xMTE2ZmZg"],"1793030874319557":["010d525958e4da9d7d3c916126cef6ed409e50bb0143fa4d7d8a8761a1252552","AAAAAIMtBP___xMTE2ZmZg"],"1794847256011961":["4edeb3b63e369fdbb59b93f6c8afbd1cda3a5b7abf9aa2a5fe0bb9005fbe5a00","AAAAAA6KM____xMTE2ZmZg"],"1793635687240316":["e85d03fca41d23a74a439fb0f8b7e98ab2853dd3927f9ae5669ce4c8d43150df","AAAAAB4pTf___xMTE2ZmZg"],"1793028619851974":["140e0e90f86c345975aa22be647fd48fd75ccde00c7067d64297e399ff3e3faa","AAAAABoRAP___xMTE2ZmZg"],"1792767608443024":["6557ecf7c24ada5e6c23821e5c7df6d4c3da3ad60c7f6ffa4a979e8b60a3e425","AAAAAFhRPv___xMTE2ZmZg"],"1793368340323964":["c3c280e9cbb48de8e044bcb01d9f26eee61657e2f9d721f0282280182da82544","AAAAAEEZG____xMTE2ZmZg"],"1793193238967117":["8fc0468c568fa33b80f36ed088d9c22e8b213497af4055c80be7c73394965542","AAAAADIUhP___xMTE2ZmZg"],"1794802363267971":["7b419c6ffbfc409ac448e66475b70afd9e89fe6af1e3c70bf5e9acc99fe21923","AA4AADMvIOrqdBMTE2ZmZg"],"1793710004791373":["ba793bfdd2b4d5e30062ce6c2850e1be8088ae6545bd8f6746585c84e2b6e266","AAAAAJUEKv___xMTE2ZmZg"],"1793285070151758":["d9fd46fc2c0454f4cabf88198e261a40fa91a73c073cb8ec19bbf8c594ca37c3","AAAAAF8hAf___xMTE2ZmZg"],"1794924792479078":["4baa7dbc2136aa893ba8cbbe61883b0caef075b537d58cacbc4dde5381f8dff5","AAAAACI6AP___xMTE2ZmZg"],"1793536579011933":["3989d158cc248b7c5632b845bf00e395575d4f8b26cdf4eb91c2c67c478b1c7a","AAQFAgAA_wD-_________w"],"1793018607763414":["17d2aaca71613f9d7e290082a91d34444ad26f6a870ce8bdee93774dad5e7afe","AAAAAGIAf____xMTE2ZmZg"],"1792669879696434":["567d6800f0a2278b82f8d424ae802e534f5685ce9fb25dcd7394d758bd976177","AA4GBIeLA24GYpuoDhYXEA"],"1793025634699111":["4d3ff51961e54775212b31911820d2b744b16ded8250dcdfc87641c675638592","AAAAAGMQLf___xMTE2ZmZg"],"1793098567978567":["118738fc5d12e39b5b5b71c00701198337a560f3cc3ed8758cbc374700410412","AAAAADQWAP___xMTE2ZmZg"],"1793102786893388":["0745c0739b5a6be001cdd6e5d2278761c8043cce241d46a7729f16cee838bb14","AAAAAGMAP____xMTE2ZmZg"],"1792760215786699":["8831876432f08b58bd4ed75f0067f2257b42977c03879a7a16c8933b2bde11e5","AA8LAgAAAAQE_wAAAAAAAA"],"1792685541789795":["94899e44d59ba7caa3f9019f9daca7759c3cb5f53fb6584495bbc42f9c928bde","AAAAAGAgN____xMTE2ZmZg"],"1793021033113957":["3082214cd85bab441ea7e58f99e58d80eda2f098b5e81019b013047b0ee9e366","AAAAAEUQV____xMTE2ZmZg"],"1793092272319644":["e96beea73e47c74d230d63fa77660ddee10cc25582dba6be51465074822996e6","AAAAAAAyZP___xMTE2ZmZg"],"1793036898073880":["6587d46c9a13614417d5b720fd8bf4ade65e0f48094c96d050cfe703be14baf7","AAAAADYrKv___xMTE2ZmZg"],"1793004719753335":["ec8389c026c468ae169023dc5cf6fd43cc0354fccdd35250fca55b0c468e6731","AAAAAAlmTP___xMTE2ZmZg"],"1792601803062414":["670d8eb1ab89e971ed105c3f00afe40a7bfc7ace561f019f8143307a8ed766f5","AA0IBwAAACUlJRMTE21tbQ"],"1793191327462952":["8a92cad82eb9510b795d51ded33ebb47c49cd5598248f2bb14efb90320d97d0d","AAAAABByT____xMTE2ZmZg"],"1791563056852621":["2aab6ce098154d13ff25a7f34d467a515c575e6fda548fec2021d82514a8ad77","AA8KAwAAAPkA__8A0P8F2A"],"1793024221603574":["1764710a6f39f9a82f4192bccbf7b2a328c5c0df66ce612cf9881d42925d19c8","AAAAAHZaI____xMTE2ZmZg"],"1792776675027379":["a53759c2812292fda1b47e86dddeed7c0ec207553f6e5d0aadaeb075f395b33d","AAAAAAAAAAAAAAAAAAAAAA"],"1792764651089885":["8c5b63014ee5ba069eddcc7b7c511762d8a123d37df45428c48289e5e50debb7","AAAAAFcDIv___xMTE2ZmZg"],"1793108520176587":["0072c7d62be60a43e6079b1bc8aeb99f56be42c80f205497592ba9a74599195b","AAAAABGIHP___xMTE2ZmZg"],"1793019278103139":["0993f2780412ad15e578b9bc0973dd37af5837e12d8762c237b53a71173bc1d7","AAAAABQ1K____xMTE2ZmZg"],"1792583688169080":["358b64605ac8dc089c259d017bc6e8892aaa08aae37eb5b7be1a0079fc0afee2","AAAAAC8KA____xMTE2ZmZg"],"1793195983930583":["9cbb4cf5bc5dd998e203b3f88843b0da56094c1878f6c2ddd6c0df499dec039b","AA4LBwAAAAAAAAAAAAAAAA"],"1792579456989804":["99bd43ad403978f9349bd745892bd864098f1b8759dea6afd68b78f834d2da9a","AAAAAGpqAf___xMTE2ZmZg"],"1793031307824294":["08bf6d2589044557a3d2514b6e405f35a7f5c9db5afceab0d87f78cd6fdc7d4e","AAAAAA42D____xMTE2ZmZg"],"1793193326703814":["7db9caec78e1c3286cdb4b5356f0ce4ca135acab2edd001330de24983457d2c6","AAAAADIUhP___xMTE2ZmZg"],"1792696522512964":["56c684eb5ccd5dae305172ab83258480702b686d36dde2197585e9c4051d8005","AA4GBQAZAQAAACwsLDo6Og"]};
+    const checks=[];
+    for(const [i,row] of rows.entries()){
+      const entry=entries[i],proof=proofs[row.uploadId];
+      if(!Number.isSafeInteger(row.uploadId)||!proof||row.localPending||row.needsReview||row.reviewHold||
+        row.trackId!==track||row.runVerified!==true||row.integrityVerified!==true||
+        entry.uploadId!==row.uploadId||entry.accountId!==row.accountId||entry.replayHash!==row.replayHash)continue;
+      const key=JSON.stringify([row.trackId,row.accountId,row.uploadId,row.replayHash,row.timeMs,row.frames,row.carStyle]);
+      checks.push(sha256Hex(key).then(digest=>{
+        if(digest===proof[0])recordedPaint104.set(entry,proof[1]);
+      }).catch(()=>{}));
+    }
+    if(checks.length)await Promise.all(checks);
+  }
   function certifiedDisplayEntries(rows,updatedAt,account){
     // Use the full board's identity precedence, but only for the requested window.
     const batch=createLastKnownNameBatch();
@@ -12690,6 +12711,10 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
       if(location.hostname==='127.0.0.1'&&windowNotes.length<64)windowNotes.push({track,channel,offset,mode,total:result.total,elapsed:performance.now()-start});
       if(channel==='own')return result.own;
       const entries=certifiedDisplayEntries(result.rows,result.updatedAt,account);
+      if(bounded&&channel==='list'){
+        await bindRecordedPaint104(result.rows,entries,track,eventPackage);
+        if(!eligible()||reader.packageInfo().epoch!==result.package.epoch||reader.packageInfo().baseUrl!==result.package.baseUrl)return;
+      }
       ticket.displayPage=bindNativeDisplayPage(entries,reader,result,local,localVersion);
       return {total:result.total,entries,userEntry:result.own};
     }catch{return undefined;}
@@ -14921,7 +14946,7 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
       if(!racer){button.querySelector('.sq-track-identity')?.remove();normalEventUi?.decorateNormalLeaderboardRow?.(button,null,trackId);continue;}
       const identity=rankedIdentityForRacer(racer);
       const car=button.querySelector(':scope > .image-container');
-      const style=__pt062NormalizeStyle(identity.carStyle||'');
+      const style=__pt062NormalizeStyle(recordedPaint104.get(racer)||identity.carStyle||'');
       if(car&&style&&(car.dataset.renderarg!==style||car.dataset.userid!==identity.userId)){
         car.dataset.sqLiveCar='true';car.dataset.renderarg=style;car.dataset.userid=identity.userId;
         hydrateOverallCarModels(button);
@@ -15343,7 +15368,7 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
   });
 
   function boot(){
-    void import('./tools/finish-presentation.mjs?v=512').then(module=>{finishPresentationModule=module;module.enhanceFinishAnnouncers(document);}).catch(()=>{});
+    void import('./tools/finish-presentation.mjs?v=513').then(module=>{finishPresentationModule=module;module.enhanceFinishAnnouncers(document);}).catch(()=>{});
     void initializePracticeHistory();
     setInterval(()=>{const popup=document.getElementById('overallProfilePopup');if(popup&&isElementVisible(popup))schedulePracticeProfileRefresh();},30000);
     // Warm only same-origin schedule assets, never the database, before menus open.
@@ -15364,10 +15389,10 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
       personalFilterChanged();
     });
     install();
-    void Promise.all([import('./tools/native-track-search.mjs?v=512'),fetch(new URL('../tracks/search-metadata.json?v=176',eventsModuleUrl)).then(response=>{if(!response.ok)throw Error('Search metadata unavailable');return response.json();})])
+    void Promise.all([import('./tools/native-track-search.mjs?v=513'),fetch(new URL('../tracks/search-metadata.json?v=176',eventsModuleUrl)).then(response=>{if(!response.ok)throw Error('Search metadata unavailable');return response.json();})])
       .then(([module,metadata])=>module.enhanceNativeTrackSearch({document,metadata})).catch(()=>{});
-    setTimeout(()=>void Promise.all([import(new URL('../tools/site-updates.mjs?v=512',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=512',eventsModuleUrl).href)]).then(([module,release])=>{
-      siteUpdateHandle=module.installSiteUpdates({revision:512,document,
+    setTimeout(()=>void Promise.all([import(new URL('../tools/site-updates.mjs?v=513',eventsModuleUrl).href),import(new URL('../tools/release-info.mjs?v=513',eventsModuleUrl).href)]).then(([module,release])=>{
+      siteUpdateHandle=module.installSiteUpdates({revision:513,document,
         onCompatibilityChange:state=>{compatibilityOnlineAllowed=state.onlineAllowed!==false&&onlineServicePageAllowed();},
         isIdle:canOfferSiteUpdate,
         canReload:canOfferSiteUpdate,endpoint:module.CANONICAL_SITE_VERSION_URL});
@@ -15434,7 +15459,7 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
       if(event.target.closest?.('[data-open-practice]')){const section=document.querySelector('#overallProfileContent .polytrack-practice-profile');if(section){section.open=true;section.querySelector('summary')?.focus({preventScroll:true});section.scrollIntoView({block:'nearest'});}return;}
       const clear=event.target.closest?.('[data-clear-practice-history]');if(!clear)return;
       const account=activeRankedAccountId();
-      void import('./tools/developer-diagnostics.mjs?v=512').then(module=>module.openClearPracticeConfirmation({returnFocus:clear,onConfirm:()=>{if(activeRankedAccountId()!==account)throw Error('Racer changed; nothing cleared');practiceHistory?.clear(account);const section=document.querySelector('#overallProfileContent .polytrack-practice-profile');if(section)section.outerHTML=renderPracticeProfile({rows:[],coverage:practiceHistory?.coverage(account)});void refreshOpenProfilePlanner();}})).catch(()=>{if(clear.isConnected)clear.textContent='History controls unavailable - try again';});
+      void import('./tools/developer-diagnostics.mjs?v=513').then(module=>module.openClearPracticeConfirmation({returnFocus:clear,onConfirm:()=>{if(activeRankedAccountId()!==account)throw Error('Racer changed; nothing cleared');practiceHistory?.clear(account);const section=document.querySelector('#overallProfileContent .polytrack-practice-profile');if(section)section.outerHTML=renderPracticeProfile({rows:[],coverage:practiceHistory?.coverage(account)});void refreshOpenProfilePlanner();}})).catch(()=>{if(clear.isConnected)clear.textContent='History controls unavailable - try again';});
     });
     for(const type of ['pointerover','focusin'])document.addEventListener(type,event=>{const info=event.target.closest?.('.planner-explanation');if(info)info.open=true;});
     for(const type of ['pointerout','focusout'])document.addEventListener(type,event=>{const info=event.target.closest?.('.planner-explanation');if(info&&!info.contains(event.relatedTarget))info.open=false;});
@@ -15461,7 +15486,7 @@ return {normalizeRankedNotifications,rankedNotificationRetryDelay};})();
     });
   }
 
-  const nativeLeaderboardLatencyUrl = new URL('./tools/leaderboard-latency-hook.mjs?v=512', document.currentScript?.src || location.href).href;
+  const nativeLeaderboardLatencyUrl = new URL('./tools/leaderboard-latency-hook.mjs?v=513', document.currentScript?.src || location.href).href;
   void import(nativeLeaderboardLatencyUrl).then(({installNativeInitialOpenLatencyHook})=>installNativeInitialOpenLatencyHook({onInitialOpen:()=>{
       const host=document.querySelector('.track-info-ui > .leaderboard-ui:not(.sq-event-board)');
       ensureNativeAllRunsDefault(host,undefined,callback=>callback(),()=>{});
