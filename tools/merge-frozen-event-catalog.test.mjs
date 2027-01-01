@@ -8,7 +8,7 @@ test('saved frozen boards recover periods missing from the recent catalog, newes
  assert.deepEqual(result.archives.map(row=>row.id),[period.id,'old']);assert.equal(result.periods,catalog.periods);assert.equal(catalog.archives.length,1);
 });
 test('live, mismatched and malformed boards never become frozen archive periods',()=>{
- const result=mergeFrozenEventCatalog({periods:[],archives:[]},[{period,archived:false,entries:[]},{id:'wrong',period,archived:true,entries:[]},{period:{...period,trackId:'bad'},archived:true,entries:[]}]);
+ const result=mergeFrozenEventCatalog({periods:[],archives:[]},[{period,archived:false,entries:[]},{id:'wrong',period,archived:true,entries:[]},{period:{...period,trackId:'bad'},archived:true,entries:[]}],null,period.endsAt-1);
  assert.equal(result.archives.length,0);
 });
 test('archive metadata is idempotent and excludes non-public board fields',()=>{
@@ -32,4 +32,27 @@ test('previous archive history survives recent catalog replacement; fresh assign
 
 test('malformed saved catalogs fail before replacing any history',()=>{
  assert.throws(()=>mergeFrozenEventCatalog({periods:[],archives:[]},[],{periods:[],archives:'bad'}),/Invalid saved event catalog/);
+});
+
+test('a schedule card survives refresh until its exact board is available',()=>{
+ const selected={...period,archived:true,historyOnly:true},catalog={periods:[],archives:[selected]};
+ const refreshed=mergeFrozenEventCatalog({periods:[],archives:[]},[],catalog);
+ assert.equal(refreshed.archives[0].historyOnly,true);
+ assert.equal(refreshed.archives[0].racerCount,undefined);
+ const board={id:period.id,period,archived:true,entries:[]};
+ for(const edit of [{kind:'daily'},{trackId:'b'.repeat(64)},{startsAt:1},{endsAt:3000}]){
+  assert.throws(()=>mergeFrozenEventCatalog(refreshed,[{...board,period:{...period,...edit}}]),/does not match/);
+ }
+ const result=mergeFrozenEventCatalog(refreshed,[board]);
+ assert.equal(result.archives[0].historyOnly,undefined);
+ assert.equal(result.archives[0].racerCount,undefined);
+ assert.equal(refreshed.archives[0].historyOnly,true);
+ assert.deepEqual(mergeFrozenEventCatalog(result,[board]),result);
+});
+
+test('just-ended nonfinal fields may be discovered after, never before, the exact boundary',()=>{
+ const probe=at=>mergeFrozenEventCatalog({periods:[],archives:[]},[{period,archived:false,entries:[]}],null,at).archives;
+ assert.equal(probe(period.endsAt-1).length,0);
+ assert.equal(probe(period.endsAt)[0].id,period.id);
+ assert.equal(probe(period.endsAt)[0].racerCount,undefined);
 });

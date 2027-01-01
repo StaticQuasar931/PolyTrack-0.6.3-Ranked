@@ -16,14 +16,22 @@ export function mergeFrozenEventCatalog(catalog,boards,previousCatalog=null,now=
   if(previousCatalog && (!Array.isArray(previousCatalog.periods)||!Array.isArray(previousCatalog.archives)||previousCatalog.archives.length>5000))
     throw Error('Invalid saved event catalog');
   // Retain frozen history before the recent Worker catalog can replace the file.
-  const archives=new Map((previousCatalog?.archives||[]).filter(valid).map(period=>[period.id,{...publicPeriod(period),archived:true}]));
+  const archives=new Map((previousCatalog?.archives||[]).filter(valid).map(period=>[period.id,{...publicPeriod(period),archived:true,...(period.historyOnly===true?{historyOnly:true}:{})}]));
   for(const period of catalog.archives.filter(valid))archives.set(period.id,period);
   for(const board of boards){
     const period=board?.period;
     // Ended published boards stay discoverable during grace. The board itself
     // still controls whether the UI can label its standings final.
     if(!Array.isArray(board?.entries)||!valid(period)||board.id&&board.id!==period.id||board.archived!==true&&period.endsAt>now)continue;
-    archives.set(period.id,{...archives.get(period.id),...publicPeriod(period),archived:true});
+    const saved=archives.get(period.id);
+    const merged={...saved,...publicPeriod(period),archived:true};
+    if(saved?.historyOnly===true){
+      if(!['trackId','kind','startsAt','endsAt'].every(field=>saved[field]===period[field]))
+        throw Error('Saved selection does not match the archived board');
+      // This only permits lookup. The reader still checks the actual board's finality.
+      delete merged.historyOnly;
+    }
+    archives.set(period.id,merged);
   }
   if(archives.size>5000)throw Error('Archive catalog exceeds bounded history capacity');
   return {...catalog,archives:[...archives.values()].sort((a,b)=>b.endsAt-a.endsAt||a.id.localeCompare(b.id))};

@@ -406,8 +406,8 @@ export function mountArchiveView(root, options = {}) {
     summary.append(title);
     const initialRacers = declaredRacerCount(period);
     const count = appendText(document, summary, 'span', 'sq-archive-count',
-      initialRacers === null ? 'Open standings' : `${initialRacers} event ${initialRacers === 1 ? 'racer' : 'racers'}`);
-    summary.setAttribute('aria-label', `${KIND_LABELS[period.kind]}: ${String(resolveName(period) || 'Archived event')}; ${initialRacers === null ? 'standings not loaded' : `${initialRacers} event ${initialRacers === 1 ? 'racer' : 'racers'}`}`);
+      period.historyOnly ? 'Final standings unavailable' : initialRacers === null ? 'Open standings' : `${initialRacers} event ${initialRacers === 1 ? 'racer' : 'racers'}`);
+    summary.setAttribute('aria-label', `${KIND_LABELS[period.kind]}: ${String(resolveName(period) || 'Archived event')}; ${period.historyOnly ? 'final standings unavailable' : initialRacers === null ? 'standings not loaded' : `${initialRacers} event ${initialRacers === 1 ? 'racer' : 'racers'}`}`);
     details.append(summary);
     const board = document.createElement('div');
     board.className = 'sq-archive-board';
@@ -466,7 +466,7 @@ export function mountArchiveView(root, options = {}) {
       if (!details.open || snapshots.has(period.id) && snapshotMatchesPeriod(snapshots.get(period.id), period) || loading) return;
       if (period.historyOnly) {
         results.replaceChildren();
-        appendText(document, results, 'p', 'sq-archive-empty', 'The weekly selection was saved, but no final standings or Event RP were captured.');
+        appendText(document, results, 'p', 'sq-archive-empty', 'Final standings and Event RP are unavailable for this event.');
         return;
       }
       if (initialRacers === 0 && !loadSnapshot) {

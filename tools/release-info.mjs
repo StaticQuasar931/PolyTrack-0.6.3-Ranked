@@ -1,12 +1,12 @@
 const releaseInfo = {
-  "number": 608,
+  "number": 609,
   "version": "0.6.3",
-  "revision": 511,
+  "revision": 512,
   "notes": [
-    "Natsu Daily and Candy Cane Lane have verified standings and replays from the December 31, 08:03 UTC snapshot. These are not final Event RP awards."
+    "Past Events now lists 23 missing December selections. These cards identify the courses and dates, not final results or Event RP."
   ],
-  "preparedAt": "2026-12-31T08:41:36.012Z",
-  "committedAt": "2026-12-31T08:42:22.000Z"
+  "preparedAt": "2027-01-01T00:58:26.675Z",
+  "committedAt": "2027-01-01T01:03:30.000Z"
 };
 Object.freeze(releaseInfo.notes);
 export const RELEASE_INFO = Object.freeze(releaseInfo);

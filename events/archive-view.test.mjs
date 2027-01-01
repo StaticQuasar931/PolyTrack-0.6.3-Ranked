@@ -423,7 +423,7 @@ test('selection-only and empty archives retain practice actions even without fin
  const card=descendants(root,node=>node.tagName==='DETAILS' && Boolean(node.dataset.archiveEventId))[0];card.open=true;card.emit('toggle');
  for(const button of descendants(card,node=>node.tagName==='BUTTON'))button.emit('click');
  assert.equal(opened,1);assert.equal(imported,1);assert.equal(loads,0);
- assert.match(card.textContent,/no final standings or Event RP were captured/);assert.match(card.textContent,/Saved author/);
+ assert.match(card.textContent,/Final standings and Event RP are unavailable for this event\./);assert.match(card.textContent,/Saved author/);
 });
 
 test('Spite-like saved live captures preserve entrant totals without inventing a final winner', () => {

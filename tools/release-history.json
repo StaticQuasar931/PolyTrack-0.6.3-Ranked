@@ -1,14 +1,23 @@
 {
   "schemaVersion": 1,
   "current": {
-    "number": 608,
+    "number": 609,
     "version": "0.6.3",
-    "revision": 511,
+    "revision": 512,
     "notes": [
-      "Natsu Daily and Candy Cane Lane have verified standings and replays from the December 31, 08:03 UTC snapshot. These are not final Event RP awards."
+      "Past Events now lists 23 missing December selections. These cards identify the courses and dates, not final results or Event RP."
     ]
   },
   "entries": [
+    {
+      "number": 608,
+      "title": "Publish the verified Natsu and Candy Cane Lane event fields at the Dec 31 cutoff",
+      "commit": "062ac77a994ceec65c831325509af36d38b2bf58",
+      "committedAt": "2026-12-31T08:42:22.000Z",
+      "notes": [
+        "Natsu Daily and Candy Cane Lane have verified standings and replays from the December 31, 08:03 UTC snapshot. These are not final Event RP awards."
+      ]
+    },
     {
       "number": 606,
       "title": "Process recent timed event submissions alongside delayed inbox history",
@@ -191,15 +200,6 @@
         "Switching Garage profiles keeps new results and replays with the right driver.",
         "Your car keeps its Workshop parts on Retry and Next Track, even with another profile open in a second tab.",
         "Watch keeps the original paint on new personal bests after you change cars."
-      ]
-    },
-    {
-      "number": 586,
-      "title": "Show the current event best on the Kodub weekly card",
-      "commit": "03f8f3c7a262ddcd08f89aa77f9d9c70bbf3b09a",
-      "committedAt": "2026-12-19T23:03:29.000Z",
-      "notes": [
-        "The Track of the Week card now shows your best time for this event instead of your all-time track record."
       ]
     }
   ],
